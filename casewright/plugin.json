@@ -1,0 +1,26 @@
+{
+  "id": "casewright",
+  "name": "Casewright",
+  "version": "0.1.0",
+  "description": "Make 3D-printable cases for electronics boards. Early development: Create Case makes the plain body, an open-topped tray, from its inside size, wall, floor and corner radius.",
+  "capabilities": ["commands@0.2", "storage@0.1"],
+  "runtime": {
+    "module": "casewright.wasm",
+    "data_format": 1,
+    "commands": ["storage.get", "storage.set", "solid.box", "solid.fillet", "solid.shell", "solid.offset_face"],
+    "entries": [{
+      "name": "create",
+      "effect": "edit",
+      "input_schema": {"type": "object", "title": "Create Case", "description": "Makes the body of a case: an open-topped tray with the room inside that you ask for.", "x-solidcraft-field-order": "declared", "properties": {
+        "inside_length": {"type": "number", "title": "Inside length", "description": "The room inside the case along X, from wall to wall (10 to 400 mm).", "default": 87, "unit": "mm"},
+        "inside_width": {"type": "number", "title": "Inside width", "description": "The room inside the case along Y, from wall to wall (10 to 400 mm).", "default": 58, "unit": "mm"},
+        "inside_height": {"type": "number", "title": "Inside height", "description": "The room inside the case from the floor up to the rim (5 to 300 mm).", "default": 33, "unit": "mm"},
+        "wall": {"type": "number", "title": "Wall", "description": "How thick the side walls are; 2 mm is five lines of a 0.4 mm nozzle (0.8 to 10 mm).", "default": 2.0, "unit": "mm"},
+        "floor": {"type": "number", "title": "Floor", "description": "How thick the bottom is; it need not be the wall's thickness (0.8 to 10 mm).", "default": 2.0, "unit": "mm"},
+        "corner_radius": {"type": "number", "title": "Outside corner radius", "description": "How round the four upright corners are on the outside; 0 gives square corners (0 to 50 mm, and at most half the shorter outside side).", "default": 3.0, "unit": "mm"}
+      }},
+      "slots": [{"kind": "ribbon", "name": "Model"}]
+    }],
+    "limits": {"fuel": 10000000, "memory_mib": 16, "deadline_ms": 5000, "host_calls": 32}
+  }
+}
