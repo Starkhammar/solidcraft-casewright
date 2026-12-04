@@ -29,6 +29,12 @@ pub const CORNER_LEG: f64 = 3.0;
 /// The least wall between an opening and the underside of the cover's top, and between two
 /// closed holes: three lines of a 0.4 mm nozzle.
 pub const STRIP: f64 = 1.2;
+/// The least wall between a notch and the underside of the cover's top. Across a notch the wall
+/// hangs from this strip and the top alone; the trial case's widest notch (52.5 mm) had 1.5
+/// under a 2 mm top. A judgement from that build, not a limit of SolidCraft, which built
+/// narrower strips without complaint: refused, not warned, since what it would print is a
+/// lintel too thin to carry the wall's ends.
+pub const NOTCH_STRIP: f64 = 1.5;
 /// The most openings a case takes: each costs up to 6 commands, and a run may make 200.
 pub const MOST: usize = 20;
 /// How far a cut starts outside the wall, and how far it goes past the wall's inside. The inner
@@ -252,6 +258,9 @@ pub enum Made {
     Hole,
     NotchInCover,
     NotchInBaseAndCover,
+    /// A notch in the cover from the split, with the base's lip taken away under it: the
+    /// opening's lower edge is above the split but under the lip's top.
+    NotchInCoverAndLip,
     NotchInBase,
     TopHole,
 }
@@ -262,6 +271,7 @@ impl Made {
             Made::Hole => "hole in the cover",
             Made::NotchInCover => "notch in the cover",
             Made::NotchInBaseAndCover => "notch in base and cover",
+            Made::NotchInCoverAndLip => "notch in the cover and the base's lip",
             Made::NotchInBase => "notch in the base",
             Made::TopHole => "hole in the top",
         }
@@ -475,7 +485,7 @@ impl CaseSpec {
             }
             let groups = merged(groups);
             for group in &groups {
-                self.clear_of_columns(wall, group, &facts, openings)?;
+                self.group_fits(wall, group, &facts, openings)?;
             }
             for group in groups {
                 self.cut_group(wall, &group, &facts, &mut plan, &mut made);
@@ -528,8 +538,9 @@ impl CaseSpec {
                 ),
             });
         }
-        // a strip of wall stays between the opening and the cover's top
-        let highest = rounded(self.room_above() - STRIP);
+        // a strip of wall stays between the opening and the cover's top; over a notch a wider one
+        let strip = if hundredths(v0) < hundredths(UNDER_A_HOLE) { NOTCH_STRIP } else { STRIP };
+        let highest = rounded(self.room_above() - strip);
         if hundredths(v1) > hundredths(highest) {
             let tallest = rounded(highest - v0);
             let fit = if hundredths(tallest) >= hundredths(HEIGHT.min) {
@@ -544,8 +555,8 @@ impl CaseSpec {
                     HEIGHT.title,
                     shown(o.height),
                     shown(v0),
-                    shown(STRIP),
-                    shown(rounded(v1 + STRIP))
+                    shown(strip),
+                    shown(rounded(v1 + strip))
                 ),
             });
         }
@@ -559,14 +570,15 @@ impl CaseSpec {
     /// the connector's place behind the opening is free is not known here: an opening is wider
     /// than its connector, and only the connector's own size could tell. So a column behind an
     /// opening is noted in the reply, not refused.
-    fn clear_of_columns(&self, wall: Wall, group: &Group, facts: &Facts, openings: &[Opening]) -> Result<(), Refusal> {
+    fn group_fits(&self, wall: Wall, group: &Group, facts: &Facts, openings: &[Opening]) -> Result<(), Refusal> {
         let one = (group.numbers.len() == 1).then(|| openings.iter().find(|o| o.number == group.numbers[0])).flatten();
         let who = match one {
             Some(o) => o.label(),
             None => format!(
-                "Openings {} on {}, cut as one notch from {} to {} mm,",
+                "Openings {} on {}, cut as one {} from {} to {} mm,",
                 list(&group.numbers),
                 wall.phrase(),
+                if group.notch { "notch" } else { "hole" },
                 shown(group.u0),
                 shown(group.u1)
             ),
@@ -589,6 +601,18 @@ impl CaseSpec {
                 format!("use a {} of {}", POSITION.title.to_lowercase(), ways.join(", or "))
             }
         };
+        // a closed hole taken into a notch may reach higher than a notch may
+        let highest = rounded(self.room_above() - NOTCH_STRIP);
+        if group.notch && hundredths(group.v1) > hundredths(highest) {
+            return Err(Refusal {
+                field: HEIGHT.key,
+                message: format!(
+                    "{who} would leave less than {} mm of wall over the notch, under the cover's top: use a Room above the board of at least {} mm, or move them 4 mm or more apart.",
+                    shown(NOTCH_STRIP),
+                    shown(rounded(group.v1 + NOTCH_STRIP))
+                ),
+            });
+        }
         if hundredths(group.v1) > hundredths(GROOVE_DEPTH) {
             for &(a0, a1, kind) in &facts.holds {
                 if overlap(group.u0, group.u1, a0, a1) {
@@ -658,7 +682,10 @@ impl CaseSpec {
             }
         } else {
             let in_cover = hundredths(group.v1) > 0;
-            let in_base = hundredths(group.v0) < 0;
+            // the base's lip stands LIP_HEIGHT above the split: an opening whose lower edge is
+            // under its top would leave the lip in front of the connector, so it goes there too
+            let in_base = hundredths(group.v0) < hundredths(LIP_HEIGHT);
+            let below = (-group.v0).max(0.0);
             if in_cover {
                 // the upper corners' rounding, where the notch is high enough above the groove
                 let mut round = group.round.min(width / 2.0);
@@ -670,11 +697,12 @@ impl CaseSpec {
                 plan.cuts.push(cut(Part::Cover, 0.0, group.v1, Form::Notch { round }));
             }
             if in_base {
-                plan.base_removed += self.wall() * width * -group.v0 + self.lip_width() * LIP_HEIGHT * width;
-                plan.cuts.push(cut(Part::Base, group.v0, 0.0, Form::Notch { round: 0.0 }));
+                plan.base_removed += self.wall() * width * below + self.lip_width() * LIP_HEIGHT * width;
+                plan.cuts.push(cut(Part::Base, -below, 0.0, Form::Notch { round: 0.0 }));
             }
             how = match (in_base, in_cover) {
-                (true, true) => Made::NotchInBaseAndCover,
+                (true, true) if below > 0.0 => Made::NotchInBaseAndCover,
+                (true, true) => Made::NotchInCoverAndLip,
                 (true, false) => Made::NotchInBase,
                 _ => Made::NotchInCover,
             };
@@ -832,9 +860,12 @@ impl CaseSpec {
     }
 }
 
-/// Merges the groups of one wall until none is left to merge: a notch takes in whatever is
-/// less than a leg's width from it sideways; two closed holes become one when less than a
-/// strip of wall would stand between them.
+/// Merges the groups of one wall until none is left to merge: two notches with less than a
+/// leg's width between them become one; a notch takes in a closed hole less than a leg's width
+/// from it sideways, unless the hole is a leg's width or more above the notch's top; two closed
+/// holes become one when less than a strip of wall would stand between them. This is also what
+/// keeps the base from a lone strip of lip or a tab of rim narrower than a leg: what would stand
+/// between two notches is swallowed by the merged notch, and the reply says so.
 fn merged(mut groups: Vec<Group>) -> Vec<Group> {
     let gap = |a0: f64, a1: f64, b0: f64, b1: f64| hundredths(a0.max(b0)) - hundredths(a1.min(b1));
     loop {
@@ -843,8 +874,13 @@ fn merged(mut groups: Vec<Group>) -> Vec<Group> {
             for j in i + 1..groups.len() {
                 let (a, b) = (&groups[i], &groups[j]);
                 let sideways = gap(a.u0, a.u1, b.u0, b.u1);
-                let together = if a.notch || b.notch {
+                let upright = gap(a.v0, a.v1, b.v0, b.v1);
+                let together = if a.notch && b.notch {
                     sideways < hundredths(NARROWEST_LEG)
+                } else if a.notch || b.notch {
+                    // a hole beside a notch leaves a leg between them, unless a band of wall at
+                    // least a leg wide runs between the hole and the notch's top
+                    sideways < hundredths(NARROWEST_LEG) && upright < hundredths(NARROWEST_LEG)
                 } else {
                     sideways < hundredths(STRIP) && gap(a.v0, a.v1, b.v0, b.v1) < hundredths(STRIP)
                 };
@@ -1048,6 +1084,18 @@ mod tests {
         assert_eq!(cuts.len(), 1);
         assert_eq!((cuts[0].part, cuts[0].v0), (Part::Base, -5.0));
         assert_eq!(Made::NotchInBaseAndCover.name(), "notch in base and cover");
+        // a lower edge above the split but under the lip's top (1.5): the lip goes under the
+        // notch, else it would stand in front of the connector; from 1.5 up the lip stays
+        for above in [0.0, 1.49] {
+            let (how, cuts) = made(above, 5.0);
+            assert_eq!(how, Made::NotchInCoverAndLip, "{above}");
+            assert_eq!((cuts[1].part, cuts[1].v0, cuts[1].v1), (Part::Base, 0.0, 0.0));
+            assert_eq!(spec.tools(&cuts[1]), [Tool::Box { min: [28.0, 59.95, 8.6], max: [38.0, 62.5, 10.6] }]);
+        }
+        let plan = spec.openings_plan(&[on(1, Wall::Back, Shape::Rectangle, 30.0, 10.0, 0.0, 5.0)]).unwrap();
+        assert!((plan.base_removed - 0.9 * 1.5 * 10.0).abs() < 1e-9);
+        assert_eq!(made(1.5, 5.0).0, Made::NotchInCover);
+        assert_eq!(Made::NotchInCoverAndLip.name(), "notch in the cover and the base's lip");
     }
 
     #[test]
@@ -1090,12 +1138,15 @@ mod tests {
             let plan = spec.openings_plan(&order).unwrap();
             // 1 to 3 chain through legs of 3; 4 stands 5 from them
             assert_eq!(plan.merged, [(Wall::Back, vec![1, 2, 3])]);
-            assert_eq!(plan.cuts.len(), 2);
-            let notch = &plan.cuts[0];
+            // each notch in the cover, and under it the base's lip
+            let cover: Vec<&Cut> = plan.cuts.iter().filter(|c| c.part == Part::Cover).collect();
+            assert_eq!(cover.len(), 2);
+            assert_eq!(plan.cuts.len(), 4);
+            let notch = cover[0];
             assert_eq!((notch.u0, notch.u1, notch.v1), (11.0, 41.0, 12.0));
             // the tallest one's rounding
             assert_eq!(notch.form, Form::Notch { round: 1.0 });
-            assert_eq!(plan.cuts[1].openings, [4]);
+            assert_eq!(cover[1].openings, [4]);
         }
         // the order of `made` is the order given
         let plan = spec.openings_plan(&[far, c, b, a]).unwrap();
@@ -1111,7 +1162,14 @@ mod tests {
         let plan = spec.openings_plan(&[notch, hole]).unwrap();
         assert_eq!(plan.merged, [(Wall::Back, vec![1, 2])]);
         assert_eq!((plan.cuts[0].u0, plan.cuts[0].u1, plan.cuts[0].v1), (15.0, 38.0, 11.0));
-        assert_eq!(plan.made[1], (2, Made::NotchInCover));
+        assert_eq!(plan.made[1], (2, Made::NotchInCoverAndLip));
+        // a hole a leg's width or more above the notch's top stays a hole of its own
+        let high = on(2, Wall::Back, Shape::Rectangle, 33.0, 10.0, 9.0, 4.0);
+        let plan = spec.openings_plan(&[notch, high]).unwrap();
+        assert!(plan.merged.is_empty());
+        assert_eq!(plan.made[1], (2, Made::Hole));
+        let high = on(2, Wall::Back, Shape::Rectangle, 33.0, 10.0, 8.99, 4.0);
+        assert_eq!(spec.openings_plan(&[notch, high]).unwrap().merged, [(Wall::Back, vec![1, 2])]);
         // two holes side by side with 1.19 between them: one rectangular hole
         let left = on(1, Wall::Back, Shape::Round, 20.0, 6.0, 5.0, 6.0);
         let right = on(2, Wall::Back, Shape::Round, 27.19, 6.0, 5.0, 6.0);
@@ -1272,16 +1330,28 @@ mod tests {
             message(&spec, &[on(1, Wall::Left, Shape::Rectangle, 28.0, 10.0, -6.61, 3.0)]),
             "Opening 1 on the Left wall: Lower edge above the board -6.61 mm is below the floor's upper side: use -6.6 mm or more."
         );
-        // 16 above the board less a strip of 1.2: an opening may reach 14.8
-        assert!(spec.openings_plan(&[on(1, Wall::Left, Shape::Rectangle, 28.0, 10.0, 0.0, 14.8)]).is_ok());
+        // 16 above the board less a strip of 1.5 over a notch: a notch may reach 14.5
+        assert!(spec.openings_plan(&[on(1, Wall::Left, Shape::Rectangle, 28.0, 10.0, 0.0, 14.5)]).is_ok());
+        assert_eq!(
+            message(&spec, &[on(1, Wall::Left, Shape::Rectangle, 28.0, 10.0, 0.0, 14.51)]),
+            "Opening 1 on the Left wall: Height 14.51 mm with its lower edge 0 mm above the board leaves less than 1.5 mm of wall under the cover's top: use a height of at most 14.5 mm, or a Room above the board of at least 16.01 mm."
+        );
         assert_eq!(
             message(&spec, &[on(1, Wall::Right, Shape::Rectangle, 28.0, 10.0, -0.5, 17.0)]),
-            "Opening 1 on the Right wall: Height 17 mm with its lower edge -0.5 mm above the board leaves less than 1.2 mm of wall under the cover's top: use a height of at most 15.3 mm, or a Room above the board of at least 17.7 mm."
+            "Opening 1 on the Right wall: Height 17 mm with its lower edge -0.5 mm above the board leaves less than 1.5 mm of wall under the cover's top: use a height of at most 15 mm, or a Room above the board of at least 18 mm."
         );
-        assert!(case().with(&ROOM_ABOVE, 17.7).openings_plan(&[on(1, Wall::Right, Shape::Rectangle, 28.0, 10.0, -0.5, 17.0)]).is_ok());
+        assert!(case().with(&ROOM_ABOVE, 18.0).openings_plan(&[on(1, Wall::Right, Shape::Rectangle, 28.0, 10.0, -0.5, 17.0)]).is_ok());
+        // a closed hole needs a strip of 1.2 only: it may reach 14.8
+        assert!(spec.openings_plan(&[on(1, Wall::Left, Shape::Rectangle, 28.0, 10.0, 4.0, 10.8)]).is_ok());
         assert_eq!(
             message(&spec, &[on(1, Wall::Right, Shape::Rectangle, 28.0, 10.0, 14.5, 2.0)]),
             "Opening 1 on the Right wall: Height 2 mm with its lower edge 14.5 mm above the board leaves less than 1.2 mm of wall under the cover's top: use a Room above the board of at least 17.7 mm."
+        );
+        // a hole taken into a notch must keep the notch's strip
+        let pair = [on(1, Wall::Back, Shape::Rectangle, 20.0, 10.0, 0.0, 10.0), on(2, Wall::Back, Shape::Rectangle, 33.0, 10.0, 5.0, 9.8)];
+        assert_eq!(
+            message(&spec, &pair),
+            "Openings 1 and 2 on the Back wall, cut as one notch from 15 to 38 mm, would leave less than 1.5 mm of wall over the notch, under the cover's top: use a Room above the board of at least 16.3 mm, or move them 4 mm or more apart."
         );
     }
 
