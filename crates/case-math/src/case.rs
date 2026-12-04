@@ -286,8 +286,16 @@ impl CaseSpec {
         let mut rects = Vec::new();
         for corner in self.corners() {
             for [a0, a1, b0, b1] in self.hold_boxes(&corner) {
-                let (x0, x1) = if corner.far_along { (place.x1 - wall - a1, place.x1 - wall - a0) } else { (place.x0 + wall + a0, place.x0 + wall + a1) };
-                let (y0, y1) = if corner.far_across { (place.y1 - wall - b1, place.y1 - wall - b0) } else { (place.y0 + wall + b0, place.y0 + wall + b1) };
+                let (x0, x1) = if corner.far_along {
+                    (place.x1 - wall - a1, place.x1 - wall - a0)
+                } else {
+                    (place.x0 + wall + a0, place.x0 + wall + a1)
+                };
+                let (y0, y1) = if corner.far_across {
+                    (place.y1 - wall - b1, place.y1 - wall - b0)
+                } else {
+                    (place.y0 + wall + b0, place.y0 + wall + b1)
+                };
                 rects.push(Rect { x0, x1, y0, y1 });
             }
         }
@@ -349,8 +357,7 @@ impl CaseSpec {
                 None => 0.0,
             };
         }
-        outside * self.top() + (outside - inside) * self.room_above()
-            - self.band_area(self.lip_width() + self.joint_gap()) * GROOVE_DEPTH
+        outside * self.top() + (outside - inside) * self.room_above() - self.band_area(self.lip_width() + self.joint_gap()) * GROOVE_DEPTH
             + 4.0 * circle(screw.column) * self.column_length()
             - 4.0 * circle(screw.pilot) * self.pilot_depth()
             + holds * (self.ceiling() - self.web_bottom())
@@ -565,7 +572,11 @@ impl CaseSpec {
                     ));
                 }
                 Some(_) => {
-                    return Err(field::CORNER_RADIUS.refuse(radius, "too large for the screw columns in the corners", &radius_range(largest)));
+                    return Err(field::CORNER_RADIUS.refuse(
+                        radius,
+                        "too large for the screw columns in the corners",
+                        &radius_range(largest),
+                    ));
                 }
                 None => {}
             }
@@ -927,7 +938,8 @@ mod tests {
             refused(case().with(&HOLE_SPACING_ALONG, 81.01)),
             Refusal {
                 field: "hole_spacing_along",
-                message: "Hole spacing along the length 81.01 mm is too large for M2.5 screws on the board's 85 mm length: use 8 to 81 mm.".into()
+                message: "Hole spacing along the length 81.01 mm is too large for M2.5 screws on the board's 85 mm length: use 8 to 81 mm."
+                    .into()
             }
         );
         assert_eq!(
@@ -1036,7 +1048,16 @@ mod tests {
     /// The largest radius is found by halving; here every step is tried.
     #[test]
     fn every_radius_up_to_the_largest_is_taken_and_none_beyond() {
-        let cases = [case(), small(), large(), case().with(&WALL, 1.8), case().with(&WALL, 4.0), case().with(&WALL, 10.0), case().with(&CLEARANCE, 5.0), small().with(&WALL, 7.0)];
+        let cases = [
+            case(),
+            small(),
+            large(),
+            case().with(&WALL, 1.8),
+            case().with(&WALL, 4.0),
+            case().with(&WALL, 10.0),
+            case().with(&CLEARANCE, 5.0),
+            small().with(&WALL, 7.0),
+        ];
         for spec in cases {
             let largest = hundredths(spec.largest_corner_radius());
             for h in 10..=5000 {

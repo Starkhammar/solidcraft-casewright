@@ -22,14 +22,10 @@ mod wasm {
 
     fn to_host_error(error: PluginError) -> HostError {
         match error {
-            PluginError::CommandFailed(f) => HostError {
-                kind: HostErrorKind::CommandFailed,
-                message: format!("{}: {}", f.command, f.reason),
-            },
-            PluginError::InvalidInput(f) => HostError {
-                kind: HostErrorKind::InvalidInput,
-                message: format!("{}: {}", f.field, f.reason),
-            },
+            PluginError::CommandFailed(f) => {
+                HostError { kind: HostErrorKind::CommandFailed, message: format!("{}: {}", f.command, f.reason) }
+            }
+            PluginError::InvalidInput(f) => HostError { kind: HostErrorKind::InvalidInput, message: format!("{}: {}", f.field, f.reason) },
             PluginError::Unsupported(reason) => HostError { kind: HostErrorKind::Unsupported, message: reason },
             other => HostError { kind: HostErrorKind::Other, message: format!("{other:?}") },
         }
@@ -37,12 +33,8 @@ mod wasm {
 
     fn to_plugin_error(error: HostError) -> PluginError {
         match error.kind {
-            HostErrorKind::CommandFailed => {
-                PluginError::CommandFailed(CommandFailure { command: String::new(), reason: error.message })
-            }
-            HostErrorKind::InvalidInput => {
-                PluginError::InvalidInput(FieldFailure { field: String::new(), reason: error.message })
-            }
+            HostErrorKind::CommandFailed => PluginError::CommandFailed(CommandFailure { command: String::new(), reason: error.message }),
+            HostErrorKind::InvalidInput => PluginError::InvalidInput(FieldFailure { field: String::new(), reason: error.message }),
             HostErrorKind::Unsupported => PluginError::Unsupported(error.message),
             HostErrorKind::Other => PluginError::Trap(error.message),
         }
@@ -53,10 +45,8 @@ mod wasm {
     impl Host for WasmHost {
         fn run(&mut self, command: &str, params: Value) -> Result<Value, HostError> {
             let reply = commands::run(command, &params.to_string()).map_err(to_host_error)?;
-            serde_json::from_str(&reply).map_err(|e| HostError {
-                kind: HostErrorKind::Other,
-                message: format!("reply of {command} is not JSON: {e}"),
-            })
+            serde_json::from_str(&reply)
+                .map_err(|e| HostError { kind: HostErrorKind::Other, message: format!("reply of {command} is not JSON: {e}") })
         }
     }
 

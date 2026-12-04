@@ -135,7 +135,10 @@ mod tests {
         let stored = &host.document["cases"]["c1"];
         assert_eq!(stored["spec"], case_params(&spec));
         assert_eq!(stored["spec"]["pos_x"], 101.0);
-        assert_eq!((&stored["component"], &stored["base"], &stored["cover"]), (&json!("c1 Case 91 x 62 x 26.6"), &json!("c1 Base"), &json!("c1 Cover")));
+        assert_eq!(
+            (&stored["component"], &stored["base"], &stored["cover"]),
+            (&json!("c1 Case 91 x 62 x 26.6"), &json!("c1 Base"), &json!("c1 Cover"))
+        );
         // and reads back: the case's whole specification, and where it stands
         let back = Store::load(&mut host).unwrap();
         assert!(back.holds("c1") && !back.holds("c2"));
@@ -166,7 +169,14 @@ mod tests {
 
     #[test]
     fn data_that_cannot_be_read_is_refused() {
-        for document in [json!([1]), json!({}), json!({"next_id": 0}), json!({"next_id": "2"}), json!({"next_id": 1.5}), json!({"next_id": 2, "cases": []})] {
+        for document in [
+            json!([1]),
+            json!({}),
+            json!({"next_id": 0}),
+            json!({"next_id": "2"}),
+            json!({"next_id": 1.5}),
+            json!({"next_id": 2, "cases": []}),
+        ] {
             let mut host = FakeHost { document: document.clone(), ..FakeHost::default() };
             let error = Store::load(&mut host).unwrap_err();
             assert!(error.message.starts_with("Casewright's data in this design cannot be read"), "{document}: {}", error.message);

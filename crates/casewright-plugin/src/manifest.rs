@@ -70,7 +70,8 @@ fn create_case_shows_case_math_s_fields_in_order() {
     assert_eq!(schema["x-solidcraft-field-order"], "declared");
     // serde_json keeps an object's keys sorted, so the order is read from the text itself
     let text = include_str!("../../../casewright/plugin.json");
-    let places: Vec<usize> = FIELDS.iter().map(|f| text.find(&format!("\"{}\": {{", f.key)).unwrap_or_else(|| panic!("no field {}", f.key))).collect();
+    let places: Vec<usize> =
+        FIELDS.iter().map(|f| text.find(&format!("\"{}\": {{", f.key)).unwrap_or_else(|| panic!("no field {}", f.key))).collect();
     assert!(places.windows(2).all(|pair| pair[0] < pair[1]), "the fields are not in case-math's order");
     let properties = schema["properties"].as_object().unwrap();
     assert_eq!(properties.len(), FIELDS.len() + 1, "the number fields and the board screw");

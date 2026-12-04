@@ -11,7 +11,10 @@ use serde_json::{json, Map, Value};
 /// read as "nothing given" they would build the default case.
 pub fn read_case(raw: &Value) -> Result<CaseSpec, Refusal> {
     if !raw.is_object() {
-        return Err(Refusal { field: "params", message: "Create Case takes its values as an object of fields, such as {\"wall\": 2}.".into() });
+        return Err(Refusal {
+            field: "params",
+            message: "Create Case takes its values as an object of fields, such as {\"wall\": 2}.".into(),
+        });
     }
     let mut spec = CaseSpec::default();
     for field in &FIELDS {

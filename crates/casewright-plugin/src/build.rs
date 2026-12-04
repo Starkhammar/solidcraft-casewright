@@ -59,7 +59,10 @@ fn point(x: f64, y: f64, z: f64) -> Value {
 /// body of the design already has it (in any component); then SolidCraft names the new one
 /// itself (`Body1`), and every later command, the reply and the stored record use that name.
 fn made_body(command: &str, reply: &Value) -> Result<String, HostError> {
-    reply["created_bodies"][0].as_str().map(str::to_string).ok_or_else(|| HostError::other(format!("{command} did not say which body it made: {reply}")))
+    reply["created_bodies"][0]
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| HostError::other(format!("{command} did not say which body it made: {reply}")))
 }
 
 /// One half's shell: a block with its four upright edges rounded (left out at radius 0, which
@@ -253,13 +256,36 @@ mod tests {
         assert_eq!(
             names,
             [
-                "c1 Base Block", "c1 Base Corners", "c1 Base Shell", "c1 Base Lip",
-                "c1 Base Standoff 1", "c1 Base Standoff 2", "c1 Base Standoff 3", "c1 Base Standoff 4",
-                "c1 Base Screw Hole 1", "c1 Base Screw Hole 2", "c1 Base Screw Hole 3", "c1 Base Screw Hole 4",
-                "c1 Cover Block", "c1 Cover Corners", "c1 Cover Shell", "c1 Cover Groove",
-                "c1 Cover Column 1", "c1 Cover Column 2", "c1 Cover Column 3", "c1 Cover Column 4",
-                "c1 Cover Web 1", "c1 Cover Web 2", "c1 Cover Web 3", "c1 Cover Web 4", "c1 Cover Web 5", "c1 Cover Web 6",
-                "c1 Cover Pilot Hole 1", "c1 Cover Pilot Hole 2", "c1 Cover Pilot Hole 3", "c1 Cover Pilot Hole 4",
+                "c1 Base Block",
+                "c1 Base Corners",
+                "c1 Base Shell",
+                "c1 Base Lip",
+                "c1 Base Standoff 1",
+                "c1 Base Standoff 2",
+                "c1 Base Standoff 3",
+                "c1 Base Standoff 4",
+                "c1 Base Screw Hole 1",
+                "c1 Base Screw Hole 2",
+                "c1 Base Screw Hole 3",
+                "c1 Base Screw Hole 4",
+                "c1 Cover Block",
+                "c1 Cover Corners",
+                "c1 Cover Shell",
+                "c1 Cover Groove",
+                "c1 Cover Column 1",
+                "c1 Cover Column 2",
+                "c1 Cover Column 3",
+                "c1 Cover Column 4",
+                "c1 Cover Web 1",
+                "c1 Cover Web 2",
+                "c1 Cover Web 3",
+                "c1 Cover Web 4",
+                "c1 Cover Web 5",
+                "c1 Cover Web 6",
+                "c1 Cover Pilot Hole 1",
+                "c1 Cover Pilot Hole 2",
+                "c1 Cover Pilot Hole 3",
+                "c1 Cover Pilot Hole 4",
             ]
         );
         assert_eq!(host.commands()[0], "component.create");
@@ -282,7 +308,10 @@ mod tests {
             &json!({"edges": [[0.0, 0.0, 4.3], [91.0, 0.0, 4.3], [0.0, 62.0, 4.3], [91.0, 62.0, 4.3]], "radius": "3 mm", "body": "c1 Base", "name": "c1 Base Corners"})
         );
         // hollowed from the top, picked at the middle of the hole pattern
-        assert_eq!(host.feature("c1 Base Shell"), &json!({"faces": [[35.5, 31.0, 8.6]], "thickness": "2 mm", "body": "c1 Base", "name": "c1 Base Shell"}));
+        assert_eq!(
+            host.feature("c1 Base Shell"),
+            &json!({"faces": [[35.5, 31.0, 8.6]], "thickness": "2 mm", "body": "c1 Base", "name": "c1 Base Shell"})
+        );
         assert_eq!(
             host.feature("c1 Base Lip"),
             &json!({"face": [45.5, 1.0, 8.6], "width": "0.9 mm", "height": "1.5 mm", "type": "lip", "side": "inside", "body": "c1 Base", "name": "c1 Base Lip"})
@@ -313,7 +342,10 @@ mod tests {
         let host = built(CaseSpec::default());
         // from the split at 8.6 to the top at 26.6
         let block = host.feature("c1 Cover Block");
-        assert_eq!((&block["corner"], &block["height"], &block["body_name"]), (&json!(["0 mm", "0 mm", "8.6 mm"]), &json!("18 mm"), &json!("c1 Cover")));
+        assert_eq!(
+            (&block["corner"], &block["height"], &block["body_name"]),
+            (&json!(["0 mm", "0 mm", "8.6 mm"]), &json!("18 mm"), &json!("c1 Cover"))
+        );
         assert_eq!(host.feature("c1 Cover Shell")["faces"], json!([[35.5, 31.0, 8.6]]));
         // the groove is asked 1.6 deep with a gap of 0.2: SolidCraft cuts it 1.8 deep
         assert_eq!(
@@ -353,7 +385,10 @@ mod tests {
     #[test]
     fn each_body_s_print_face_is_marked() {
         let host = built(CaseSpec::default());
-        assert_eq!(host.all("body.print_face"), [&json!({"body": "c1 Base", "point": [35.5, 31.0, 0.0]}), &json!({"body": "c1 Cover", "point": [35.5, 31.0, 26.6]})]);
+        assert_eq!(
+            host.all("body.print_face"),
+            [&json!({"body": "c1 Base", "point": [35.5, 31.0, 0.0]}), &json!({"body": "c1 Cover", "point": [35.5, 31.0, 26.6]})]
+        );
         assert_eq!(host.print_faces, ["c1 Base", "c1 Cover"]);
     }
 
@@ -371,7 +406,10 @@ mod tests {
         // the block stands on z = 1; the split is at 3 + 5 + 1.6
         let block = host.feature("c1 Base Block");
         assert_eq!((&block["corner"], &block["height"]), (&json!(["0 mm", "0 mm", "1 mm"]), &json!("8.6 mm")));
-        assert_eq!(host.feature("c1 Base Floor"), &json!({"faces": [[35.5, 31.0, 1.0]], "distance": "1 mm", "body": "c1 Base", "name": "c1 Base Floor"}));
+        assert_eq!(
+            host.feature("c1 Base Floor"),
+            &json!({"faces": [[35.5, 31.0, 1.0]], "distance": "1 mm", "body": "c1 Base", "name": "c1 Base Floor"})
+        );
         let place = |name: &str| host.features.iter().position(|f| f == name).unwrap();
         assert_eq!(place("c1 Base Floor"), place("c1 Base Shell") + 1);
         assert_eq!(host.feature("c1 Base Standoff 1")["base"][2], "3 mm");
@@ -392,7 +430,10 @@ mod tests {
         // the block ends a wall above the ceiling (24.6 + 2), the top is then moved 1 inwards
         let block = host.feature("c1 Cover Block");
         assert_eq!((&block["corner"][2], &block["height"]), (&json!("8.6 mm"), &json!("18 mm")));
-        assert_eq!(host.feature("c1 Cover Top"), &json!({"faces": [[35.5, 31.0, 26.6]], "distance": "-1 mm", "body": "c1 Cover", "name": "c1 Cover Top"}));
+        assert_eq!(
+            host.feature("c1 Cover Top"),
+            &json!({"faces": [[35.5, 31.0, 26.6]], "distance": "-1 mm", "body": "c1 Cover", "name": "c1 Cover Top"})
+        );
         assert_eq!(host.all("body.print_face")[1]["point"], json!([35.5, 31.0, 25.6]));
     }
 
@@ -426,7 +467,9 @@ mod tests {
             for (key, value) in params.as_object().unwrap() {
                 let lengths: Vec<&Value> = match key.as_str() {
                     "corner" | "base" | "position" => value.as_array().unwrap().iter().collect(),
-                    "length" | "width" | "height" | "radius" | "thickness" | "distance" | "diameter" | "cs_diameter" | "depth" | "gap" => vec![value],
+                    "length" | "width" | "height" | "radius" | "thickness" | "distance" | "diameter" | "cs_diameter" | "depth" | "gap" => {
+                        vec![value]
+                    }
                     "edges" | "faces" | "face" | "point" => {
                         assert!(value.to_string().chars().all(|c| !c.is_alphabetic()), "{command} {key}: a pick is plain numbers");
                         continue;

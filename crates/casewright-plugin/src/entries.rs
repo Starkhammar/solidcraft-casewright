@@ -38,7 +38,8 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &Value) -> Result<Value
 /// The names of every body in the design, in whichever component.
 fn body_names(host: &mut dyn Host) -> Result<Vec<String>, HostError> {
     let reply = host.run("component.list", json!({"compact": true, "bodies": true}))?;
-    let components = reply["components"].as_array().ok_or_else(|| HostError::other(format!("component.list did not list the components: {reply}")))?;
+    let components =
+        reply["components"].as_array().ok_or_else(|| HostError::other(format!("component.list did not list the components: {reply}")))?;
     Ok(components
         .iter()
         .flat_map(|component| component["bodies"].as_array().into_iter().flatten())
@@ -129,7 +130,10 @@ mod tests {
         assert_eq!(stored["spec"]["board_screw"], "M3");
         assert_eq!(stored["spec"]["board_length"], 85.0);
         assert_eq!(stored["spec"].as_object().unwrap().len(), 18);
-        assert_eq!((&stored["component"], &stored["base"], &stored["cover"]), (&json!("c1 Case 92 x 63 x 26.6"), &json!("c1 Base"), &json!("c1 Cover")));
+        assert_eq!(
+            (&stored["component"], &stored["base"], &stored["cover"]),
+            (&json!("c1 Case 92 x 63 x 26.6"), &json!("c1 Base"), &json!("c1 Cover"))
+        );
     }
 
     #[test]
@@ -150,7 +154,10 @@ mod tests {
         let reply = created(&mut host, json!({}));
         assert_eq!(reply["case"], "c2");
         assert_eq!(reply["position"], json!({"x": 101.0, "y": 0.0}));
-        assert_eq!(reply["notes"], json!(["Case c1 stands at the place asked for: this case was moved along X to X 101 mm, 10 mm clear of the other cases."]));
+        assert_eq!(
+            reply["notes"],
+            json!(["Case c1 stands at the place asked for: this case was moved along X to X 101 mm, 10 mm clear of the other cases."])
+        );
         assert_eq!(host.feature("c2 Base Block")["corner"], json!(["101 mm", "0 mm", "0 mm"]));
         assert_eq!(host.document["cases"]["c2"]["spec"]["pos_x"], 101.0);
         // and a third goes past both
@@ -172,7 +179,10 @@ mod tests {
     fn a_refusal_makes_no_host_call() {
         for (params, message) in [
             (json!({"wall": 0.3}), "Wall 0.3 mm is too small: use 1.7 to 10 mm."),
-            (json!({"corner_radius": 40}), "Outside corner radius 40 mm is too large for the 62 mm outside width: use 0, or 0.1 to 8.4 mm."),
+            (
+                json!({"corner_radius": 40}),
+                "Outside corner radius 40 mm is too large for the 62 mm outside width: use 0, or 0.1 to 8.4 mm.",
+            ),
             (json!({"corner_radius": 0.05}), "Outside corner radius 0.05 mm is too small: use 0, or 0.1 to 8.4 mm."),
             (json!({"board_screw": "M4"}), "Board screw M4 is not offered: use M2, M2.5 or M3."),
             (json!([1, 2]), "Create Case takes its values as an object of fields, such as {\"wall\": 2}."),
