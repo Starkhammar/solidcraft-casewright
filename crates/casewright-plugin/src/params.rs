@@ -2,42 +2,166 @@
 //! specification in the same form (which is how it is stored in the design).
 
 use case_math::field::{BOARD_SCREW_KEY, BOARD_SCREW_TITLE};
+use case_math::opening::{Opening, Shape, Wall, ABOVE, ACROSS, HEIGHT, POSITION, ROUNDING, WIDTH};
 use case_math::{CaseSpec, Refusal, Screw, FIELDS};
 use serde_json::{json, Map, Value};
 
-/// The case asked for: a field left out (or null) takes its default; a value that is not a
-/// number is refused, naming the field as the dialog shows it. Keys the plugin does not know
-/// are left alone. Parameters that are not an object of fields (a list, a text) are refused:
-/// read as "nothing given" they would build the default case.
+/// Parameters that are not an object of fields (a list, a text) are refused: read as "nothing
+/// given" they would build the default case.
+pub fn fields_of<'a>(raw: &'a Value, entry: &str) -> Result<&'a Map<String, Value>, Refusal> {
+    raw.as_object().ok_or_else(|| Refusal {
+        field: "params",
+        message: format!("{entry} takes its values as an object of fields, such as {{\"wall\": 2}}."),
+    })
+}
+
+/// The case asked for by Create Case: a field left out (or null) takes its default; a value
+/// that is not a number is refused, naming the field as the dialog shows it. Keys the plugin
+/// does not know are left alone.
 pub fn read_case(raw: &Value) -> Result<CaseSpec, Refusal> {
-    if !raw.is_object() {
-        return Err(Refusal {
-            field: "params",
-            message: "Create Case takes its values as an object of fields, such as {\"wall\": 2}.".into(),
-        });
-    }
-    let mut spec = CaseSpec::default();
+    fields_of(raw, "Create Case")?;
+    read_case_over(raw, &CaseSpec::default())
+}
+
+/// A case's fields laid over `stored`: a field left out (or null) keeps its stored value.
+pub fn read_case_over(raw: &Value, stored: &CaseSpec) -> Result<CaseSpec, Refusal> {
+    let mut spec = *stored;
     for field in &FIELDS {
         spec.values[field.index] = match raw.get(field.key) {
-            None | Some(Value::Null) => field.default,
+            None | Some(Value::Null) => stored.values[field.index],
             // a number too large for a float reads as none, and is refused like any other text
             Some(given) => given.as_f64().ok_or_else(|| field.not_a_number())?,
         };
     }
     spec.screw = match raw.get(BOARD_SCREW_KEY) {
-        None | Some(Value::Null) => Screw::DEFAULT,
+        None | Some(Value::Null) => stored.screw,
         Some(given) => given.as_str().and_then(Screw::from_name).ok_or_else(|| {
             let offered: Vec<&str> = Screw::ALL.iter().map(Screw::name).collect();
-            let shown = given.as_str().map(str::to_string).unwrap_or_else(|| given.to_string());
-            // a long text is cut: the message is for a dialog
-            let shown: String = shown.chars().take(20).collect();
             Refusal {
                 field: BOARD_SCREW_KEY,
-                message: format!("{BOARD_SCREW_TITLE} {shown} is not offered: use {}, {} or {}.", offered[0], offered[1], offered[2]),
+                message: format!(
+                    "{BOARD_SCREW_TITLE} {} is not offered: use {}, {} or {}.",
+                    shown_choice(given),
+                    offered[0],
+                    offered[1],
+                    offered[2]
+                ),
             }
         })?,
     };
     Ok(spec)
+}
+
+/// A choice that is not offered, as a message shows it: a long text is cut, the message being
+/// for a dialog.
+fn shown_choice(given: &Value) -> String {
+    let shown = given.as_str().map(str::to_string).unwrap_or_else(|| given.to_string());
+    shown.chars().take(20).collect()
+}
+
+/// A choice among names: the one given, the default when left out, or a refusal that lists them.
+fn choice<T>(
+    raw: &Value,
+    key: &'static str,
+    title: &str,
+    names: &[&str],
+    default: Option<T>,
+    read: impl Fn(&str) -> Option<T>,
+) -> Result<Option<T>, Refusal> {
+    match raw.get(key) {
+        None | Some(Value::Null) => Ok(default),
+        Some(given) => given.as_str().and_then(read).map(Some).ok_or_else(|| Refusal {
+            field: key,
+            message: format!("{title} {} is not offered: use {}.", shown_choice(given), names.join(", ")),
+        }),
+    }
+}
+
+/// The wall named in the parameters, if one is.
+pub fn read_wall(raw: &Value) -> Result<Option<Wall>, Refusal> {
+    let names: Vec<&str> = Wall::ALL.iter().map(Wall::name).collect();
+    choice(raw, "wall", "Wall", &names, None, Wall::from_name)
+}
+
+/// The opening Add Opening asks for, on `wall`, to be number `number`: a field left out takes
+/// its default.
+pub fn read_opening(raw: &Value, number: u32, wall: Wall) -> Result<Opening, Refusal> {
+    let names: Vec<&str> = Shape::ALL.iter().map(Shape::name).collect();
+    let shape = choice(raw, "shape", "Shape", &names, Some(Shape::Rounded), Shape::from_name)?.unwrap_or(Shape::Rounded);
+    let number_of = |field: &case_math::Field| match raw.get(field.key) {
+        None | Some(Value::Null) => Ok(field.default),
+        Some(given) => given.as_f64().ok_or_else(|| field.not_a_number()),
+    };
+    Ok(Opening {
+        number,
+        wall,
+        shape,
+        width: number_of(&WIDTH)?,
+        height: number_of(&HEIGHT)?,
+        position: number_of(&POSITION)?,
+        across: number_of(&ACROSS)?,
+        above: number_of(&ABOVE)?,
+        rounding: number_of(&ROUNDING)?,
+    })
+}
+
+/// An opening as it is stored and listed.
+pub fn opening_json(o: &Opening) -> Value {
+    let mut value = json!({
+        "number": o.number,
+        "wall": o.wall.name(),
+        "shape": o.shape.name(),
+        "width": tidy(o.width),
+        "height": tidy(o.height),
+        "position": tidy(o.position),
+        "rounding": tidy(o.rounding),
+    });
+    if o.wall == Wall::Top {
+        value["across"] = json!(tidy(o.across));
+    } else {
+        value["above"] = json!(tidy(o.above));
+    }
+    value
+}
+
+/// A stored opening read back; none when it cannot be read.
+pub fn stored_opening(raw: &Value) -> Option<Opening> {
+    let number = |key: &str| raw.get(key).and_then(Value::as_f64);
+    Some(Opening {
+        number: u32::try_from(raw.get("number")?.as_u64()?).ok()?,
+        wall: Wall::from_name(raw.get("wall")?.as_str()?)?,
+        shape: Shape::from_name(raw.get("shape")?.as_str()?)?,
+        width: number("width")?,
+        height: number("height")?,
+        position: number("position")?,
+        across: number("across").unwrap_or(0.0),
+        above: number("above").unwrap_or(0.0),
+        rounding: number("rounding")?,
+    })
+}
+
+/// A tick box: true when ticked; left out is not ticked.
+pub fn ticked(raw: &Value, key: &str) -> bool {
+    raw.get(key).and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// What was picked in the view for a selection field: the body's name, and for a face the
+/// point that was clicked. SolidCraft sends `{"type": "face", "body": "c1 Cover", "index": 3,
+/// "point": [x, y, z]}` or `{"type": "body", "name": "c1 Cover"}`, in a list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Pick {
+    pub body: String,
+    pub point: Option<[f64; 3]>,
+}
+
+pub fn read_pick(raw: &Value, key: &str) -> Option<Pick> {
+    let item = match raw.get(key)? {
+        Value::Array(items) => items.first()?,
+        one => one,
+    };
+    let body = item.get("body").or_else(|| item.get("name"))?.as_str()?.to_string();
+    let point = item.get("point").and_then(|p| serde_json::from_value::<[f64; 3]>(p.clone()).ok());
+    Some(Pick { body, point })
 }
 
 /// A value for a reply or the stored data: free of the last digits of float noise.
@@ -113,6 +237,10 @@ mod tests {
             assert_eq!(refusal.field, "params", "{raw}");
             assert!(refusal.message.starts_with("Create Case takes its values as an object of fields"), "{raw}");
         }
+        assert_eq!(
+            fields_of(&json!([1]), "Add Opening").unwrap_err().message,
+            "Add Opening takes its values as an object of fields, such as {\"wall\": 2}."
+        );
     }
 
     #[test]
@@ -124,5 +252,73 @@ mod tests {
     fn values_for_a_reply_carry_no_float_noise() {
         assert_eq!(tidy(59.620000000000005), 59.62);
         assert_eq!(tidy(-0.0).to_string(), "0");
+    }
+
+    #[test]
+    fn a_field_left_out_of_an_edit_keeps_its_stored_value() {
+        let stored = CaseSpec { screw: Screw::M3, ..CaseSpec::default() }.with(&WALL, 2.5).with(&POS_X, 40.0);
+        assert_eq!(read_case_over(&json!({}), &stored), Ok(stored));
+        assert_eq!(read_case_over(&json!({"wall": null, "board_length": 90}), &stored), Ok(stored.with(&BOARD_LENGTH, 90.0)));
+        assert_eq!(read_case_over(&json!({"board_screw": "M2"}), &stored).unwrap().screw, Screw::M2);
+        assert_eq!(read_case_over(&json!({"wall": "thick"}), &stored), Err(WALL.not_a_number()));
+    }
+
+    #[test]
+    fn an_opening_is_read_with_its_defaults() {
+        let o = read_opening(&json!({}), 3, Wall::Back).unwrap();
+        assert_eq!(o, Opening { number: 3, wall: Wall::Back, ..Opening::default() });
+        let o = read_opening(&json!({"shape": "round", "width": 7, "position": 54, "above": -0.5}), 1, Wall::Front).unwrap();
+        assert_eq!((o.shape, o.width, o.position, o.above), (Shape::Round, 7.0, 54.0, -0.5));
+        assert_eq!(
+            read_opening(&json!({"shape": "star"}), 1, Wall::Front).unwrap_err().message,
+            "Shape star is not offered: use rounded rectangle, rectangle, round, slot."
+        );
+        assert_eq!(
+            read_opening(&json!({"width": "wide"}), 1, Wall::Front).unwrap_err().message,
+            "Width must be a number: use 1 to 390 mm."
+        );
+        assert_eq!(read_wall(&json!({"wall": "Left"})), Ok(Some(Wall::Left)));
+        assert_eq!(read_wall(&json!({})), Ok(None));
+        assert_eq!(
+            read_wall(&json!({"wall": "Bottom"})).unwrap_err().message,
+            "Wall Bottom is not offered: use Front, Back, Left, Right, Top."
+        );
+    }
+
+    #[test]
+    fn an_opening_reads_back_as_it_was_stored() {
+        let wall = Opening {
+            number: 2,
+            wall: Wall::Right,
+            shape: Shape::Slot,
+            width: 15.5,
+            height: 3.0,
+            position: 9.0,
+            across: 0.0,
+            above: -0.5,
+            rounding: 1.5,
+        };
+        assert_eq!(
+            opening_json(&wall),
+            json!({"number": 2, "wall": "Right", "shape": "slot", "width": 15.5, "height": 3.0, "position": 9.0, "above": -0.5, "rounding": 1.5})
+        );
+        assert_eq!(stored_opening(&opening_json(&wall)), Some(wall));
+        let top = Opening { wall: Wall::Top, across: 30.0, above: 0.0, ..wall };
+        assert_eq!(opening_json(&top)["across"], 30.0);
+        assert!(opening_json(&top).get("above").is_none());
+        assert_eq!(stored_opening(&opening_json(&top)), Some(top));
+        assert_eq!(stored_opening(&json!({"number": 1, "wall": "Side"})), None);
+    }
+
+    #[test]
+    fn a_pick_gives_the_body_and_the_point() {
+        let face = json!({"face": [{"type": "face", "body": "c1 Cover", "index": 3, "point": [40.0, 0.0, 15.0]}]});
+        assert_eq!(read_pick(&face, "face"), Some(Pick { body: "c1 Cover".into(), point: Some([40.0, 0.0, 15.0]) }));
+        let body = json!({"body": [{"type": "body", "name": "c2 Base"}]});
+        assert_eq!(read_pick(&body, "body"), Some(Pick { body: "c2 Base".into(), point: None }));
+        assert_eq!(read_pick(&json!({"face": []}), "face"), None);
+        assert_eq!(read_pick(&json!({}), "face"), None);
+        assert!(ticked(&json!({"rebuild_anyway": true}), "rebuild_anyway"));
+        assert!(!ticked(&json!({"rebuild_anyway": "yes"}), "rebuild_anyway") && !ticked(&json!({}), "rebuild_anyway"));
     }
 }

@@ -1,7 +1,8 @@
 {
-  "description": "The largest radius of the default case, 8.4: the corner of a block is then 0.4 mm inside the round outside.",
+  "description": "With clearance 2 the screw columns decide the largest radius, 8.4: the corner of a block is then 0.4 mm inside the round outside.",
   "entry": "create",
   "params": {
+    "clearance": 2,
     "corner_radius": 8.4
   },
   "expect": {
@@ -9,23 +10,20 @@
       "result": {
         "base": "c1 Base",
         "case": "c1",
-        "component": "c1 Case 91 x 62 x 26.6",
+        "component": "c1 Case 93 x 64 x 26.6",
         "cover": "c1 Cover",
-        "notes": [
-          "The inside corners are round (6.4 mm): a board with square corners does not fit; its corners need a radius of at least 2.99 mm, or more clearance."
-        ],
         "outside": {
           "height": 26.6,
-          "length": 91.0,
-          "width": 62.0
+          "length": 93.0,
+          "width": 64.0
         },
         "position": {
           "x": 0.0,
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 15664.850008,
-          "cover": 21628.606777
+          "base": 16401.250008,
+          "cover": 22919.764167
         }
       }
     },
@@ -35,7 +33,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 15664.850008,
+          "volume_mm3": 16401.250008,
           "bbox": {
             "min": [
               0.0,
@@ -43,8 +41,8 @@
               0
             ],
             "max": [
-              91.0,
-              62.0,
+              93.0,
+              64.0,
               10.1
             ]
           }
@@ -52,7 +50,7 @@
         {
           "name": "c1 Cover",
           "closed": true,
-          "volume_mm3": 21628.606777,
+          "volume_mm3": 22919.764167,
           "bbox": {
             "min": [
               0.0,
@@ -60,8 +58,8 @@
               8.6
             ],
             "max": [
-              91.0,
-              62.0,
+              93.0,
+              64.0,
               26.6
             ]
           }

@@ -30,7 +30,7 @@ pub trait Host {
 
 /// A host that records every call and answers with replies shaped like SolidCraft's. It knows
 /// only the commands the plugin's manifest lists, as SolidCraft refuses any other, and like
-/// SolidCraft it refuses a command on a body or feature that is not there.
+/// SolidCraft it refuses a command on a body, feature or component that is not there.
 #[cfg(test)]
 #[derive(Clone, Default)]
 pub struct FakeHost {
@@ -42,14 +42,18 @@ pub struct FakeHost {
     pub saved_format: Option<u64>,
     /// The names of the design's bodies (a name is used once in a design).
     pub bodies: Vec<String>,
-    /// The names of the design's components (a name may be used twice).
+    /// The names of the design's components (a name may be used twice); a component's id is
+    /// its place here, counted from 1.
     pub components: Vec<String>,
-    /// The names of the features made.
+    /// The names of the features there are, in the order they were made.
     pub features: Vec<String>,
-    /// How many components deep the active one is (0: the design itself).
+    /// The id of the active component (0: the design itself).
     pub depth: usize,
     /// The bodies with a print face.
     pub print_faces: Vec<String>,
+    /// For each feature there is: its name, the body it made or changed (empty: none), the
+    /// component it is in, and whether it made the body.
+    pub made: Vec<(String, String, usize, bool)>,
 }
 
 #[cfg(test)]
@@ -63,12 +67,15 @@ impl FakeHost {
         self.calls.iter().filter(|(c, _)| c == command).map(|(_, params)| params).collect()
     }
 
-    /// The parameters of the call that made the feature of this name.
+    /// The parameters of the last call that made a feature of this name.
     pub fn feature(&self, name: &str) -> &Value {
-        let mut found = self.calls.iter().filter(|(_, params)| params["name"] == name);
-        let (_, params) = found.next().unwrap_or_else(|| panic!("no feature {name}"));
-        assert!(found.next().is_none(), "more than one feature {name}");
-        params
+        let found = self.calls.iter().rev().find(|(_, params)| params["name"] == name);
+        &found.unwrap_or_else(|| panic!("no feature {name}")).1
+    }
+
+    /// The calls made after the first `skip`.
+    pub fn since(&self, skip: usize) -> Vec<&str> {
+        self.calls[skip..].iter().map(|(command, _)| command.as_str()).collect()
     }
 
     fn failed(command: &str, why: String) -> HostError {
@@ -83,6 +90,16 @@ impl FakeHost {
             Err(Self::failed(command, format!("no body named `{name}`")))
         }
     }
+
+    /// Records a feature and gives the reply SolidCraft gives for one.
+    fn feature_made(&mut self, params: &Value, body: &str, new_body: bool) -> Value {
+        use serde_json::json;
+        let name = params["name"].as_str().map(str::to_string).unwrap_or_else(|| format!("Feature{}", self.calls.len()));
+        self.features.push(name.clone());
+        self.made.push((name.clone(), body.to_string(), self.depth, new_body));
+        let (created, changed) = if new_body { (vec![body], vec![]) } else { (vec![], vec![body]) };
+        json!({"name": name, "feature": self.calls.len(), "bodies": self.bodies, "created_bodies": created, "changed_bodies": changed, "warning": null})
+    }
 }
 
 #[cfg(test)]
@@ -90,11 +107,6 @@ impl Host for FakeHost {
     fn run(&mut self, command: &str, params: Value) -> Result<Value, HostError> {
         use serde_json::json;
         self.calls.push((command.to_string(), params.clone()));
-        let feature = |host: &mut FakeHost, changed: Vec<String>, created: Vec<String>| {
-            let name = params["name"].as_str().map(str::to_string).unwrap_or_else(|| format!("Feature{}", host.features.len() + 1));
-            host.features.push(name.clone());
-            json!({"name": name, "bodies": host.bodies, "created_bodies": created, "changed_bodies": changed, "warning": null})
-        };
         match command {
             "storage.get" => {
                 let format = self.saved_format.or((!self.document.is_null()).then_some(crate::store::DATA_FORMAT));
@@ -109,25 +121,74 @@ impl Host for FakeHost {
                 Ok(json!({"plugin": "casewright", "format": crate::store::DATA_FORMAT, "bytes": self.document.to_string().len()}))
             }
             "component.list" => {
-                assert_eq!(params, json!({"compact": true, "bodies": true}), "the fake host lists names only this way");
-                // every body is listed in the design itself here: the plugin reads names, not places
-                let mut components = vec![json!({"id": 0, "name": "Untitled", "bodies": self.bodies})];
-                components.extend(self.components.iter().enumerate().map(|(i, name)| json!({"id": 2 * i + 2, "name": name, "bodies": []})));
-                Ok(json!({"active": 0, "components": components}))
+                let compact = params == json!({"compact": true, "bodies": true});
+                assert!(compact || params == json!({}), "the fake host lists components in these two ways only");
+                let component = |id: usize, name: &str| {
+                    let features: Vec<&str> = self.made.iter().filter(|m| m.2 == id).map(|m| m.0.as_str()).collect();
+                    // a body is listed where the feature that made it is; one the test put
+                    // there itself, in the design
+                    let bodies: Vec<&String> = self
+                        .bodies
+                        .iter()
+                        .filter(|b| self.made.iter().find(|m| m.3 && &m.1 == *b).map_or(id == 0, |m| m.2 == id))
+                        .collect();
+                    let features = if compact { json!(features.len()) } else { json!(features) };
+                    json!({"id": id, "name": name, "bodies": bodies, "features": features})
+                };
+                let mut components = vec![component(0, "Untitled")];
+                components.extend(self.components.iter().enumerate().map(|(i, name)| component(i + 1, name)));
+                Ok(json!({"active": self.depth, "components": components}))
             }
             "component.create" => {
                 let name = params["name"].as_str().unwrap_or("Component").to_string();
                 self.components.push(name.clone());
-                self.depth += 1;
-                let id = 2 * self.components.len();
-                Ok(json!({"component": id, "occurrence": id + 1, "name": name, "parent": 0}))
+                self.depth = self.components.len();
+                Ok(json!({"component": self.depth, "occurrence": self.depth + 100, "name": name, "parent": 0}))
             }
+            "component.activate" => match params["component"].as_u64() {
+                Some(id) if id >= 1 && id as usize <= self.components.len() => {
+                    self.depth = id as usize;
+                    Ok(json!({"active": id}))
+                }
+                _ => Err(Self::failed(command, format!("no component {}", params["component"]))),
+            },
             "component.activate.parent" => {
                 if self.depth == 0 {
                     return Err(Self::failed(command, "the design itself is active".into()));
                 }
-                self.depth -= 1;
+                self.depth = 0;
                 Ok(json!({"active": 0}))
+            }
+            "component.rename" => match params["component"].as_u64() {
+                Some(id) if id >= 1 && id as usize <= self.components.len() => {
+                    let name = params["name"].as_str().unwrap_or_default().to_string();
+                    self.components[id as usize - 1] = name.clone();
+                    Ok(json!({"component": id, "name": name}))
+                }
+                _ => Err(Self::failed(command, format!("no component {}", params["component"]))),
+            },
+            "timeline.dependents" => {
+                let name = params["feature"].as_str().unwrap_or_default();
+                let Some(at) = self.made.iter().position(|m| m.0 == name) else {
+                    return Err(Self::failed(command, format!("no feature `{name}`")));
+                };
+                let body = self.made[at].1.clone();
+                let later: Vec<&str> = self.made[at + 1..].iter().filter(|m| m.1 == body).map(|m| m.0.as_str()).collect();
+                Ok(json!({"deleted_with_it": [], "would_fail": later}))
+            }
+            "timeline.delete" => {
+                let names: Vec<String> =
+                    params["features"].as_array().into_iter().flatten().filter_map(|f| f.as_str().map(str::to_string)).collect();
+                if let Some(missing) = names.iter().find(|n| !self.features.contains(n)) {
+                    return Err(Self::failed(command, format!("no feature `{missing}`")));
+                }
+                // a body goes with the feature that made it
+                let gone: Vec<String> = self.made.iter().filter(|m| m.3 && names.contains(&m.0)).map(|m| m.1.clone()).collect();
+                self.bodies.retain(|b| !gone.contains(b));
+                self.print_faces.retain(|b| !gone.contains(b));
+                self.made.retain(|m| !names.contains(&m.0));
+                self.features.retain(|f| !names.contains(f));
+                Ok(json!({"deleted": names.len()}))
             }
             // a new body takes the name asked unless another has it: then Body1, Body2 ...
             "solid.box" | "solid.cylinder" if params.get("operation").is_none() => {
@@ -138,7 +199,7 @@ impl Host for FakeHost {
                     asked
                 };
                 self.bodies.push(name.clone());
-                Ok(feature(self, vec![], vec![name]))
+                Ok(self.feature_made(&params, &name, true))
             }
             "solid.box" | "solid.cylinder" | "solid.hole" => {
                 let targets = params["targets"].as_array().cloned().unwrap_or_default();
@@ -146,19 +207,11 @@ impl Host for FakeHost {
                     return Err(Self::failed(command, "the plugin names the one body it works on".into()));
                 }
                 let body = self.need_body(command, &targets[0])?;
-                Ok(feature(self, vec![body], vec![]))
+                Ok(self.feature_made(&params, &body, false))
             }
             "solid.fillet" | "solid.shell" | "solid.offset_face" | "plastic.lip" => {
                 let body = self.need_body(command, &params["body"])?;
-                Ok(feature(self, vec![body], vec![]))
-            }
-            "solid.pattern.rectangular" => {
-                for name in params["features"].as_array().cloned().unwrap_or_default() {
-                    if !self.features.iter().any(|f| name == f.as_str()) {
-                        return Err(Self::failed(command, format!("no feature named {name}")));
-                    }
-                }
-                Ok(feature(self, vec![], vec![]))
+                Ok(self.feature_made(&params, &body, false))
             }
             "body.print_face" => {
                 let body = self.need_body(command, &params["body"])?;

@@ -2,9 +2,9 @@
 //! come from, and each case's specification under its id.
 
 use crate::host::{Host, HostError, HostErrorKind};
-use crate::params::{case_params, read_case};
+use crate::params::{case_params, opening_json, read_case, stored_opening};
 use case_math::place::Footprint;
-use case_math::CaseSpec;
+use case_math::{CaseSpec, Opening};
 use serde_json::{json, Map, Value};
 
 /// The format this version writes: the manifest's `runtime.data_format`.
@@ -19,13 +19,20 @@ pub struct Store {
     document: Map<String, Value>,
 }
 
-/// What is kept of a case: its specification as Create Case's parameters (with the place it was
-/// built at), and the names SolidCraft gave what was built.
-pub struct Record<'a> {
-    pub spec: &'a CaseSpec,
-    pub component: &'a str,
-    pub base: &'a str,
-    pub cover: &'a str,
+/// What is kept of a case: its specification as Create Case's parameters (with the place it
+/// was built at), its openings, and the names of what was built: the component (with its id),
+/// the two bodies and every feature, so that a rebuild removes exactly what the plugin made.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StoredCase {
+    pub spec: CaseSpec,
+    pub openings: Vec<Opening>,
+    /// The number the next opening of this case takes; a number is never given twice.
+    pub next_opening: u32,
+    pub component: String,
+    pub component_id: Option<u64>,
+    pub base: String,
+    pub cover: String,
+    pub features: Vec<String>,
 }
 
 fn failed(message: String) -> HostError {
@@ -37,7 +44,11 @@ impl Store {
     /// version of the plugin is refused, as is data that cannot be read: counting on from a
     /// guess could give two cases one id.
     pub fn load(host: &mut dyn Host) -> Result<Store, HostError> {
-        let reply = host.run("storage.get", json!({}))?;
+        Store::read(&host.run("storage.get", json!({}))?)
+    }
+
+    /// The data in a `storage.get` reply.
+    pub fn read(reply: &Value) -> Result<Store, HostError> {
         if let (Some(data), Some(plugin)) = (reply["format"].as_u64(), reply["plugin_format"].as_u64()) {
             if data > plugin {
                 return Err(failed(format!(
@@ -84,16 +95,64 @@ impl Store {
         cases.iter().filter_map(|(id, record)| Some((id.clone(), read_case(record.get("spec")?).ok()?.footprint()))).collect()
     }
 
-    pub fn insert(&mut self, id: &str, record: &Record) {
-        let spec = record.spec;
-        let value = json!({
-            "spec": case_params(spec),
-            "component": record.component,
-            "base": record.base,
-            "cover": record.cover,
-        });
+    /// The ids of the stored cases, in the order they were made.
+    pub fn ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self.cases().map(|cases| cases.keys().cloned().collect()).unwrap_or_default();
+        ids.sort_by_key(|id| (id.trim_start_matches('c').parse::<u64>().unwrap_or(u64::MAX), id.clone()));
+        ids
+    }
+
+    /// The case stored under an id: none when there is none, an error saying why when the
+    /// record cannot be read.
+    pub fn case(&self, id: &str) -> Result<Option<StoredCase>, String> {
+        let Some(record) = self.cases().and_then(|cases| cases.get(id)) else { return Ok(None) };
+        let unreadable = |what: &str| format!("the saved data of case {id} cannot be read ({what})");
+        let spec = read_case(record.get("spec").unwrap_or(&Value::Null)).map_err(|_| unreadable("its specification"))?;
+        let text = |key: &str| record.get(key).and_then(Value::as_str).map(str::to_string).ok_or_else(|| unreadable(key));
+        let openings: Vec<Opening> = match record.get("openings") {
+            None => Vec::new(),
+            Some(list) => list
+                .as_array()
+                .and_then(|items| items.iter().map(stored_opening).collect::<Option<Vec<_>>>())
+                .ok_or_else(|| unreadable("its openings"))?,
+        };
+        let after_last = openings.iter().map(|o| o.number + 1).max().unwrap_or(1);
+        let next_opening = record.get("next_opening").and_then(Value::as_u64).map_or(after_last, |n| (n as u32).max(after_last));
+        let features = match record.get("features") {
+            None => Vec::new(),
+            Some(list) => list
+                .as_array()
+                .and_then(|items| items.iter().map(|f| f.as_str().map(str::to_string)).collect::<Option<Vec<_>>>())
+                .ok_or_else(|| unreadable("its features"))?,
+        };
+        Ok(Some(StoredCase {
+            spec,
+            openings,
+            next_opening,
+            component: text("component")?,
+            component_id: record.get("component_id").and_then(Value::as_u64),
+            base: text("base")?,
+            cover: text("cover")?,
+            features,
+        }))
+    }
+
+    /// Stores a case under its id; what another version kept in the record stays.
+    pub fn put(&mut self, id: &str, case: &StoredCase) {
         let cases = self.document.entry("cases").or_insert_with(|| json!({}));
-        cases.as_object_mut().expect("load refuses any other `cases`").insert(id.into(), value);
+        let cases = cases.as_object_mut().expect("load refuses any other `cases`");
+        let record = cases.entry(id.to_string()).or_insert_with(|| json!({}));
+        if !record.is_object() {
+            *record = json!({});
+        }
+        record["spec"] = case_params(&case.spec);
+        record["openings"] = case.openings.iter().map(opening_json).collect();
+        record["next_opening"] = json!(case.next_opening);
+        record["component"] = json!(case.component);
+        record["component_id"] = json!(case.component_id);
+        record["base"] = json!(case.base);
+        record["cover"] = json!(case.cover);
+        record["features"] = json!(case.features);
     }
 
     pub fn save(&self, host: &mut dyn Host) -> Result<(), HostError> {
@@ -109,9 +168,19 @@ mod tests {
     use super::*;
     use crate::host::FakeHost;
     use case_math::field::POS_X;
+    use case_math::Wall;
 
-    fn record(spec: &CaseSpec) -> Record<'_> {
-        Record { spec, component: "c1 Case 91 x 62 x 26.6", base: "c1 Base", cover: "c1 Cover" }
+    fn stored(spec: CaseSpec) -> StoredCase {
+        StoredCase {
+            spec,
+            openings: Vec::new(),
+            next_opening: 1,
+            component: "c1 Case 91 x 62 x 26.6".into(),
+            component_id: Some(1),
+            base: "c1 Base".into(),
+            cover: "c1 Cover".into(),
+            features: vec!["c1 Base Block".into(), "c1 Cover Block".into()],
+        }
     }
 
     #[test]
@@ -130,25 +199,61 @@ mod tests {
         let mut store = Store::load(&mut host).unwrap();
         let id = store.new_id();
         let spec = CaseSpec::default().with(&POS_X, 101.0);
-        store.insert(&id, &record(&spec));
+        let opening = Opening { number: 4, wall: Wall::Left, ..Opening::default() }.settled().unwrap();
+        let case = StoredCase { openings: vec![opening], next_opening: 7, ..stored(spec) };
+        store.put(&id, &case);
         store.save(&mut host).unwrap();
-        let stored = &host.document["cases"]["c1"];
-        assert_eq!(stored["spec"], case_params(&spec));
-        assert_eq!(stored["spec"]["pos_x"], 101.0);
+        let record = &host.document["cases"]["c1"];
+        assert_eq!(record["spec"], case_params(&spec));
+        assert_eq!(record["spec"]["pos_x"], 101.0);
+        assert_eq!(record["openings"], json!([opening_json(&opening)]));
+        assert_eq!((&record["next_opening"], &record["component_id"]), (&json!(7), &json!(1)));
         assert_eq!(
-            (&stored["component"], &stored["base"], &stored["cover"]),
+            (&record["component"], &record["base"], &record["cover"]),
             (&json!("c1 Case 91 x 62 x 26.6"), &json!("c1 Base"), &json!("c1 Cover"))
         );
-        // and reads back: the case's whole specification, and where it stands
+        assert_eq!(record["features"], json!(["c1 Base Block", "c1 Cover Block"]));
+        // and reads back whole
         let back = Store::load(&mut host).unwrap();
         assert!(back.holds("c1") && !back.holds("c2"));
-        assert_eq!(read_case(&host.document["cases"]["c1"]["spec"]), Ok(spec));
+        assert_eq!(back.case("c1"), Ok(Some(case)));
+        assert_eq!(back.case("c2"), Ok(None));
         assert_eq!(back.footprints(), [("c1".to_string(), Footprint { x0: 101.0, y0: 0.0, x1: 192.0, y1: 62.0 })]);
     }
 
     #[test]
+    fn cases_are_listed_in_the_order_they_were_made() {
+        let mut host = FakeHost { document: json!({"next_id": 12, "cases": {"c10": {}, "c2": {}, "c1": {}}}), ..FakeHost::default() };
+        assert_eq!(Store::load(&mut host).unwrap().ids(), ["c1", "c2", "c10"]);
+    }
+
+    #[test]
+    fn a_record_that_cannot_be_read_says_what_is_wrong() {
+        let good = json!({"spec": {}, "component": "K", "base": "c1 Base", "cover": "c1 Cover"});
+        let mut host = FakeHost {
+            document: json!({"next_id": 2, "cases": {"c1": good, "c2": {"spec": {}}, "c3": {"spec": {"wall": "x"}}, "c4": {"spec": {}, "component": "K", "base": "B", "cover": "C", "openings": [{"number": 1}]}}}),
+            ..FakeHost::default()
+        };
+        let store = Store::load(&mut host).unwrap();
+        // a record of an earlier version: no openings, no features, no component id
+        let old = store.case("c1").unwrap().unwrap();
+        assert_eq!((old.openings.len(), old.next_opening, old.component_id, old.features.len()), (0, 1, None, 0));
+        assert_eq!(store.case("c2"), Err("the saved data of case c2 cannot be read (component)".into()));
+        assert_eq!(store.case("c3"), Err("the saved data of case c3 cannot be read (its specification)".into()));
+        assert_eq!(store.case("c4"), Err("the saved data of case c4 cannot be read (its openings)".into()));
+    }
+
+    #[test]
+    fn an_opening_s_number_is_never_given_twice() {
+        let record = json!({"spec": {}, "component": "K", "base": "B", "cover": "C", "next_opening": 2,
+            "openings": [{"number": 5, "wall": "Front", "shape": "rectangle", "width": 5, "height": 5, "position": 20, "above": 0, "rounding": 0}]});
+        let mut host = FakeHost { document: json!({"next_id": 2, "cases": {"c1": record}}), ..FakeHost::default() };
+        assert_eq!(Store::load(&mut host).unwrap().case("c1").unwrap().unwrap().next_opening, 6);
+    }
+
+    #[test]
     fn what_this_version_does_not_know_is_kept() {
-        let document = json!({"next_id": 4, "cases": {"c1": {"spec": {"lid": "snaps"}, "openings": [1]}, "c2": "?"}, "settings": {"a": 1}});
+        let document = json!({"next_id": 4, "cases": {"c1": {"spec": {"lid": "snaps"}, "vents": [1]}, "c2": "?"}, "settings": {"a": 1}});
         let mut host = FakeHost { document: document.clone(), ..FakeHost::default() };
         let mut store = Store::load(&mut host).unwrap();
         assert_eq!(store.new_id(), "c4");

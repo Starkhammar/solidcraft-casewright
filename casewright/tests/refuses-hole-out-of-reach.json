@@ -7,6 +7,6 @@
   },
   "expect": {
     "error": "invalid_input",
-    "message": "First hole from the corner, across 12 mm is too large for a screw column held by a wall (at most 10 mm from its inside): use 2 to 9 mm."
+    "message": "First hole from the corner, across 12 mm is too large for a screw column held by a wall (at most 10 mm from its inside): use 2 to 9 mm, with a hole spacing across the width that brings the far holes as near their wall (first hole and spacing together 47 to 54 mm)."
   }
 }

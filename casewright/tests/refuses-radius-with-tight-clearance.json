@@ -1,0 +1,11 @@
+{
+  "description": "The default radius of 3 with clearance 0.2: the inside corners (radius 1) would touch the board's corners.",
+  "entry": "create",
+  "params": {
+    "clearance": 0.2
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Outside corner radius 3 mm is too large for a board with square corners at 0.2 mm clearance (the round inside corners would touch them): use 0, or 0.1 to 2.68 mm, or a clearance of at least 0.3 mm."
+  }
+}

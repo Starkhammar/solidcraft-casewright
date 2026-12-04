@@ -1,0 +1,74 @@
+{
+  "description": "Wall 4 with holes 2 from the board's corner: the largest radius, 7.",
+  "entry": "create",
+  "params": {
+    "wall": 4,
+    "hole_offset_along": 2,
+    "hole_offset_across": 2,
+    "hole_spacing_along": 81,
+    "hole_spacing_across": 52,
+    "corner_radius": 7
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 95 x 66 x 26.6",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 95.0,
+          "width": 66.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 21492.092655,
+          "cover": 31815.933827
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 21492.092655,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              0
+            ],
+            "max": [
+              95.0,
+              66.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 31815.933827,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              95.0,
+              66.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

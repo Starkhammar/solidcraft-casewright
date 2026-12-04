@@ -4,19 +4,26 @@
 //! Where the case stands: its outside corner at Position X, Y, its underside at z = 0, the
 //! board's length along X. Base and cover are built in place, assembled.
 
+use crate::entries::EntryError;
 use crate::host::{Host, HostError};
+use crate::store::StoredCase;
 use case_math::case::{GROOVE_DEPTH, LIP_HEIGHT};
-use case_math::CaseSpec;
+use case_math::opening::{Part, Plan, Tool};
+use case_math::{CaseSpec, Refusal};
 use serde_json::{json, Value};
 
 /// The commands the plugin runs, which is the manifest's `runtime.commands` (pinned by
 /// `manifest::the_manifest_lists_the_commands_the_plugin_runs_and_no_more`).
-pub const COMMANDS: [&str; 13] = [
+pub const COMMANDS: [&str; 17] = [
     "storage.get",
     "storage.set",
     "component.list",
     "component.create",
+    "component.activate",
     "component.activate.parent",
+    "component.rename",
+    "timeline.dependents",
+    "timeline.delete",
     "solid.box",
     "solid.cylinder",
     "solid.fillet",
@@ -35,12 +42,35 @@ pub fn cover_name(id: &str) -> String {
     format!("{id} Cover")
 }
 
-/// What a build made, by the names SolidCraft gave it.
+/// What a build made, by the names SolidCraft gave it: the component (with its id), the two
+/// bodies and every feature.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Built {
     pub component: String,
+    pub component_id: Option<u64>,
     pub base: String,
     pub cover: String,
+    pub features: Vec<String>,
+}
+
+/// A host that notes the name of every feature made through it.
+struct Noting<'a> {
+    host: &'a mut dyn Host,
+    features: Vec<String>,
+}
+
+impl Host for Noting<'_> {
+    fn run(&mut self, command: &str, params: Value) -> Result<Value, HostError> {
+        let asked = params.get("name").and_then(Value::as_str).map(str::to_string);
+        let reply = self.host.run(command, params)?;
+        if command.starts_with("solid.") || command.starts_with("plastic.") {
+            // the name SolidCraft says it gave, else the one asked for
+            if let Some(name) = reply.get("name").and_then(Value::as_str).map(str::to_string).or(asked) {
+                self.features.push(name);
+            }
+        }
+        Ok(reply)
+    }
 }
 
 /// A length as a build command takes it: with its unit. A plain number is read in the design's
@@ -216,23 +246,160 @@ fn cover(host: &mut dyn Host, id: &str, spec: &CaseSpec) -> Result<String, HostE
     Ok(body)
 }
 
-/// The whole case, in a component of its own named after its outside size: the base and the
-/// cover assembled, each with the face it is printed on marked (the base's underside, the
-/// cover's top). The component that was active is active again afterwards.
+/// The cuts of the openings, each made of one to six solids taken out of the base or the
+/// cover (`case_math::opening`).
+fn openings(host: &mut dyn Host, id: &str, spec: &CaseSpec, plan: &Plan, base: &str, cover: &str) -> Result<(), HostError> {
+    for cut in &plan.cuts {
+        let (part, body) = match cut.part {
+            Part::Base => (base_name(id), base),
+            Part::Cover => (cover_name(id), cover),
+        };
+        let numbers: Vec<String> = cut.openings.iter().map(u32::to_string).collect();
+        let what = if numbers.len() == 1 { "Opening" } else { "Openings" };
+        for (n, tool) in spec.tools(cut).into_iter().enumerate() {
+            let name = format!("{part} {what} {} Cut {}", numbers.join("+"), n + 1);
+            match tool {
+                Tool::Box { min, max } => host.run(
+                    "solid.box",
+                    json!({
+                        "corner": point(min[0], min[1], min[2]), "length": mm(max[0] - min[0]), "width": mm(max[1] - min[1]),
+                        "height": mm(max[2] - min[2]), "operation": "cut", "targets": [body], "name": name
+                    }),
+                )?,
+                Tool::Cylinder { axis, base, diameter, length } => host.run(
+                    "solid.cylinder",
+                    json!({
+                        "base": point(base[0], base[1], base[2]), "axis": axis.to_string(), "diameter": mm(diameter), "height": mm(length),
+                        "operation": "cut", "targets": [body], "name": name
+                    }),
+                )?,
+            };
+        }
+    }
+    Ok(())
+}
+
+/// Base and cover with their openings in the active component, each with the face it is
+/// printed on marked (the base's underside, the cover's top). Returns the bodies' names and
+/// the names of the features made.
 ///
 /// Every feature is made on its own, none by a pattern: a pattern names the features it copies,
 /// SolidCraft lets two features have one name and then copies the first of them, and the plugin
 /// has no way to see which feature names a design already has.
-pub fn case(host: &mut dyn Host, id: &str, spec: &CaseSpec) -> Result<Built, HostError> {
-    let reply = host.run("component.create", json!({"name": spec.name(id)}))?;
-    let component = reply["name"].as_str().map(str::to_string).unwrap_or_else(|| spec.name(id));
-    let base = base(host, id, spec)?;
-    let cover = cover(host, id, spec)?;
+fn bodies(host: &mut dyn Host, id: &str, spec: &CaseSpec, plan: &Plan) -> Result<(String, String, Vec<String>), HostError> {
+    let mut noting = Noting { host, features: Vec::new() };
+    let base = base(&mut noting, id, spec)?;
+    let cover = cover(&mut noting, id, spec)?;
+    openings(&mut noting, id, spec, plan, &base, &cover)?;
+    let Noting { host, features } = noting;
     let (mx, my) = spec.pattern_middle();
     host.run("body.print_face", json!({"body": base, "point": [mx, my, 0.0]}))?;
-    host.run("body.print_face", json!({"body": cover, "point": [mx, my, spec.outside_height()]}))?;
+    // on the top above the front wall, where no opening in the top can be
+    let place = spec.footprint();
+    let on_top = [(place.x0 + place.x1) / 2.0, place.y0 + spec.wall() / 2.0, spec.outside_height()];
+    host.run("body.print_face", json!({"body": cover, "point": on_top}))?;
+    Ok((base, cover, features))
+}
+
+/// The whole case, in a new component named after its outside size: the base and the cover
+/// assembled. The component that was active is active again afterwards.
+pub fn case(host: &mut dyn Host, id: &str, spec: &CaseSpec, plan: &Plan) -> Result<Built, HostError> {
+    let reply = host.run("component.create", json!({"name": spec.name(id)}))?;
+    let component = reply["name"].as_str().map(str::to_string).unwrap_or_else(|| spec.name(id));
+    let component_id = reply["component"].as_u64();
+    let (base, cover, features) = bodies(host, id, spec, plan)?;
     host.run("component.activate.parent", json!({}))?;
-    Ok(Built { component, base, cover })
+    Ok(Built { component, component_id, base, cover, features })
+}
+
+/// At most this many names are put in a message.
+const NAMED: usize = 6;
+
+/// Builds a stored case again from a specification: removes every feature the earlier build
+/// made (which takes its bodies with them) and builds anew in the case's own component, which
+/// keeps its place, its id and, unless the case's size changed, its name.
+///
+/// Features a person built on the case's bodies would fail without them, so they are removed
+/// too: but only when `anyway` is set. Without it the rebuild is refused, before anything is
+/// changed, with a message that names them.
+pub fn rebuild(
+    host: &mut dyn Host,
+    id: &str,
+    stored: &StoredCase,
+    spec: &CaseSpec,
+    plan: &Plan,
+    anyway: bool,
+) -> Result<Built, EntryError> {
+    let list = host.run("component.list", json!({}))?;
+    let components: Vec<&Value> = list["components"].as_array().into_iter().flatten().filter(|c| c["id"] != 0).collect();
+    // by its id; a case stored without one by its name, when one component has it
+    let by_name: Vec<&&Value> = components.iter().filter(|c| c["name"] == stored.component.as_str()).collect();
+    let found = match stored.component_id {
+        Some(component) => components.iter().find(|c| c["id"].as_u64() == Some(component)),
+        None if by_name.len() == 1 => Some(by_name[0]),
+        None => None,
+    };
+    let Some(component) = found else {
+        return Err(EntryError::Refused(Refusal {
+            field: "case",
+            message: format!(
+                "Case {id}'s component ({}) is no longer in the design, so the case cannot be built again: make a new one with Create Case.",
+                stored.component
+            ),
+        }));
+    };
+    let component_id = component["id"].clone();
+    let present: Vec<&str> = component["features"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    // what the earlier build made and is still there (a feature deleted by hand is passed over)
+    let own: Vec<String> = if stored.features.is_empty() {
+        // a case stored before features were kept: its features are known by their names
+        let (base, cover) = (format!("{} ", base_name(id)), format!("{} ", cover_name(id)));
+        present.iter().filter(|f| f.starts_with(&base) || f.starts_with(&cover)).map(|f| f.to_string()).collect()
+    } else {
+        stored.features.iter().filter(|f| present.contains(&f.as_str())).cloned().collect()
+    };
+    // what a person built on the two bodies: everything that would fail without their blocks
+    let mut theirs: Vec<String> = Vec::new();
+    for block in [format!("{} Block", base_name(id)), format!("{} Block", cover_name(id))] {
+        if !own.contains(&block) {
+            continue;
+        }
+        let reply = host.run("timeline.dependents", json!({"feature": block}))?;
+        for key in ["deleted_with_it", "would_fail"] {
+            for name in reply[key].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                if !own.iter().any(|f| f == name) && !theirs.iter().any(|f| f == name) {
+                    theirs.push(name.to_string());
+                }
+            }
+        }
+    }
+    if !theirs.is_empty() && !anyway {
+        let mut names = theirs[..theirs.len().min(NAMED)].join(", ");
+        if theirs.len() > NAMED {
+            names.push_str(&format!(" and {} more", theirs.len() - NAMED));
+        }
+        let (these, them) = if theirs.len() == 1 { ("a feature", "it") } else { ("features", "them") };
+        return Err(EntryError::Refused(Refusal {
+            field: "rebuild_anyway",
+            message: format!(
+                "Case {id} has {these} of your own built on it ({names}): building the case again removes {them}. Tick Rebuild anyway to go on, and make {them} again afterwards."
+            ),
+        }));
+    }
+    host.run("component.activate", json!({"component": component_id}))?;
+    let doomed: Vec<&String> = own.iter().chain(&theirs).collect();
+    if !doomed.is_empty() {
+        host.run("timeline.delete", json!({"features": doomed}))?;
+    }
+    let (base, cover, features) = bodies(host, id, spec, plan)?;
+    host.run("component.activate.parent", json!({}))?;
+    // the name follows the size, unless the person gave the component a name of their own
+    let mut name = component["name"].as_str().unwrap_or(&stored.component).to_string();
+    if name == stored.spec.name(id) && name != spec.name(id) {
+        let reply = host.run("component.rename", json!({"component": component_id, "name": spec.name(id)}))?;
+        name = reply["name"].as_str().map(str::to_string).unwrap_or_else(|| spec.name(id));
+    }
+    Ok(Built { component: name, component_id: component_id.as_u64(), base, cover, features })
 }
 
 #[cfg(test)]
@@ -244,8 +411,12 @@ mod tests {
 
     fn built(spec: CaseSpec) -> FakeHost {
         let mut host = FakeHost::default();
-        let made = case(&mut host, "c1", &spec).unwrap();
-        assert_eq!(made, Built { component: spec.name("c1"), base: "c1 Base".into(), cover: "c1 Cover".into() });
+        let made = case(&mut host, "c1", &spec, &Plan::default()).unwrap();
+        assert_eq!(
+            (made.component.as_str(), made.component_id, made.base.as_str(), made.cover.as_str()),
+            (spec.name("c1").as_str(), Some(1), "c1 Base", "c1 Cover")
+        );
+        assert_eq!(made.features, host.features);
         host
     }
 
@@ -387,7 +558,7 @@ mod tests {
         let host = built(CaseSpec::default());
         assert_eq!(
             host.all("body.print_face"),
-            [&json!({"body": "c1 Base", "point": [35.5, 31.0, 0.0]}), &json!({"body": "c1 Cover", "point": [35.5, 31.0, 26.6]})]
+            [&json!({"body": "c1 Base", "point": [35.5, 31.0, 0.0]}), &json!({"body": "c1 Cover", "point": [45.5, 1.0, 26.6]})]
         );
         assert_eq!(host.print_faces, ["c1 Base", "c1 Cover"]);
     }
@@ -434,7 +605,7 @@ mod tests {
             host.feature("c1 Cover Top"),
             &json!({"faces": [[35.5, 31.0, 26.6]], "distance": "-1 mm", "body": "c1 Cover", "name": "c1 Cover Top"})
         );
-        assert_eq!(host.all("body.print_face")[1]["point"], json!([35.5, 31.0, 25.6]));
+        assert_eq!(host.all("body.print_face")[1]["point"], json!([45.5, 1.0, 25.6]));
     }
 
     #[test]
@@ -488,7 +659,7 @@ mod tests {
     #[test]
     fn names_already_taken_are_followed() {
         let mut host = FakeHost { bodies: vec!["c1 Base".into(), "c1 Cover".into()], ..FakeHost::default() };
-        let made = case(&mut host, "c1", &CaseSpec::default().with(&FLOOR, 3.0)).unwrap();
+        let made = case(&mut host, "c1", &CaseSpec::default().with(&FLOOR, 3.0), &Plan::default()).unwrap();
         assert_eq!((made.base.as_str(), made.cover.as_str()), ("Body1", "Body2"));
         assert_eq!(host.feature("c1 Base Lip")["body"], "Body1");
         assert_eq!(host.feature("c1 Base Floor")["body"], "Body1");

@@ -1,6 +1,7 @@
 //! Casewright: a SolidCraft command plugin that makes 3D-printable cases for electronics boards.
 
 pub mod build;
+pub mod dialog;
 pub mod entries;
 pub mod host;
 #[cfg(test)]
@@ -14,7 +15,7 @@ mod wasm {
     use super::host::{Host, HostError, HostErrorKind};
     use serde_json::Value;
 
-    wit_bindgen::generate!({ path: "wit", world: "command-plugin" });
+    wit_bindgen::generate!({ path: "wit", world: "command-dialog-plugin" });
 
     use craft::plugin::commands;
     use craft::plugin::types::{CommandFailure, FieldFailure, PluginError};
@@ -63,6 +64,16 @@ mod wasm {
                 }
                 EntryError::Host(e) => to_plugin_error(e),
             })
+        }
+    }
+
+    impl exports::craft::plugin::dialog_provider::Guest for Plugin {
+        /// The dialog hook (`crate::dialog`): never an error, since SolidCraft fails a script's
+        /// whole run on one.
+        fn update_fields(entry: String, values: String) -> Result<String, PluginError> {
+            let values = serde_json::from_str::<Value>(&values).unwrap_or(Value::Null);
+            let storage = commands::run("storage.get", "{}").ok().and_then(|reply| serde_json::from_str::<Value>(&reply).ok());
+            Ok(crate::dialog::update_fields(&entry, &values, &storage.unwrap_or(Value::Null)).to_string())
         }
     }
 

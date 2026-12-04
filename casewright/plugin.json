@@ -2,37 +2,497 @@
   "id": "casewright",
   "name": "Casewright",
   "version": "0.1.0",
-  "description": "Make 3D-printable cases for electronics boards. Create Case makes a two-part case round a board with four mounting holes: a base with standoffs and a cover with screw columns, joined by a lip and groove.",
-  "capabilities": ["commands@0.2", "storage@0.1"],
+  "description": "Make 3D-printable cases for electronics boards: a base with standoffs and a cover with screw columns round a board with four mounting holes, joined by a lip and groove, with openings for the connectors.",
+  "capabilities": [
+    "commands@0.2",
+    "storage@0.1",
+    "dialog@0.1"
+  ],
   "runtime": {
     "module": "casewright.wasm",
     "data_format": 1,
-    "commands": ["storage.get", "storage.set", "component.list", "component.create", "component.activate.parent", "solid.box", "solid.cylinder", "solid.fillet", "solid.shell", "solid.offset_face", "solid.hole", "plastic.lip", "body.print_face"],
-    "entries": [{
-      "name": "create",
-      "effect": "edit",
-      "input_schema": {"type": "object", "title": "Create Case", "description": "Makes a case for a board with four mounting holes: a base with standoffs and a cover with screw columns, built assembled in a component of their own.", "x-solidcraft-field-order": "declared", "properties": {
-        "board_length": {"type": "number", "title": "Board length", "description": "The board's longer side, which lies along X (10 to 400 mm).", "default": 85, "unit": "mm"},
-        "board_width": {"type": "number", "title": "Board width", "description": "The board's shorter side, which lies along Y (10 to 400 mm).", "default": 56, "unit": "mm"},
-        "board_thickness": {"type": "number", "title": "Board thickness", "description": "How thick the bare board is; the case splits level with its top surface (0.4 to 5 mm).", "default": 1.6, "unit": "mm"},
-        "hole_spacing_along": {"type": "number", "title": "Hole spacing along the length", "description": "Centre to centre between the mounting holes along the board's length (8 to 390 mm).", "default": 58, "unit": "mm"},
-        "hole_spacing_across": {"type": "number", "title": "Hole spacing across the width", "description": "Centre to centre between the mounting holes across the board's width (8 to 390 mm).", "default": 49, "unit": "mm"},
-        "hole_offset_along": {"type": "number", "title": "First hole from the corner, along", "description": "From the board's corner to the first mounting hole's centre, along the length (1 to 200 mm).", "default": 3.5, "unit": "mm"},
-        "hole_offset_across": {"type": "number", "title": "First hole from the corner, across", "description": "From the board's corner to the first mounting hole's centre, across the width (1 to 200 mm).", "default": 3.5, "unit": "mm"},
-        "board_screw": {"type": "string", "title": "Board screw", "description": "The screw that goes up through the floor and the board's mounting hole into the cover (M2, M2.5 or M3).", "enum": ["M2", "M2.5", "M3"], "default": "M2.5"},
-        "standoff_height": {"type": "number", "title": "Standoff height", "description": "How high the board stands above the floor: room for what is soldered underneath (1 to 50 mm).", "default": 5, "unit": "mm"},
-        "room_above": {"type": "number", "title": "Room above the board", "description": "From the board's top surface to the underside of the cover's top: the tallest part and some air (5 to 300 mm).", "default": 16, "unit": "mm"},
-        "clearance": {"type": "number", "title": "Clearance round the board", "description": "The air between the board's edge and the walls, on every side (0.2 to 10 mm).", "default": 1.0, "unit": "mm"},
-        "wall": {"type": "number", "title": "Wall", "description": "How thick the side walls are; the joint between base and cover needs 1.6 mm and the joint gap (1.7 to 10 mm).", "default": 2.0, "unit": "mm"},
-        "floor": {"type": "number", "title": "Floor", "description": "How thick the bottom is; it holds the screws' countersinks, so M2.5 needs 1.05 mm and M3 1.3 mm (0.8 to 10 mm).", "default": 2.0, "unit": "mm"},
-        "top": {"type": "number", "title": "Top", "description": "How thick the cover's top is (0.8 to 10 mm).", "default": 2.0, "unit": "mm"},
-        "corner_radius": {"type": "number", "title": "Outside corner radius", "description": "How round the four upright corners are on the outside; 0 gives square corners (0, or 0.1 to 50 mm, and no more than the outline and the screw columns leave room for).", "default": 3.0, "unit": "mm"},
-        "joint_gap": {"type": "number", "title": "Joint gap", "description": "The play between the base's lip and the cover's groove; more for a printer that prints fat (0.1 to 0.5 mm).", "default": 0.2, "unit": "mm"},
-        "pos_x": {"type": "number", "title": "Position X", "description": "Where the case's outside corner stands along X; a case already standing there moves the new one along X (-10000 to 10000 mm).", "default": 0, "unit": "mm"},
-        "pos_y": {"type": "number", "title": "Position Y", "description": "Where the case's outside corner stands along Y (-10000 to 10000 mm).", "default": 0, "unit": "mm"}
-      }},
-      "slots": [{"kind": "ribbon", "name": "Model"}]
-    }],
-    "limits": {"fuel": 10000000, "memory_mib": 16, "deadline_ms": 5000, "host_calls": 64}
+    "commands": [
+      "storage.get",
+      "storage.set",
+      "component.list",
+      "component.create",
+      "component.activate",
+      "component.activate.parent",
+      "component.rename",
+      "timeline.dependents",
+      "timeline.delete",
+      "solid.box",
+      "solid.cylinder",
+      "solid.fillet",
+      "solid.shell",
+      "solid.offset_face",
+      "solid.hole",
+      "plastic.lip",
+      "body.print_face"
+    ],
+    "entries": [
+      {
+        "name": "create",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Create Case",
+          "description": "Makes a case for a board with four mounting holes: a base with standoffs and a cover with screw columns, built assembled in a component of their own.",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "board_length": {
+              "type": "number",
+              "title": "Board length",
+              "description": "The board's longer side, which lies along X (10 to 400 mm).",
+              "default": 85,
+              "unit": "mm"
+            },
+            "board_width": {
+              "type": "number",
+              "title": "Board width",
+              "description": "The board's shorter side, which lies along Y (10 to 400 mm).",
+              "default": 56,
+              "unit": "mm"
+            },
+            "board_thickness": {
+              "type": "number",
+              "title": "Board thickness",
+              "description": "How thick the bare board is; the case splits level with its top surface (0.4 to 5 mm).",
+              "default": 1.6,
+              "unit": "mm"
+            },
+            "hole_spacing_along": {
+              "type": "number",
+              "title": "Hole spacing along the length",
+              "description": "Centre to centre between the mounting holes along the board's length (8 to 390 mm).",
+              "default": 58,
+              "unit": "mm"
+            },
+            "hole_spacing_across": {
+              "type": "number",
+              "title": "Hole spacing across the width",
+              "description": "Centre to centre between the mounting holes across the board's width (8 to 390 mm).",
+              "default": 49,
+              "unit": "mm"
+            },
+            "hole_offset_along": {
+              "type": "number",
+              "title": "First hole from the corner, along",
+              "description": "From the board's corner to the first mounting hole's centre, along the length (1 to 200 mm).",
+              "default": 3.5,
+              "unit": "mm"
+            },
+            "hole_offset_across": {
+              "type": "number",
+              "title": "First hole from the corner, across",
+              "description": "From the board's corner to the first mounting hole's centre, across the width (1 to 200 mm).",
+              "default": 3.5,
+              "unit": "mm"
+            },
+            "board_screw": {
+              "type": "string",
+              "title": "Board screw",
+              "description": "The screw that goes up through the floor and the board's mounting hole into the cover (M2, M2.5 or M3).",
+              "enum": [
+                "M2",
+                "M2.5",
+                "M3"
+              ],
+              "default": "M2.5"
+            },
+            "standoff_height": {
+              "type": "number",
+              "title": "Standoff height",
+              "description": "How high the board stands above the floor: room for what is soldered underneath (1 to 50 mm).",
+              "default": 5,
+              "unit": "mm"
+            },
+            "room_above": {
+              "type": "number",
+              "title": "Room above the board",
+              "description": "From the board's top surface to the underside of the cover's top: the tallest part and some air (5 to 300 mm).",
+              "default": 16,
+              "unit": "mm"
+            },
+            "clearance": {
+              "type": "number",
+              "title": "Clearance round the board",
+              "description": "The air between the board's edge and the walls, on every side (0.2 to 10 mm).",
+              "default": 1.0,
+              "unit": "mm"
+            },
+            "wall": {
+              "type": "number",
+              "title": "Wall",
+              "description": "How thick the side walls are; the joint between base and cover needs 1.6 mm and the joint gap (1.7 to 10 mm).",
+              "default": 2.0,
+              "unit": "mm"
+            },
+            "floor": {
+              "type": "number",
+              "title": "Floor",
+              "description": "How thick the bottom is; it holds the screws' countersinks, so M2.5 needs 1.05 mm and M3 1.3 mm (0.8 to 10 mm).",
+              "default": 2.0,
+              "unit": "mm"
+            },
+            "top": {
+              "type": "number",
+              "title": "Top",
+              "description": "How thick the cover's top is (0.8 to 10 mm).",
+              "default": 2.0,
+              "unit": "mm"
+            },
+            "corner_radius": {
+              "type": "number",
+              "title": "Outside corner radius",
+              "description": "How round the four upright corners are on the outside; 0 gives square corners (0, or 0.1 to 50 mm, and no more than the outline and the screw columns leave room for).",
+              "default": 3.0,
+              "unit": "mm"
+            },
+            "joint_gap": {
+              "type": "number",
+              "title": "Joint gap",
+              "description": "The play between the base's lip and the cover's groove; more for a printer that prints fat (0.1 to 0.5 mm).",
+              "default": 0.2,
+              "unit": "mm"
+            },
+            "pos_x": {
+              "type": "number",
+              "title": "Position X",
+              "description": "Where the case's outside corner stands along X; a case already standing there moves the new one along X (-10000 to 10000 mm).",
+              "default": 0,
+              "unit": "mm"
+            },
+            "pos_y": {
+              "type": "number",
+              "title": "Position Y",
+              "description": "Where the case's outside corner stands along Y (-10000 to 10000 mm).",
+              "default": 0,
+              "unit": "mm"
+            }
+          }
+        },
+        "slots": [
+          {
+            "kind": "ribbon",
+            "name": "Model"
+          }
+        ]
+      },
+      {
+        "name": "edit",
+        "effect": "edit",
+        "dialog_hook": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Edit Case",
+          "description": "Changes a case's values and builds it again where it stands, its openings following the new sizes. A value left out keeps what the case has.",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "body": {
+              "type": "array",
+              "title": "Case",
+              "description": "The case to edit: pick its base or its cover.",
+              "maxItems": 1,
+              "x-solidcraft-selection": {
+                "version": 1,
+                "accept": [
+                  "body"
+                ]
+              }
+            },
+            "case": {
+              "type": "string",
+              "title": "Case id",
+              "description": "The case's id, such as c1, instead of picking it in the view; a design with one case needs neither. List Cases shows the ids."
+            },
+            "board_length": {
+              "type": "number",
+              "title": "Board length",
+              "description": "The board's longer side, which lies along X (10 to 400 mm).",
+              "unit": "mm"
+            },
+            "board_width": {
+              "type": "number",
+              "title": "Board width",
+              "description": "The board's shorter side, which lies along Y (10 to 400 mm).",
+              "unit": "mm"
+            },
+            "board_thickness": {
+              "type": "number",
+              "title": "Board thickness",
+              "description": "How thick the bare board is; the case splits level with its top surface (0.4 to 5 mm).",
+              "unit": "mm"
+            },
+            "hole_spacing_along": {
+              "type": "number",
+              "title": "Hole spacing along the length",
+              "description": "Centre to centre between the mounting holes along the board's length (8 to 390 mm).",
+              "unit": "mm"
+            },
+            "hole_spacing_across": {
+              "type": "number",
+              "title": "Hole spacing across the width",
+              "description": "Centre to centre between the mounting holes across the board's width (8 to 390 mm).",
+              "unit": "mm"
+            },
+            "hole_offset_along": {
+              "type": "number",
+              "title": "First hole from the corner, along",
+              "description": "From the board's corner to the first mounting hole's centre, along the length (1 to 200 mm).",
+              "unit": "mm"
+            },
+            "hole_offset_across": {
+              "type": "number",
+              "title": "First hole from the corner, across",
+              "description": "From the board's corner to the first mounting hole's centre, across the width (1 to 200 mm).",
+              "unit": "mm"
+            },
+            "board_screw": {
+              "type": "string",
+              "title": "Board screw",
+              "description": "The screw that goes up through the floor and the board's mounting hole into the cover (M2, M2.5 or M3).",
+              "enum": [
+                "M2",
+                "M2.5",
+                "M3"
+              ]
+            },
+            "standoff_height": {
+              "type": "number",
+              "title": "Standoff height",
+              "description": "How high the board stands above the floor: room for what is soldered underneath (1 to 50 mm).",
+              "unit": "mm"
+            },
+            "room_above": {
+              "type": "number",
+              "title": "Room above the board",
+              "description": "From the board's top surface to the underside of the cover's top: the tallest part and some air (5 to 300 mm).",
+              "unit": "mm"
+            },
+            "clearance": {
+              "type": "number",
+              "title": "Clearance round the board",
+              "description": "The air between the board's edge and the walls, on every side (0.2 to 10 mm).",
+              "unit": "mm"
+            },
+            "wall": {
+              "type": "number",
+              "title": "Wall",
+              "description": "How thick the side walls are; the joint between base and cover needs 1.6 mm and the joint gap (1.7 to 10 mm).",
+              "unit": "mm"
+            },
+            "floor": {
+              "type": "number",
+              "title": "Floor",
+              "description": "How thick the bottom is; it holds the screws' countersinks, so M2.5 needs 1.05 mm and M3 1.3 mm (0.8 to 10 mm).",
+              "unit": "mm"
+            },
+            "top": {
+              "type": "number",
+              "title": "Top",
+              "description": "How thick the cover's top is (0.8 to 10 mm).",
+              "unit": "mm"
+            },
+            "corner_radius": {
+              "type": "number",
+              "title": "Outside corner radius",
+              "description": "How round the four upright corners are on the outside; 0 gives square corners (0, or 0.1 to 50 mm, and no more than the outline and the screw columns leave room for).",
+              "unit": "mm"
+            },
+            "joint_gap": {
+              "type": "number",
+              "title": "Joint gap",
+              "description": "The play between the base's lip and the cover's groove; more for a printer that prints fat (0.1 to 0.5 mm).",
+              "unit": "mm"
+            },
+            "pos_x": {
+              "type": "number",
+              "title": "Position X",
+              "description": "Where the case's outside corner stands along X; an edited case stays where it is unless this is changed (-10000 to 10000 mm).",
+              "unit": "mm"
+            },
+            "pos_y": {
+              "type": "number",
+              "title": "Position Y",
+              "description": "Where the case's outside corner stands along Y (-10000 to 10000 mm).",
+              "unit": "mm"
+            },
+            "rebuild_anyway": {
+              "type": "boolean",
+              "title": "Rebuild anyway",
+              "description": "The case is built again from its values, which removes features you made on its base or cover yourself. Left off, a case with such features is refused and they are named; tick this to go on.",
+              "default": false
+            }
+          }
+        }
+      },
+      {
+        "name": "opening",
+        "effect": "edit",
+        "dialog_hook": true,
+        "input_schema": {
+          "type": "object",
+          "title": "Add Opening",
+          "description": "Cuts an opening for a connector in a wall of a case or in its top. The case is built again with all its openings; openings too close together become one.",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "face": {
+              "type": "array",
+              "title": "Wall",
+              "description": "Pick the wall of the case, or its top, where the opening goes: the case and the wall are read from the picked face.",
+              "maxItems": 1,
+              "x-solidcraft-selection": {
+                "version": 1,
+                "accept": [
+                  "face"
+                ]
+              }
+            },
+            "case": {
+              "type": "string",
+              "title": "Case id",
+              "description": "The case's id, such as c1, instead of picking it in the view; a design with one case needs neither. Needed with Wall chosen below when the design has several cases."
+            },
+            "wall": {
+              "type": "string",
+              "title": "Wall (by name)",
+              "description": "Instead of picking: seen from above with the board's length along X, Front is the long wall on the low Y side (where Position Y is measured), Back the long wall opposite, Left the short wall on the low X side, Right the short wall opposite, Top the cover's top.",
+              "enum": [
+                "Front",
+                "Back",
+                "Left",
+                "Right",
+                "Top"
+              ]
+            },
+            "shape": {
+              "type": "string",
+              "title": "Shape",
+              "description": "Rounded rectangle, plain rectangle, round (Width is the diameter) or slot (a rectangle with round ends).",
+              "enum": [
+                "rounded rectangle",
+                "rectangle",
+                "round",
+                "slot"
+              ],
+              "default": "rounded rectangle"
+            },
+            "width": {
+              "type": "number",
+              "title": "Width",
+              "description": "The opening's size along the wall; for a round opening its diameter (1 to 390 mm).",
+              "default": 12,
+              "unit": "mm"
+            },
+            "height": {
+              "type": "number",
+              "title": "Height",
+              "description": "The opening's size up the wall, or across a Top; not used for a round opening (1 to 300 mm).",
+              "default": 6,
+              "unit": "mm"
+            },
+            "position": {
+              "type": "number",
+              "title": "Position along the wall",
+              "description": "From the board's corner to the opening's centre, along the wall: along X on Front, Back and Top, along Y on Left and Right, from the board's corner at low X and low Y (-10 to 410 mm).",
+              "default": 20,
+              "unit": "mm"
+            },
+            "above": {
+              "type": "number",
+              "title": "Lower edge above the board",
+              "description": "How high the opening's lower edge is above the board's top surface; negative reaches under it. Under 4 mm the opening is cut as a notch from the cover's edge, so the cover still lowers over the connectors; not used on the Top (-55 to 300 mm).",
+              "default": 0,
+              "unit": "mm"
+            },
+            "across": {
+              "type": "number",
+              "title": "Position across the top",
+              "description": "On the Top only: from the board's corner to the opening's centre along Y (-10 to 410 mm).",
+              "default": 20,
+              "unit": "mm",
+              "x-solidcraft-visible-when": {
+                "field": "wall",
+                "eq": "Top"
+              }
+            },
+            "rounding": {
+              "type": "number",
+              "title": "Corner rounding",
+              "description": "The corner radius of a rounded rectangle, at most half its shorter side (0 to 50 mm).",
+              "default": 1,
+              "unit": "mm",
+              "x-solidcraft-visible-when": {
+                "field": "shape",
+                "eq": "rounded rectangle"
+              }
+            },
+            "rebuild_anyway": {
+              "type": "boolean",
+              "title": "Rebuild anyway",
+              "description": "The case is built again from its values, which removes features you made on its base or cover yourself. Left off, a case with such features is refused and they are named; tick this to go on.",
+              "default": false
+            }
+          }
+        }
+      },
+      {
+        "name": "remove-opening",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Remove Opening",
+          "description": "Takes one opening away again; the case is built again without it.",
+          "x-solidcraft-field-order": "declared",
+          "properties": {
+            "body": {
+              "type": "array",
+              "title": "Case",
+              "description": "The case the opening is in: pick its base or its cover.",
+              "maxItems": 1,
+              "x-solidcraft-selection": {
+                "version": 1,
+                "accept": [
+                  "body"
+                ]
+              }
+            },
+            "case": {
+              "type": "string",
+              "title": "Case id",
+              "description": "The case's id, such as c1, instead of picking it in the view; a design with one case needs neither. List Cases shows the ids."
+            },
+            "opening": {
+              "type": "integer",
+              "title": "Opening number",
+              "description": "The number of the opening to remove, as Add Opening gave it and List Cases shows it."
+            },
+            "rebuild_anyway": {
+              "type": "boolean",
+              "title": "Rebuild anyway",
+              "description": "The case is built again from its values, which removes features you made on its base or cover yourself. Left off, a case with such features is refused and they are named; tick this to go on.",
+              "default": false
+            }
+          }
+        }
+      },
+      {
+        "name": "list",
+        "effect": "read",
+        "input_schema": {
+          "type": "object",
+          "title": "List Cases",
+          "description": "Lists every case of this design: its id, outside size, board size and openings with their numbers.",
+          "properties": {}
+        }
+      }
+    ],
+    "limits": {
+      "fuel": 10000000,
+      "memory_mib": 16,
+      "deadline_ms": 5000,
+      "host_calls": 64
+    }
   }
 }

@@ -1,7 +1,8 @@
 {
-  "description": "A hundredth past the largest radius of the default case (built in radius-largest).",
+  "description": "A hundredth past the largest radius with clearance 2 (built in radius-largest).",
   "entry": "create",
   "params": {
+    "clearance": 2,
     "corner_radius": 8.41
   },
   "expect": {

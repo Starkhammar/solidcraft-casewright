@@ -1,8 +1,8 @@
 {
-  "description": "Radius 8 in a wall of 2: round inside corners of 6, so the reply notes that a board with square corners does not fit.",
+  "description": "The largest radius of the default case, 5.41: the inside corners (radius 3.41) just clear a board with square corners at 1 mm clearance.",
   "entry": "create",
   "params": {
-    "corner_radius": 8
+    "corner_radius": 5.41
   },
   "expect": {
     "reply": {
@@ -11,9 +11,6 @@
         "case": "c1",
         "component": "c1 Case 91 x 62 x 26.6",
         "cover": "c1 Cover",
-        "notes": [
-          "The inside corners are round (6 mm): a board with square corners does not fit; its corners need a radius of at least 2.59 mm, or more clearance."
-        ],
         "outside": {
           "height": 26.6,
           "length": 91.0,
@@ -24,8 +21,8 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 15686.104174,
-          "cover": 21685.806193
+          "base": 15810.429713,
+          "cover": 22022.083018
         }
       }
     },
@@ -35,7 +32,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 15686.104174,
+          "volume_mm3": 15810.429713,
           "bbox": {
             "min": [
               0.0,
@@ -52,7 +49,7 @@
         {
           "name": "c1 Cover",
           "closed": true,
-          "volume_mm3": 21685.806193,
+          "volume_mm3": 22022.083018,
           "bbox": {
             "min": [
               0.0,

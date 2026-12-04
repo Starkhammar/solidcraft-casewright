@@ -1,0 +1,11 @@
+{
+  "description": "A hundredth past the largest radius of the default case (built in radius-largest-square-board): the round inside corners would touch a square board's corners. The message says which radius or clearance fits.",
+  "entry": "create",
+  "params": {
+    "corner_radius": 5.42
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Outside corner radius 5.42 mm is too large for a board with square corners at 1 mm clearance (the round inside corners would touch them): use 0, or 0.1 to 5.41 mm, or a clearance of at least 1.01 mm."
+  }
+}

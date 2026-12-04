@@ -1,5 +1,5 @@
 {
-  "description": "Outside 76 x 30 with radius 15, half the width: the ends are half circles.",
+  "description": "Outside 80 x 34 with radius 17, half the width: the ends are half circles.",
   "entry": "create",
   "params": {
     "board_length": 60,
@@ -9,31 +9,29 @@
     "hole_offset_along": 20,
     "hole_offset_across": 3,
     "wall": 7,
+    "clearance": 3,
     "board_screw": "M2",
-    "corner_radius": 15
+    "corner_radius": 17
   },
   "expect": {
     "reply": {
       "result": {
         "base": "c1 Base",
         "case": "c1",
-        "component": "c1 Case 76 x 30 x 26.6",
+        "component": "c1 Case 80 x 34 x 26.6",
         "cover": "c1 Cover",
-        "notes": [
-          "The inside corners are round (8 mm): a board with square corners does not fit; its corners need a radius of at least 4.59 mm, or more clearance."
-        ],
         "outside": {
           "height": 26.6,
-          "length": 76.0,
-          "width": 30.0
+          "length": 80.0,
+          "width": 34.0
         },
         "position": {
           "x": 0.0,
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 12879.103465,
-          "cover": 23354.121519
+          "base": 14293.882137,
+          "cover": 26029.608806
         }
       }
     },
@@ -43,7 +41,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 12879.103465,
+          "volume_mm3": 14293.882137,
           "bbox": {
             "min": [
               0.0,
@@ -51,8 +49,8 @@
               0
             ],
             "max": [
-              76.0,
-              30.0,
+              80.0,
+              34.0,
               10.1
             ]
           }
@@ -60,7 +58,7 @@
         {
           "name": "c1 Cover",
           "closed": true,
-          "volume_mm3": 23354.121519,
+          "volume_mm3": 26029.608806,
           "bbox": {
             "min": [
               0.0,
@@ -68,8 +66,8 @@
               8.6
             ],
             "max": [
-              76.0,
-              30.0,
+              80.0,
+              34.0,
               26.6
             ]
           }
