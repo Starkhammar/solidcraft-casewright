@@ -357,7 +357,7 @@
             "wall": {
               "type": "string",
               "title": "Wall (by name)",
-              "description": "Instead of picking: seen from above with the board's length along X, Front is the long wall on the low Y side (where Position Y is measured), Back the long wall opposite, Left the short wall on the low X side, Right the short wall opposite, Top the cover's top.",
+              "description": "Instead of picking. Seen from above, the board's length along X and its first corner (the one its holes and every opening's position are measured from) at the lower left: Front is the long wall at that corner (low Y), Back the long wall opposite, Left the short wall at that corner (low X), Right the short wall at the far end, Top the cover's top.",
               "enum": [
                 "Front",
                 "Back",
@@ -492,7 +492,7 @@
       "fuel": 10000000,
       "memory_mib": 16,
       "deadline_ms": 5000,
-      "host_calls": 64
+      "host_calls": 196
     }
   }
 }

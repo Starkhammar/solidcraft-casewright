@@ -446,6 +446,268 @@ mod tests {
         assert_eq!(host.calls.len(), 41);
     }
 
+    fn run(host: &mut FakeHost, entry: &str, params: Value) -> Value {
+        execute(host, entry, &params).unwrap_or_else(|e| panic!("{entry} {params}: {e:?}"))
+    }
+
+    fn refusal(host: &mut FakeHost, entry: &str, params: Value) -> String {
+        match execute(host, entry, &params) {
+            Err(EntryError::Refused(refusal)) => refusal.message,
+            other => panic!("{entry} {params}: {other:?}"),
+        }
+    }
+
+    /// The Pi 4's openings, as in case-math's tests and the plugin's cases: USB-C, two
+    /// micro-HDMI, audio on Front; two USB stacks and Ethernet on Right; the card under the board
+    /// on Left.
+    fn pi_openings() -> Vec<Value> {
+        vec![
+            json!({"wall": "Front", "position": 11.2, "width": 13, "above": -2.15, "height": 7.5}),
+            json!({"wall": "Front", "position": 26.0, "width": 13, "above": -2.5, "height": 8}),
+            json!({"wall": "Front", "position": 39.5, "width": 13, "above": -2.5, "height": 8}),
+            json!({"wall": "Front", "shape": "round", "position": 54, "width": 7, "above": -0.5}),
+            json!({"wall": "Right", "position": 9, "width": 15.5, "above": -0.5, "height": 17}),
+            json!({"wall": "Right", "position": 27, "width": 15.5, "above": -0.5, "height": 17}),
+            json!({"wall": "Right", "position": 45.75, "width": 17, "above": -0.5, "height": 14.5}),
+            json!({"wall": "Left", "shape": "rectangle", "position": 28, "width": 14, "above": -5.6, "height": 4}),
+        ]
+    }
+
+    fn pi_case() -> FakeHost {
+        let mut host = FakeHost::default();
+        run(&mut host, "create", json!({"room_above": 18}));
+        for o in pi_openings() {
+            run(&mut host, "opening", o);
+        }
+        host
+    }
+
+    #[test]
+    fn add_opening_builds_the_case_again_with_it() {
+        let mut host = FakeHost::default();
+        run(&mut host, "create", json!({}));
+        let before = host.calls.len();
+        let reply = run(&mut host, "opening", json!({"wall": "Back", "position": 30, "width": 10, "above": 5, "height": 5}));
+        assert_eq!(reply["opening"], 1);
+        assert_eq!((&reply["case"], &reply["base"], &reply["cover"]), (&json!("c1"), &json!("c1 Base"), &json!("c1 Cover")));
+        assert_eq!(
+            reply["openings"],
+            json!([{"number": 1, "wall": "Back", "shape": "rounded rectangle", "width": 10.0, "height": 5.0, "position": 30.0, "above": 5.0, "rounding": 1.0, "made": "hole in the cover"}])
+        );
+        // the old build's features go, the new ones come, in the case's own component
+        assert_eq!(
+            &host.since(before)[..6],
+            ["storage.get", "component.list", "timeline.dependents", "timeline.dependents", "component.activate", "timeline.delete"]
+        );
+        assert_eq!(host.all("component.activate"), [&json!({"component": 1})]);
+        let deleted = host.all("timeline.delete")[0]["features"].as_array().unwrap().len();
+        assert_eq!(deleted, 30, "every feature Create Case made");
+        assert_eq!(host.components, ["c1 Case 91 x 62 x 26.6"], "no second component");
+        assert_eq!(host.bodies, ["c1 Base", "c1 Cover"]);
+        assert_eq!(host.feature("c1 Cover Opening 1 Cut 1")["operation"], "cut");
+        assert_eq!(host.commands().last(), Some(&"storage.set"));
+        let stored = &host.document["cases"]["c1"];
+        assert_eq!(stored["next_opening"], 2);
+        assert_eq!(stored["openings"][0]["position"], 30.0);
+        assert_eq!(stored["features"].as_array().unwrap().len(), 36);
+        // the volume is the case's less the hole: 10 x 5 with corners of 1, through a wall of 2
+        let less = 2.0 * (50.0 - (4.0 - std::f64::consts::PI));
+        assert!((reply["volume_mm3"]["cover"].as_f64().unwrap() - (22245.863041 - less)).abs() < 1e-5);
+        // and the next opening is number 2, its features deleted with the rest next time
+        let reply = run(&mut host, "opening", json!({"wall": "Front", "position": 30}));
+        assert_eq!(reply["opening"], 2);
+        assert_eq!(host.all("timeline.delete")[1]["features"].as_array().unwrap().len(), 36);
+    }
+
+    #[test]
+    fn the_pi_4_s_openings_merge_as_in_the_trial() {
+        let mut host = pi_case();
+        let reply = run(&mut host, "list", json!({}));
+        let case = &reply["cases"][0];
+        assert_eq!(case["merged"], json!([{"wall": "Front", "openings": [1, 2, 3]}, {"wall": "Right", "openings": [5, 6, 7]}]));
+        assert_eq!(case["openings"].as_array().unwrap().len(), 8);
+        assert_eq!(case["openings"][7]["made"], "notch in the base");
+        assert_eq!(case["outside"], json!({"length": 91.0, "width": 62.0, "height": 28.6}));
+        assert_eq!(case["board"], json!({"length": 85.0, "width": 56.0, "thickness": 1.6}));
+        // still one component with two bodies
+        assert_eq!(host.components.len(), 1);
+        assert_eq!(host.bodies, ["c1 Base", "c1 Cover"]);
+    }
+
+    /// The Pi 4 case with all its openings: 54 host calls to build it again; an edit to a
+    /// longer board and a thicker wall 57 (floor and top of their own, the component renamed).
+    #[test]
+    fn the_pi_4_case_s_host_calls() {
+        let mut host = pi_case();
+        let mut count = |entry: &str, params: Value| {
+            let before = host.calls.len();
+            run(&mut host, entry, params);
+            host.calls.len() - before
+        };
+        assert_eq!(count("edit", json!({})), 54);
+        assert_eq!(count("edit", json!({"board_length": 95, "wall": 2.5})), 57);
+        assert_eq!(count("list", json!({})), 1);
+    }
+
+    /// The heaviest run: an edit that changes the size of the heaviest case (a floor and a top of
+    /// their own, corner blocks of two boxes in all four corners) with twenty rounded holes, each
+    /// six solids. A run may make 256; the project keeps under 200.
+    #[test]
+    fn the_heaviest_run_takes_165_host_calls() {
+        let mut host = FakeHost::default();
+        run(&mut host, "create", json!({"board_length": 200, "hole_spacing_along": 193, "floor": 3, "top": 1}));
+        for i in 0..20 {
+            let wall = if i < 10 { "Front" } else { "Back" };
+            let position = 20.0 + 16.0 * (i % 10) as f64;
+            run(&mut host, "opening", json!({"wall": wall, "position": position, "width": 8, "above": 5, "height": 5}));
+        }
+        let before = host.calls.len();
+        run(&mut host, "edit", json!({"board_length": 201}));
+        assert_eq!(host.calls.len() - before, 165);
+        assert_eq!(
+            refusal(&mut host, "opening", json!({"wall": "Top", "position": 100, "across": 28})),
+            "A case takes at most 20 openings; this would be number 21: remove one first."
+        );
+    }
+
+    #[test]
+    fn edit_keeps_what_is_left_out_and_the_openings_follow() {
+        let mut host = FakeHost::default();
+        run(&mut host, "create", json!({"board_screw": "M3", "pos_y": 20}));
+        run(&mut host, "opening", json!({"wall": "Back", "position": 30, "width": 10, "above": 5, "height": 5}));
+        let reply = run(&mut host, "edit", json!({"board_length": 95, "wall": 2.5}));
+        assert_eq!(reply["outside"], json!({"length": 102.0, "width": 63.0, "height": 26.6}));
+        assert_eq!(reply["position"], json!({"x": 0.0, "y": 20.0}));
+        let stored = &host.document["cases"]["c1"];
+        assert_eq!((&stored["spec"]["board_screw"], &stored["spec"]["wall"]), (&json!("M3"), &json!(2.5)));
+        // the hole stays 30 from the board's corner, which is now 3.5 in from the outside
+        assert_eq!(host.feature("c1 Cover Opening 1 Cut 1")["corner"][0], "28.5 mm");
+        // the component's name follows the size
+        assert_eq!(host.all("component.rename"), [&json!({"component": 1, "name": "c1 Case 102 x 63 x 26.6"})]);
+        assert_eq!(reply["component"], "c1 Case 102 x 63 x 26.6");
+        assert_eq!(stored["component"], "c1 Case 102 x 63 x 26.6");
+        // an edit that does not change the size keeps the name
+        run(&mut host, "edit", json!({"board_screw": "M2.5"}));
+        assert_eq!(host.all("component.rename").len(), 1);
+    }
+
+    #[test]
+    fn an_edit_the_openings_no_longer_fit_is_refused_before_anything_changes() {
+        let mut host = FakeHost::default();
+        run(&mut host, "create", json!({"room_above": 18}));
+        run(&mut host, "opening", json!({"wall": "Right", "position": 28, "width": 15.5, "above": -0.5, "height": 17}));
+        let before = host.calls.len();
+        assert_eq!(
+            refusal(&mut host, "edit", json!({"room_above": 17})),
+            "Opening 1 on the Right wall: Height 17 mm with its lower edge -0.5 mm above the board leaves less than 1.5 mm of wall under the cover's top: use a height of at most 16 mm, or a Room above the board of at least 18 mm."
+        );
+        assert_eq!(host.since(before), ["storage.get"]);
+    }
+
+    #[test]
+    fn a_feature_of_the_person_s_own_is_named_and_kept_unless_rebuild_anyway() {
+        let mut host = FakeHost::default();
+        run(&mut host, "create", json!({}));
+        // the person cuts a hole of their own in the cover
+        host.run("solid.hole", json!({"position": [45.5, 31.0, 26.6], "diameter": "3 mm", "targets": ["c1 Cover"], "name": "My Vent"})).unwrap();
+        let before = host.calls.len();
+        assert_eq!(
+            refusal(&mut host, "opening", json!({"wall": "Front", "position": 30})),
+            "Case c1 has a feature of your own built on it (My Vent): building the case again removes it. Tick Rebuild anyway to go on, and make it again afterwards."
+        );
+        // nothing changed the design
+        assert_eq!(host.since(before), ["storage.get", "component.list", "timeline.dependents", "timeline.dependents"]);
+        assert!(host.features.contains(&"My Vent".to_string()));
+        let reply = run(&mut host, "opening", json!({"wall": "Front", "position": 30, "rebuild_anyway": true}));
+        assert_eq!(reply["opening"], 1);
+        assert!(!host.features.contains(&"My Vent".to_string()));
+        assert!(host.all("timeline.delete").last().unwrap()["features"].as_array().unwrap().contains(&json!("My Vent")));
+    }
+
+    #[test]
+    fn remove_opening_takes_one_away_and_its_number_is_not_given_again() {
+        let mut host = pi_case();
+        let reply = run(&mut host, "remove-opening", json!({"opening": 2}));
+        assert_eq!(reply["removed"], 2);
+        // USB-C and the second micro-HDMI are 15.3 apart now: two notches
+        assert_eq!(reply["merged"], json!([{"wall": "Right", "openings": [5, 6, 7]}]));
+        assert_eq!(reply["openings"].as_array().unwrap().len(), 7);
+        let reply = run(&mut host, "opening", json!({"wall": "Top", "position": 30, "across": 30}));
+        assert_eq!(reply["opening"], 9);
+        assert_eq!(
+            refusal(&mut host, "remove-opening", json!({"opening": 2})),
+            "Case c1 has no opening 2: it has 1, 3, 4, 5, 6, 7, 8 and 9."
+        );
+        assert_eq!(
+            refusal(&mut host, "remove-opening", json!({})),
+            "Say which opening of case c1 to remove, by its number: it has 1, 3, 4, 5, 6, 7, 8 and 9."
+        );
+    }
+
+    #[test]
+    fn the_case_is_found_by_id_by_a_picked_body_or_as_the_only_one() {
+        let mut host = FakeHost::default();
+        assert_eq!(refusal(&mut host, "opening", json!({"wall": "Front"})), "This design has no case yet: make one with Create Case.");
+        run(&mut host, "create", json!({}));
+        run(&mut host, "create", json!({}));
+        assert_eq!(
+            refusal(&mut host, "opening", json!({"wall": "Front"})),
+            "Choose a case, by its id or by picking its base or cover: this design has c1 and c2."
+        );
+        assert_eq!(refusal(&mut host, "opening", json!({"case": "c7", "wall": "Front"})), "There is no case c7 in this design: it has c1 and c2.");
+        let reply = run(&mut host, "opening", json!({"case": "c2", "wall": "Left", "position": 28, "width": 10, "above": 5, "height": 5}));
+        assert_eq!((&reply["case"], &reply["opening"]), (&json!("c2"), &json!(1)));
+        // the first case is untouched
+        assert!(host.all("timeline.delete")[0]["features"].as_array().unwrap().iter().all(|f| f.as_str().unwrap().starts_with("c2 ")));
+        assert!(host.document["cases"]["c1"]["openings"].as_array().unwrap().is_empty());
+        // a picked body tells the case
+        let reply = run(&mut host, "edit", json!({"body": [{"type": "body", "name": "c2 Base"}], "wall": 3}));
+        assert_eq!(reply["case"], "c2");
+        assert_eq!(
+            refusal(&mut host, "edit", json!({"body": [{"type": "body", "name": "Bracket"}]})),
+            "The picked body Bracket is not the base or cover of a case: pick one of those, or give the case's id (c1 and c2)."
+        );
+    }
+
+    /// A picked face tells the case and the wall, from its point against the stored sizes: no
+    /// host call is needed for it.
+    #[test]
+    fn a_picked_face_tells_the_wall() {
+        let mut host = FakeHost::default();
+        run(&mut host, "create", json!({}));
+        let face = |point: [f64; 3]| json!({"face": [{"type": "face", "body": "c1 Cover", "index": 4, "point": point}], "position": 28, "width": 10, "above": 5, "height": 5});
+        assert_eq!(run(&mut host, "opening", face([91.0, 30.0, 15.0]))["openings"][0]["wall"], "Right");
+        assert_eq!(run(&mut host, "opening", face([0.0, 30.0, 15.0]))["openings"][1]["wall"], "Left");
+        let reply = run(&mut host, "opening", face([40.0, 62.0, 15.0]));
+        assert_eq!(reply["openings"][2]["wall"], "Back");
+        // a wall named stands over the pick
+        let mut named = face([40.0, 62.0, 15.0]);
+        named["wall"] = json!("Front");
+        assert_eq!(run(&mut host, "opening", named)["openings"][3]["wall"], "Front");
+        assert_eq!(
+            refusal(&mut host, "opening", face([40.0, 30.0, 0.0])),
+            "The picked face is the case's underside: pick a wall or the top, or choose the wall."
+        );
+        assert_eq!(
+            refusal(&mut host, "opening", json!({})),
+            "Choose the wall (Front, Back, Left, Right or Top), or pick a face of the case in the view."
+        );
+    }
+
+    #[test]
+    fn a_refused_opening_changes_nothing() {
+        let mut host = FakeHost::default();
+        run(&mut host, "create", json!({}));
+        let before = host.calls.len();
+        assert_eq!(
+            refusal(&mut host, "opening", json!({"wall": "Front", "position": 60, "width": 10, "height": 5})),
+            "Opening 1 on the Front wall would cut the web that holds a screw column (it joins the wall from 58.75 to 64.25 mm): use a position along the wall of 53.75 mm or less, or 69.25 mm or more."
+        );
+        assert_eq!(refusal(&mut host, "opening", json!({"wall": "Front", "width": 0.5})), "Width 0.5 mm is too small: use 1 to 390 mm.");
+        assert_eq!(refusal(&mut host, "opening", json!({"wall": "Side"})), "Wall Side is not offered: use Front, Back, Left, Right, Top.");
+        assert_eq!(host.since(before), ["storage.get", "storage.get", "storage.get"]);
+    }
+
     /// The person's own body is named `c1 Base`, another `c3 Cover`: the first case is c2, the
     /// next c4, and the ids passed over are not used later.
     #[test]

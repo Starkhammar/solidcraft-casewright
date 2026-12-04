@@ -3,19 +3,42 @@
 
 use crate::host::FakeHost;
 use case_math::field::{BOARD_SCREW_KEY, BOARD_SCREW_TITLE};
+use case_math::opening::{Shape, Wall, OPENING_FIELDS};
 use case_math::{Screw, FIELDS};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
+const TEXT: &str = include_str!("../../../casewright/plugin.json");
+
 fn manifest() -> Value {
-    serde_json::from_str(include_str!("../../../casewright/plugin.json")).unwrap()
+    serde_json::from_str(TEXT).unwrap()
 }
 
-fn create_entry(manifest: &Value) -> &Value {
+fn entry<'a>(manifest: &'a Value, name: &str) -> &'a Value {
     let entries = manifest["runtime"]["entries"].as_array().unwrap();
-    assert_eq!(entries.len(), 1, "one entry for now: create");
-    assert_eq!(entries[0]["name"], "create");
-    &entries[0]
+    entries.iter().find(|e| e["name"] == name).unwrap_or_else(|| panic!("no entry {name}"))
+}
+
+/// The text of one entry in the manifest, so that the order of its fields can be read (serde_json
+/// keeps an object's keys sorted).
+fn entry_text(name: &str) -> &'static str {
+    let at = |entry: &str| TEXT.find(&format!("\"name\": \"{entry}\""));
+    let start = at(name).unwrap_or_else(|| panic!("no entry {name}"));
+    let end = ["create", "edit", "opening", "remove-opening", "list"]
+        .iter()
+        .filter_map(|e| at(e))
+        .filter(|&place| place > start)
+        .min()
+        .unwrap_or(TEXT.len());
+    &TEXT[start..end]
+}
+
+/// The order the fields of an entry are declared in.
+fn declared(name: &str, keys: &[&str]) -> bool {
+    let text = entry_text(name);
+    let places: Vec<usize> =
+        keys.iter().map(|k| text.find(&format!("\"{k}\": {{")).unwrap_or_else(|| panic!("{name}: no field {k}"))).collect();
+    places.windows(2).all(|pair| pair[0] < pair[1])
 }
 
 #[test]
@@ -30,24 +53,42 @@ fn the_plugin_is_casewright_at_the_crates_version() {
 }
 
 #[test]
+fn the_entries_are_create_edit_opening_remove_opening_and_list() {
+    let manifest = manifest();
+    let names: Vec<&str> = manifest["runtime"]["entries"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["create", "edit", "opening", "remove-opening", "list"]);
+    for name in ["create", "edit", "opening", "remove-opening"] {
+        assert_eq!(entry(&manifest, name)["effect"], "edit", "{name}");
+    }
+    assert_eq!(entry(&manifest, "list")["effect"], "read");
+    // the hook fills Edit Case with the case's values and Add Opening's wall from the pick
+    let hooked: Vec<&str> = names.iter().copied().filter(|n| entry(&manifest, n)["dialog_hook"] == true).collect();
+    assert_eq!(hooked, ["edit", "opening"]);
+    let titles: Vec<&str> = names.iter().map(|n| entry(&manifest, n)["input_schema"]["title"].as_str().unwrap()).collect();
+    assert_eq!(titles, ["Create Case", "Edit Case", "Add Opening", "Remove Opening", "List Cases"]);
+}
+
+#[test]
 fn the_manifest_lists_the_commands_the_plugin_runs_and_no_more() {
     let manifest = manifest();
     let listed: BTreeSet<&str> = manifest["runtime"]["commands"].as_array().unwrap().iter().map(|c| c.as_str().unwrap()).collect();
     assert_eq!(listed, BTreeSet::from(crate::build::COMMANDS));
-    // each of them is run by some Create Case: the default, or one with a floor of its own
-    let mut run = BTreeSet::new();
-    for params in [json!({}), json!({"floor": 3})] {
-        let mut host = FakeHost::default();
-        crate::entries::execute(&mut host, "create", &params).unwrap();
-        run.extend(host.calls.into_iter().map(|(command, _)| command));
-    }
-    assert_eq!(run.iter().map(String::as_str).collect::<BTreeSet<_>>(), listed);
+    // each of them is run by some entry: a case with a floor of its own, an opening, an edit that
+    // changes its size (the component is renamed), List Cases
+    let mut host = FakeHost::default();
+    let mut run = |entry: &str, params: Value| crate::entries::execute(&mut host, entry, &params).unwrap();
+    run("create", json!({"floor": 3}));
+    run("opening", json!({"wall": "Front", "position": 30}));
+    run("edit", json!({"board_length": 90}));
+    run("list", json!({}));
+    let run: BTreeSet<&str> = host.calls.iter().map(|(command, _)| command.as_str()).collect();
+    assert_eq!(run, listed);
 }
 
 #[test]
-fn the_manifest_asks_for_commands_and_storage_only() {
+fn the_manifest_asks_for_commands_storage_and_the_dialog_hook_only() {
     let manifest = manifest();
-    assert_eq!(manifest["capabilities"], json!(["commands@0.2", "storage@0.1"]));
+    assert_eq!(manifest["capabilities"], json!(["commands@0.2", "storage@0.1", "dialog@0.1"]));
     assert_eq!(manifest["runtime"]["data_format"], json!(crate::store::DATA_FORMAT));
     assert!(manifest["runtime"].get("permissions").is_none(), "no permission beyond the open design");
 }
@@ -55,41 +96,105 @@ fn the_manifest_asks_for_commands_and_storage_only() {
 #[test]
 fn a_run_s_budgets_are_within_the_project_s() {
     let limits = &manifest()["runtime"]["limits"];
-    // the heaviest run makes 41 host calls (entries::the_heaviest_create_takes_41_host_calls);
-    // the limit is that and half as much again, rounded up to 64
-    assert_eq!(limits["host_calls"], 64);
+    // the heaviest run makes 165 host calls (entries::the_heaviest_run_takes_165_host_calls);
+    // the limit is that and nearly a fifth more, under the project's 200 (SolidCraft allows 256)
+    assert_eq!(limits["host_calls"], 196);
     assert_eq!(limits["deadline_ms"], 5000);
     assert!(limits["memory_mib"].as_u64().unwrap() <= 64);
+}
+
+/// A number field of an entry: its type, title, unit and the range its description ends with.
+fn number_field(entry: &str, property: &Value, field: &case_math::Field, with_default: bool) {
+    assert_eq!(property["type"], "number", "{entry} {}", field.key);
+    assert_eq!(property["title"], field.title, "{entry} {}", field.key);
+    assert_eq!(property["unit"], "mm", "{entry} {}", field.key);
+    if with_default {
+        assert_eq!(property["default"].as_f64(), Some(field.default), "{entry} {}", field.key);
+    } else {
+        assert!(property.get("default").is_none(), "{entry} {}: the case's own value is the default", field.key);
+    }
+    let description = property["description"].as_str().unwrap();
+    let ending = format!(" ({}{}).", field.range(), field.range_note);
+    assert!(description.ends_with(&ending), "{entry} {}: `{description}` does not end with `{ending}`", field.key);
 }
 
 #[test]
 fn create_case_shows_case_math_s_fields_in_order() {
     let manifest = manifest();
-    let schema = &create_entry(&manifest)["input_schema"];
-    assert_eq!(schema["title"], "Create Case");
+    let schema = &entry(&manifest, "create")["input_schema"];
     assert_eq!(schema["x-solidcraft-field-order"], "declared");
-    // serde_json keeps an object's keys sorted, so the order is read from the text itself
-    let text = include_str!("../../../casewright/plugin.json");
-    let places: Vec<usize> =
-        FIELDS.iter().map(|f| text.find(&format!("\"{}\": {{", f.key)).unwrap_or_else(|| panic!("no field {}", f.key))).collect();
-    assert!(places.windows(2).all(|pair| pair[0] < pair[1]), "the fields are not in case-math's order");
+    let keys: Vec<&str> = FIELDS.iter().map(|f| f.key).collect();
+    assert!(declared("create", &keys), "the fields are not in case-math's order");
     let properties = schema["properties"].as_object().unwrap();
     assert_eq!(properties.len(), FIELDS.len() + 1, "the number fields and the board screw");
     for field in &FIELDS {
-        let property = &properties[field.key];
-        assert_eq!(property["type"], "number", "{}", field.key);
-        assert_eq!(property["title"], field.title, "{}", field.key);
-        assert_eq!(property["default"].as_f64(), Some(field.default), "{}", field.key);
-        assert_eq!(property["unit"], "mm", "{}", field.key);
+        number_field("create", &properties[field.key], field, true);
     }
     // the board screw is a choice, after the hole fields and before the standoff height
     let screw = &properties[BOARD_SCREW_KEY];
     assert_eq!((&screw["type"], &screw["title"]), (&json!("string"), &json!(BOARD_SCREW_TITLE)));
     assert_eq!(screw["enum"], json!(Screw::ALL.map(|s| s.name())));
     assert_eq!(screw["default"], Screw::DEFAULT.name());
-    let place = |key: &str| text.find(&format!("\"{key}\": {{")).unwrap();
-    assert!(place("hole_offset_across") < place(BOARD_SCREW_KEY) && place(BOARD_SCREW_KEY) < place("standoff_height"));
+    assert!(declared("create", &["hole_offset_across", BOARD_SCREW_KEY, "standoff_height"]));
     assert!(screw["description"].as_str().unwrap().ends_with(" (M2, M2.5 or M3)."));
+}
+
+/// Edit Case: the case, then every field of Create Case without a default (the hook fills in
+/// the case's own values), then Rebuild anyway.
+#[test]
+fn edit_case_shows_every_field_of_create_case() {
+    let manifest = manifest();
+    let schema = &entry(&manifest, "edit")["input_schema"];
+    assert_eq!(schema["x-solidcraft-field-order"], "declared");
+    let properties = schema["properties"].as_object().unwrap();
+    assert_eq!(properties.len(), FIELDS.len() + 4, "body, case, the fields, the board screw, rebuild anyway");
+    let mut keys = vec!["body", "case"];
+    keys.extend(FIELDS.iter().map(|f| f.key));
+    keys.push("rebuild_anyway");
+    assert!(declared("edit", &keys));
+    for field in &FIELDS {
+        number_field("edit", &properties[field.key], field, false);
+    }
+    let create = &entry(&manifest, "create")["input_schema"]["properties"];
+    for key in FIELDS.iter().map(|f| f.key).filter(|k| *k != "pos_x").chain([BOARD_SCREW_KEY]) {
+        let mut theirs = create[key].clone();
+        theirs.as_object_mut().unwrap().remove("default");
+        assert_eq!(properties[key], theirs, "edit {key} is not create's without its default");
+    }
+    assert_eq!(properties["body"]["x-solidcraft-selection"], json!({"version": 1, "accept": ["body"]}));
+    assert_eq!(properties["body"]["maxItems"], 1);
+    assert_eq!(properties["rebuild_anyway"]["default"], false);
+}
+
+#[test]
+fn add_opening_shows_the_opening_s_fields() {
+    let manifest = manifest();
+    let schema = &entry(&manifest, "opening")["input_schema"];
+    let properties = schema["properties"].as_object().unwrap();
+    let mut keys = vec!["face", "case", "wall", "shape"];
+    keys.extend(["width", "height", "position", "above", "across", "rounding"]);
+    keys.push("rebuild_anyway");
+    assert_eq!(properties.len(), keys.len());
+    assert!(declared("opening", &keys));
+    for field in &OPENING_FIELDS {
+        number_field("opening", &properties[field.key], field, true);
+    }
+    assert_eq!(properties["wall"]["enum"], json!(Wall::ALL.map(|w| w.name())));
+    assert!(properties["wall"].get("default").is_none(), "the wall is chosen or read from the pick");
+    assert_eq!(properties["shape"]["enum"], json!(Shape::ALL.map(|s| s.name())));
+    assert_eq!(properties["shape"]["default"], Shape::Rounded.name());
+    assert_eq!(properties["face"]["x-solidcraft-selection"], json!({"version": 1, "accept": ["face"]}));
+    assert_eq!(properties["across"]["x-solidcraft-visible-when"], json!({"field": "wall", "eq": "Top"}));
+}
+
+#[test]
+fn remove_opening_and_list_cases() {
+    let manifest = manifest();
+    let properties = entry(&manifest, "remove-opening")["input_schema"]["properties"].as_object().unwrap();
+    assert!(declared("remove-opening", &["body", "case", "opening", "rebuild_anyway"]));
+    assert_eq!(properties.len(), 4);
+    assert_eq!(properties["opening"]["type"], "integer");
+    assert!(entry(&manifest, "list")["input_schema"]["properties"].as_object().is_none_or(|p| p.is_empty()));
 }
 
 /// The plugin refuses a value out of range itself, so that the person reads its message; a
@@ -97,20 +202,11 @@ fn create_case_shows_case_math_s_fields_in_order() {
 #[test]
 fn the_schema_sets_no_bounds() {
     let manifest = manifest();
-    for (key, property) in create_entry(&manifest)["input_schema"]["properties"].as_object().unwrap() {
-        for bound in ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"] {
-            assert!(property.get(bound).is_none(), "{key} has `{bound}`");
+    for entry in manifest["runtime"]["entries"].as_array().unwrap() {
+        for (key, property) in entry["input_schema"]["properties"].as_object().into_iter().flatten() {
+            for bound in ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"] {
+                assert!(property.get(bound).is_none(), "{} {key} has `{bound}`", entry["name"]);
+            }
         }
-    }
-}
-
-#[test]
-fn every_field_s_description_ends_with_its_range() {
-    let manifest = manifest();
-    let properties = &create_entry(&manifest)["input_schema"]["properties"];
-    for field in &FIELDS {
-        let description = properties[field.key]["description"].as_str().unwrap();
-        let ending = format!(" ({}{}).", field.range(), field.range_note);
-        assert!(description.ends_with(&ending), "{}: `{description}` does not end with `{ending}`", field.key);
     }
 }

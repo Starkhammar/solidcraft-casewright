@@ -97,7 +97,9 @@ mod tests {
         // two cases and none chosen; a case that is not there; another entry
         assert_eq!(update_fields("edit", &json!({}), &good), json!({}));
         assert_eq!(update_fields("edit", &json!({"case": "c9"}), &good), json!({}));
-        assert_eq!(update_fields("create", &json!({}), &good).as_object().unwrap().len(), 1);
+        assert_eq!(update_fields("create", &json!({}), &good), json!({}));
+        // an entry without fields of its own to fill gets the hint only
+        assert_eq!(update_fields("create", &json!({"case": "c1"}), &good).as_object().unwrap().len(), 1);
         // no data, unreadable data, values that are no object
         assert_eq!(update_fields("edit", &json!({}), &json!({"document": null})), json!({}));
         assert_eq!(update_fields("edit", &json!({}), &json!({"document": "?"})), json!({}));
