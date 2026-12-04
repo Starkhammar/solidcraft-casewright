@@ -1,0 +1,46 @@
+{
+  "description": "Wall 10 with the radius equal to it: the inside corners are just sharp.",
+  "entry": "create",
+  "params": {
+    "wall": 10,
+    "floor": 10,
+    "corner_radius": 10
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "case": "c1",
+        "body": "c1 Body",
+        "outside": {
+          "length": 107,
+          "width": 78,
+          "height": 43
+        }
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 188668.84841
+      },
+      "bodies": [
+        {
+          "name": "c1 Body",
+          "closed": true,
+          "bbox": {
+            "min": [
+              -10,
+              -10,
+              0
+            ],
+            "max": [
+              97,
+              68,
+              43
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

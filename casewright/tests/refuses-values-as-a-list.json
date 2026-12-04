@@ -1,0 +1,12 @@
+{
+  "description": "Parameters that are a list, not an object of fields, are refused (read as nothing given they built the default case).",
+  "entry": "create",
+  "params": [
+    1,
+    2
+  ],
+  "expect": {
+    "error": "invalid_input",
+    "message": "Create Case takes its values as an object of fields, such as {\"wall\": 2}."
+  }
+}

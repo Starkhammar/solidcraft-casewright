@@ -1,0 +1,46 @@
+{
+  "description": "Wall 2 with a radius of 1.99: a hundredth under the wall.",
+  "entry": "create",
+  "params": {
+    "wall": 2,
+    "floor": 2,
+    "corner_radius": 1.99
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "case": "c1",
+        "body": "c1 Body",
+        "outside": {
+          "length": 91,
+          "width": 62,
+          "height": 35
+        }
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 30833.021737
+      },
+      "bodies": [
+        {
+          "name": "c1 Body",
+          "closed": true,
+          "bbox": {
+            "min": [
+              -2,
+              -2,
+              0
+            ],
+            "max": [
+              89,
+              60,
+              35
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

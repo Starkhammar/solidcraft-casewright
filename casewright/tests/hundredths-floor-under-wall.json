@@ -1,0 +1,45 @@
+{
+  "description": "A floor a hundredth thinner than the wall (1.99 against 2), with the radius a hundredth over the wall.",
+  "entry": "create",
+  "params": {
+    "floor": 1.99,
+    "corner_radius": 2.01
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "case": "c1",
+        "body": "c1 Body",
+        "outside": {
+          "length": 91,
+          "width": 62,
+          "height": 34.99
+        }
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 30774.23571
+      },
+      "bodies": [
+        {
+          "name": "c1 Body",
+          "closed": true,
+          "bbox": {
+            "min": [
+              -2,
+              -2,
+              0
+            ],
+            "max": [
+              89,
+              60,
+              34.99
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "description": "cm-design.sc is an empty design whose unit is the centimetre: the same body as in a millimetre design, here with a floor of its own.",
+  "entry": "create",
+  "params": {
+    "floor": 3
+  },
+  "design": "cm-design.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "case": "c1",
+        "body": "c1 Body",
+        "outside": {
+          "length": 91,
+          "width": 62,
+          "height": 36
+        }
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 36344.203462
+      },
+      "bodies": [
+        {
+          "name": "c1 Body",
+          "closed": true,
+          "bbox": {
+            "min": [
+              -2,
+              -2,
+              0
+            ],
+            "max": [
+              89,
+              60,
+              36
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

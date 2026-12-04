@@ -1,0 +1,46 @@
+{
+  "description": "Values a hair off are rounded to 0.01 mm before anything else: wall 2.0002, floor 1.9999996 and radius 2.000001 are 2, 2 and 2, which builds (unrounded, a radius a hair over the wall failed in solid.shell and a floor a hair off the wall in solid.offset_face).",
+  "entry": "create",
+  "params": {
+    "wall": 2.0002,
+    "floor": 1.9999996,
+    "corner_radius": 2.000001
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "case": "c1",
+        "body": "c1 Body",
+        "outside": {
+          "length": 91,
+          "width": 62,
+          "height": 35
+        }
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 30831.822972
+      },
+      "bodies": [
+        {
+          "name": "c1 Body",
+          "closed": true,
+          "bbox": {
+            "min": [
+              -2,
+              -2,
+              0
+            ],
+            "max": [
+              89,
+              60,
+              35
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

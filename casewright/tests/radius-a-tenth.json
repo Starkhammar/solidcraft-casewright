@@ -1,0 +1,45 @@
+{
+  "description": "The smallest radius other than 0: 0.1, with a floor of its own.",
+  "entry": "create",
+  "params": {
+    "corner_radius": 0.1,
+    "floor": 3
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "case": "c1",
+        "body": "c1 Body",
+        "outside": {
+          "length": 91,
+          "width": 62,
+          "height": 36
+        }
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 36593.690973
+      },
+      "bodies": [
+        {
+          "name": "c1 Body",
+          "closed": true,
+          "bbox": {
+            "min": [
+              -2,
+              -2,
+              0
+            ],
+            "max": [
+              89,
+              60,
+              36
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "description": "own-c1-body.sc holds the person's own body named c1 Body. The first case passes c1 over and is c2, so its body's name is its own.",
+  "entry": "create",
+  "params": {},
+  "design": "own-c1-body.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "case": "c2",
+        "body": "c2 Body",
+        "outside": {
+          "length": 91,
+          "width": 62,
+          "height": 35
+        }
+      }
+    },
+    "model": {
+      "body_count": 2
+    }
+  }
+}

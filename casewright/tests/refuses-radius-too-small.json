@@ -8,6 +8,6 @@
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Outside corner radius -0.01 mm is too small: use 0 to 50 mm."
+    "message": "Outside corner radius -0.01 mm is too small: use 0, or 0.1 to 50 mm."
   }
 }
