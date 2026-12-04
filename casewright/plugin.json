@@ -7,7 +7,7 @@
   "runtime": {
     "module": "casewright.wasm",
     "data_format": 1,
-    "commands": ["storage.get", "storage.set", "solid.box", "solid.fillet", "solid.shell", "solid.offset_face"],
+    "commands": ["storage.get", "storage.set", "inspect.measure", "solid.box", "solid.fillet", "solid.shell", "solid.offset_face"],
     "entries": [{
       "name": "create",
       "effect": "edit",
@@ -17,7 +17,7 @@
         "inside_height": {"type": "number", "title": "Inside height", "description": "The room inside the case from the floor up to the rim (5 to 300 mm).", "default": 33, "unit": "mm"},
         "wall": {"type": "number", "title": "Wall", "description": "How thick the side walls are; 2 mm is five lines of a 0.4 mm nozzle (0.8 to 10 mm).", "default": 2.0, "unit": "mm"},
         "floor": {"type": "number", "title": "Floor", "description": "How thick the bottom is; it need not be the wall's thickness (0.8 to 10 mm).", "default": 2.0, "unit": "mm"},
-        "corner_radius": {"type": "number", "title": "Outside corner radius", "description": "How round the four upright corners are on the outside; 0 gives square corners (0 to 50 mm, and at most half the shorter outside side).", "default": 3.0, "unit": "mm"}
+        "corner_radius": {"type": "number", "title": "Outside corner radius", "description": "How round the four upright corners are on the outside; 0 gives square corners (0, or 0.1 to 50 mm, and at most half the shorter outside side).", "default": 3.0, "unit": "mm"}
       }},
       "slots": [{"kind": "ribbon", "name": "Model"}]
     }],

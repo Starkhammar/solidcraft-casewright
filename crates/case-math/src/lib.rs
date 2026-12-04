@@ -51,29 +51,75 @@ pub struct Refusal {
     pub message: String,
 }
 
-/// A value as the person gave it: the shortest text that reads back as the same number, so that
-/// a value just outside a range never shows as the limit itself (10.0001, not 10).
-fn shown(value: f64) -> String {
-    format!("{value}")
+/// The step every length is rounded to before anything else: 0.01 mm. Finer is noise for a part
+/// printed with a 0.4 mm nozzle, and SolidCraft refuses some shapes a hair off another (a radius
+/// 0.000001 to 0.0002 above the wall failed in solid.shell or solid.offset_face, as did a floor
+/// a hair off the wall); a hundredth off builds (plugin cases `hundredths-*`).
+pub const STEP: f64 = 0.01;
+
+/// A length in hundredths of a millimetre, the unit the rules compare in, so that no comparison
+/// hangs on the last digit of a float.
+fn hundredths(value: f64) -> i64 {
+    (value * 100.0).round() as i64
 }
 
-/// A limit as a message shows it: at most three decimals, rounded down, so that the number shown
-/// is itself allowed.
+/// A length rounded to the step. A number too large to round is left as it is (its range
+/// refuses it).
+pub fn rounded(value: f64) -> f64 {
+    if value.is_finite() && value.abs() < 1e9 {
+        hundredths(value) as f64 / 100.0
+    } else {
+        value
+    }
+}
+
+/// A value in a message: at most two decimals (values are rounded to the step before they are
+/// checked); a number beyond any size a case could have in powers of ten (1e308, not 309 digits).
+fn shown(value: f64) -> String {
+    if value.abs() >= 1e9 {
+        format!("{value:e}")
+    } else {
+        // rounding again takes off the float noise of a sum (59.62, not 59.620000000000005)
+        format!("{}", (value * 100.0).round() / 100.0)
+    }
+}
+
+/// A limit as a message shows it: two decimals, rounded down, so that the number shown is
+/// itself allowed.
 fn shown_limit(limit: f64) -> String {
-    format!("{}", ((limit + 1e-9) * 1000.0).floor() / 1000.0)
+    format!("{}", ((limit + 1e-9) * 100.0).floor() / 100.0)
+}
+
+/// The smallest corner radius other than 0 (square corners). Radius 0.1 and 0.11 build with
+/// every wall and floor tried; smaller ones are not worth a fillet (0.01 built too, but a radius
+/// below a tenth cannot be told from a square corner in print).
+pub const SMALLEST_RADIUS: f64 = 0.1;
+
+/// The corner radius's range up to a largest value: 0 for square corners, or a real round.
+fn radius_range(largest: f64) -> String {
+    format!("0, or {} to {} mm", shown(SMALLEST_RADIUS), shown_limit(largest))
 }
 
 impl Field {
     /// The range as the field's description ends with it and as a refusal names it.
     pub fn range(&self) -> String {
+        if self.key == CORNER_RADIUS.key {
+            return radius_range(self.max);
+        }
         format!("{} to {} mm", shown(self.min), shown(self.max))
+    }
+
+    /// The one refusal of a value that is not a number at all (text, a list, a number too large
+    /// for a float).
+    pub fn not_a_number(&self) -> Refusal {
+        Refusal { field: self.key, message: format!("{} must be a number: use {}.", self.title, self.range()) }
     }
 
     /// Refuses a value outside the range, or one that is not a number.
     pub fn check(&self, value: f64) -> Result<(), Refusal> {
         let refuse = |message: String| Err(Refusal { field: self.key, message });
         if !value.is_finite() {
-            return refuse(format!("{} must be a number: use {}.", self.title, self.range()));
+            return Err(self.not_a_number());
         }
         if value < self.min {
             return refuse(format!("{} {} mm is too small: use {}.", self.title, shown(value), self.range()));
@@ -109,10 +155,6 @@ impl Default for BodySpec {
     }
 }
 
-/// How far above its largest value a corner radius is still taken as that value (a number typed
-/// as the limit a message named, off by rounding).
-const RADIUS_SLACK: f64 = 1e-9;
-
 impl BodySpec {
     /// The value of a field, by its key.
     pub fn value(&self, field: &Field) -> f64 {
@@ -145,31 +187,40 @@ impl BodySpec {
         self.outside_length().min(self.outside_width()) / 2.0
     }
 
-    /// The radius the fillet is built with: the one asked, held to the largest that fits.
-    pub fn built_corner_radius(&self) -> f64 {
-        self.corner_radius.min(self.largest_corner_radius())
-    }
-
     /// The radius of the inside corners: the shell follows the outside round one wall further
     /// in, and the inside corners are sharp when the radius is no larger than the wall.
     pub fn inside_corner_radius(&self) -> f64 {
-        (self.built_corner_radius() - self.wall).max(0.0)
+        (self.corner_radius - self.wall).max(0.0)
     }
 
     /// The body's volume in mm³: the outside block less the hollow.
     pub fn volume(&self) -> f64 {
         // a square corner rounded with radius r loses (4 - pi) r² over the four corners
         let lost = |r: f64| (4.0 - PI) * r * r;
-        let outside = self.outside_length() * self.outside_width() - lost(self.built_corner_radius());
+        let outside = self.outside_length() * self.outside_width() - lost(self.corner_radius);
         let inside = self.inside_length * self.inside_width - lost(self.inside_corner_radius());
         outside * self.outside_height() - inside * self.inside_height
     }
 
-    /// Every refusal, decided before anything is built: each field's range in dialog order, then
-    /// the rule that ties the corner radius to the outline.
-    pub fn check(&self) -> Result<(), Refusal> {
+    /// The case with every length rounded to the step (0.01 mm).
+    pub fn rounded(&self) -> BodySpec {
+        BodySpec {
+            inside_length: rounded(self.inside_length),
+            inside_width: rounded(self.inside_width),
+            inside_height: rounded(self.inside_height),
+            wall: rounded(self.wall),
+            floor: rounded(self.floor),
+            corner_radius: rounded(self.corner_radius),
+        }
+    }
+
+    /// The case as it is built: every length rounded to the step first, then every refusal,
+    /// decided before anything is built: each field's range in dialog order, then the rules of
+    /// the corner radius.
+    pub fn settled(&self) -> Result<BodySpec, Refusal> {
+        let spec = self.rounded();
         for field in &FIELDS {
-            field.check(self.value(field))?;
+            field.check(spec.value(field))?;
         }
         // Radius against half the shorter outside side. Built on SolidCraft 0.54.1 with the
         // default case (outside 91 x 62): radius 30.99 and 31 build (at 31 the short ends are
@@ -179,29 +230,35 @@ impl BodySpec {
         // fits is 29.8 mm". Tests: `the_radius_stops_at_half_the_shorter_outside_side`, plugin
         // cases `radius-half-the-width` and `refuses-radius-over-half-the-width`.
         //
-        // Radius against wall: no limit. With wall 2, radius 0.01, 0.1, 1, 2 (inside corners
-        // sharp), 2.01 and 3 (inside corners round) all build to the calculated volume; with
-        // wall 10, radius 5, 12 and 39. Test: `any_radius_goes_with_any_wall`.
-        let largest = self.largest_corner_radius();
-        if self.corner_radius > largest + RADIUS_SLACK {
-            let (side, name) = if self.outside_width() <= self.outside_length() {
-                (self.outside_width(), "width")
-            } else {
-                (self.outside_length(), "length")
-            };
-            return Err(Refusal {
-                field: CORNER_RADIUS.key,
-                message: format!(
-                    "{} {} mm is too large for the {} mm outside {name}: use {} to {} mm.",
-                    CORNER_RADIUS.title,
-                    shown(self.corner_radius),
-                    shown_limit(side),
-                    shown(CORNER_RADIUS.min),
-                    shown_limit(largest.min(CORNER_RADIUS.max)),
-                ),
-            });
+        // Radius against wall: no limit. With walls 0.8, 2 and 10, a radius a hundredth under
+        // the wall, equal to it (inside corners just sharp) and a hundredth over (inside corners
+        // of radius 0.01) all build to the calculated volume, each with the floor at the wall's
+        // thickness and a hundredth or two off it. Tests: `any_radius_goes_with_any_wall`,
+        // plugin cases `hundredths-*`.
+        let (width, length) = (hundredths(spec.outside_width()), hundredths(spec.outside_length()));
+        let (side, name) = if width <= length { (width, "width") } else { (length, "length") };
+        // in hundredths, half the side rounded down: the largest radius on the step that fits
+        let largest = ((side / 2) as f64 / 100.0).min(CORNER_RADIUS.max);
+        let radius = hundredths(spec.corner_radius);
+        let refuse = |message: String| Err(Refusal { field: CORNER_RADIUS.key, message });
+        if radius > 0 && radius < hundredths(SMALLEST_RADIUS) {
+            return refuse(format!(
+                "{} {} mm is too small: use {}.",
+                CORNER_RADIUS.title,
+                shown(spec.corner_radius),
+                radius_range(largest)
+            ));
         }
-        Ok(())
+        if 2 * radius > side {
+            return refuse(format!(
+                "{} {} mm is too large for the {} mm outside {name}: use {}.",
+                CORNER_RADIUS.title,
+                shown(spec.corner_radius),
+                shown(side as f64 / 100.0),
+                radius_range(largest)
+            ));
+        }
+        Ok(spec)
     }
 }
 
@@ -234,7 +291,7 @@ mod tests {
     }
 
     fn refused(spec: &BodySpec) -> Refusal {
-        spec.check().expect_err("should be refused")
+        spec.settled().expect_err("should be refused")
     }
 
     #[test]
@@ -244,7 +301,7 @@ mod tests {
             (spec.inside_length, spec.inside_width, spec.inside_height, spec.wall, spec.floor, spec.corner_radius),
             (87.0, 58.0, 33.0, 2.0, 2.0, 3.0)
         );
-        assert_eq!(spec.check(), Ok(()));
+        assert_eq!(spec.settled().map(|_| ()), Ok(()));
     }
 
     #[test]
@@ -288,7 +345,7 @@ mod tests {
                 // square corners where the field itself makes the outline small
                 let spec = BodySpec { corner_radius: 0.0, ..set(roomy(), field, end) };
                 let spec = if field.key == "corner_radius" { set(roomy(), field, end) } else { spec };
-                assert_eq!(spec.check(), Ok(()), "{} {end}", field.title);
+                assert_eq!(spec.settled().map(|_| ()), Ok(()), "{} {end}", field.title);
             }
         }
     }
@@ -306,8 +363,8 @@ mod tests {
             ("wall", 10.01, "Wall 10.01 mm is too large: use 0.8 to 10 mm."),
             ("floor", 0.79, "Floor 0.79 mm is too small: use 0.8 to 10 mm."),
             ("floor", 10.01, "Floor 10.01 mm is too large: use 0.8 to 10 mm."),
-            ("corner_radius", -0.01, "Outside corner radius -0.01 mm is too small: use 0 to 50 mm."),
-            ("corner_radius", 50.01, "Outside corner radius 50.01 mm is too large: use 0 to 50 mm."),
+            ("corner_radius", -0.01, "Outside corner radius -0.01 mm is too small: use 0, or 0.1 to 50 mm."),
+            ("corner_radius", 50.01, "Outside corner radius 50.01 mm is too large: use 0, or 0.1 to 50 mm."),
         ];
         // every field at both ends, none forgotten
         for field in &FIELDS {
@@ -321,14 +378,17 @@ mod tests {
 
     #[test]
     fn a_value_just_past_a_limit_is_not_shown_as_the_limit() {
-        let message = refused(&with(&WALL, 10.000001)).message;
-        assert_eq!(message, "Wall 10.000001 mm is too large: use 0.8 to 10 mm.");
+        // a value is rounded to 0.01 mm before it is checked: 10.004 is 10, 10.005 is 10.01
+        assert_eq!(with(&WALL, 10.004).settled().map(|s| s.wall), Ok(10.0));
+        assert_eq!(refused(&with(&WALL, 10.005)).message, "Wall 10.01 mm is too large: use 0.8 to 10 mm.");
+        assert_eq!(with(&WALL, 0.7999999999999999).settled().map(|s| s.wall), Ok(0.8));
     }
 
     #[test]
     fn a_value_that_is_no_number_is_refused() {
         for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-            assert_eq!(refused(&with(&FLOOR, value)).message, "Floor must be a number: use 0.8 to 10 mm.");
+            assert_eq!(refused(&with(&FLOOR, value)), FLOOR.not_a_number());
+            assert_eq!(FLOOR.not_a_number().message, "Floor must be a number: use 0.8 to 10 mm.");
         }
     }
 
@@ -343,26 +403,26 @@ mod tests {
     #[test]
     fn the_radius_stops_at_half_the_shorter_outside_side() {
         let radius = |r: f64| BodySpec { corner_radius: r, ..BodySpec::default() };
-        assert_eq!(radius(30.99).check(), Ok(()));
-        assert_eq!(radius(31.0).check(), Ok(()));
+        assert_eq!(radius(30.99).settled().map(|_| ()), Ok(()));
+        assert_eq!(radius(31.0).settled().map(|_| ()), Ok(()));
         assert_eq!(
             refused(&radius(31.01)),
             Refusal {
                 field: "corner_radius",
-                message: "Outside corner radius 31.01 mm is too large for the 62 mm outside width: use 0 to 31 mm.".into()
+                message: "Outside corner radius 31.01 mm is too large for the 62 mm outside width: use 0, or 0.1 to 31 mm.".into()
             }
         );
         let thin = |r: f64| BodySpec { wall: 0.8, corner_radius: r, ..BodySpec::default() };
-        assert_eq!(thin(29.8).check(), Ok(()));
+        assert_eq!(thin(29.8).settled().map(|_| ()), Ok(()));
         assert_eq!(
             refused(&thin(31.0)).message,
-            "Outside corner radius 31 mm is too large for the 59.6 mm outside width: use 0 to 29.8 mm."
+            "Outside corner radius 31 mm is too large for the 59.6 mm outside width: use 0, or 0.1 to 29.8 mm."
         );
         // the shorter side may be the length
         let turned = BodySpec { inside_length: 20.0, inside_width: 100.0, corner_radius: 13.0, ..BodySpec::default() };
         assert_eq!(
             refused(&turned).message,
-            "Outside corner radius 13 mm is too large for the 24 mm outside length: use 0 to 12 mm."
+            "Outside corner radius 13 mm is too large for the 24 mm outside length: use 0, or 0.1 to 12 mm."
         );
     }
 
@@ -370,24 +430,80 @@ mod tests {
     fn the_largest_radius_a_message_names_never_passes_the_field_s_range() {
         // outside 204 x 204: half is 102, but the field stops at 50, and its own range refuses
         let spec = BodySpec { inside_length: 200.0, inside_width: 200.0, corner_radius: 60.0, ..BodySpec::default() };
-        assert_eq!(refused(&spec).message, "Outside corner radius 60 mm is too large: use 0 to 50 mm.");
+        assert_eq!(refused(&spec).message, "Outside corner radius 60 mm is too large: use 0, or 0.1 to 50 mm.");
     }
 
-    /// A limit typed as a message showed it is taken, and built with the exact largest radius.
+    /// Every length is rounded to 0.01 mm before anything else, so a radius a rounding error
+    /// past its limit, or a hair off the wall, is the limit or the wall.
     #[test]
-    fn a_radius_a_rounding_error_past_the_limit_is_built_at_the_limit() {
-        let spec = BodySpec { corner_radius: 31.0 + 1e-12, ..BodySpec::default() };
-        assert_eq!(spec.check(), Ok(()));
-        assert_eq!(spec.built_corner_radius(), 31.0);
+    fn lengths_are_rounded_to_a_hundredth_first() {
+        let spec = BodySpec { corner_radius: 31.0 + 1e-12, wall: 2.0 + 2e-4, floor: 2.0 - 5e-7, ..BodySpec::default() };
+        let settled = spec.settled().unwrap();
+        assert_eq!((settled.corner_radius, settled.wall, settled.floor), (31.0, 2.0, 2.0));
+        assert_eq!(rounded(2.004999), 2.0);
+        assert_eq!(rounded(59.616), 59.62);
+        assert_eq!(rounded(-0.004), 0.0);
+        // too large to round: left for the range to refuse
+        assert_eq!(rounded(1e308), 1e308);
     }
 
-    /// Builds on SolidCraft 0.54.1: wall 2 with radius 0.01, 0.1, 1, 2, 2.01, 3; wall 10 with
-    /// radius 5, 12, 39: all built to the calculated volume, so the wall sets no limit.
+    /// Half an odd number of hundredths is not on the step: the largest radius is rounded down.
+    #[test]
+    fn the_largest_radius_is_on_the_step() {
+        // outside width 58 + 2 x 0.83 = 59.66; half is 29.83
+        let spec = |r: f64| BodySpec { wall: 0.83, corner_radius: r, ..BodySpec::default() };
+        assert_eq!(spec(29.83).settled().map(|_| ()), Ok(()));
+        assert_eq!(
+            refused(&spec(29.84)).message,
+            "Outside corner radius 29.84 mm is too large for the 59.66 mm outside width: use 0, or 0.1 to 29.83 mm."
+        );
+        // an odd side: 58.01 + 4 = 62.01, half 31.005: 31 fits, 31.01 does not
+        let odd = |r: f64| BodySpec { inside_width: 58.01, corner_radius: r, ..BodySpec::default() };
+        assert_eq!(odd(31.0).settled().map(|_| ()), Ok(()));
+        assert_eq!(
+            refused(&odd(31.01)).message,
+            "Outside corner radius 31.01 mm is too large for the 62.01 mm outside width: use 0, or 0.1 to 31 mm."
+        );
+    }
+
+    /// Radius 0.1 and 0.11 built with walls 0.8, 2 and 10; below a tenth only 0 is taken.
+    #[test]
+    fn a_radius_is_0_or_a_tenth_and_up() {
+        let radius = |r: f64| BodySpec { corner_radius: r, ..BodySpec::default() };
+        assert_eq!(radius(0.0).settled().map(|_| ()), Ok(()));
+        assert_eq!(radius(0.1).settled().map(|_| ()), Ok(()));
+        // under half a hundredth is 0
+        assert_eq!(radius(0.004).settled().map(|s| s.corner_radius), Ok(0.0));
+        assert_eq!(radius(1e-320).settled().map(|s| s.corner_radius), Ok(0.0));
+        for r in [0.01, 0.05, 0.09] {
+            assert_eq!(
+                refused(&radius(r)),
+                Refusal { field: "corner_radius", message: format!("Outside corner radius {r} mm is too small: use 0, or 0.1 to 31 mm.") }
+            );
+        }
+    }
+
+    #[test]
+    fn an_absurd_number_is_shown_short() {
+        assert_eq!(refused(&with(&INSIDE_LENGTH, 1e308)).message, "Inside length 1e308 mm is too large: use 10 to 400 mm.");
+        assert_eq!(
+            refused(&with(&CORNER_RADIUS, -1e308)).message,
+            "Outside corner radius -1e308 mm is too small: use 0, or 0.1 to 50 mm."
+        );
+        assert_eq!(
+            refused(&with(&INSIDE_LENGTH, 123456789012345678901234567890.0)).message,
+            "Inside length 1.2345678901234568e29 mm is too large: use 10 to 400 mm."
+        );
+    }
+
+    /// Builds on SolidCraft 0.54.1: walls 0.8, 2 and 10 with a radius a hundredth under, equal to
+    /// and a hundredth over the wall; wall 2 with radius 0.1, 1, 3; wall 10 with radius 5, 12, 39:
+    /// all built to the calculated volume, so the wall sets no limit.
     #[test]
     fn any_radius_goes_with_any_wall() {
-        for (wall, radius) in [(2.0, 0.01), (2.0, 0.1), (2.0, 1.0), (2.0, 2.0), (2.0, 2.01), (2.0, 3.0), (10.0, 5.0), (10.0, 12.0), (10.0, 39.0)] {
+        for (wall, radius) in [(0.8, 0.79), (0.8, 0.8), (0.8, 0.81), (2.0, 1.99), (10.0, 9.99), (10.0, 10.0), (10.0, 10.01), (2.0, 0.1), (2.0, 1.0), (2.0, 2.0), (2.0, 2.01), (2.0, 3.0), (10.0, 5.0), (10.0, 12.0), (10.0, 39.0)] {
             let spec = BodySpec { wall, corner_radius: radius, ..BodySpec::default() };
-            assert_eq!(spec.check(), Ok(()), "wall {wall}, radius {radius}");
+            assert_eq!(spec.settled().map(|_| ()), Ok(()), "wall {wall}, radius {radius}");
         }
     }
 
@@ -395,6 +511,6 @@ mod tests {
     fn a_field_s_range_reads_as_its_description_ends() {
         assert_eq!(WALL.range(), "0.8 to 10 mm");
         assert_eq!(INSIDE_HEIGHT.range(), "5 to 300 mm");
-        assert_eq!(CORNER_RADIUS.range(), "0 to 50 mm");
+        assert_eq!(CORNER_RADIUS.range(), "0, or 0.1 to 50 mm");
     }
 }

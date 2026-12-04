@@ -33,6 +33,8 @@ pub struct FakeHost {
     pub document: Value,
     /// The format the stored data was saved in, when a test sets one (`storage.get`'s `format`).
     pub saved_format: Option<u64>,
+    /// The names of the design's bodies.
+    pub bodies: Vec<String>,
 }
 
 #[cfg(test)]
@@ -68,8 +70,28 @@ impl Host for FakeHost {
                 self.document = params["document"].clone();
                 Ok(json!({"plugin": "casewright", "format": crate::store::DATA_FORMAT, "bytes": self.document.to_string().len()}))
             }
-            "solid.box" | "solid.fillet" | "solid.shell" | "solid.offset_face" => {
-                Ok(json!({"name": params["name"], "bodies": [params["body_name"].as_str().or(params["body"].as_str())], "warning": null}))
+            "inspect.measure" => {
+                assert_eq!(params, json!({"names_only": true}), "the fake host only lists names");
+                let bodies: Vec<Value> = self.bodies.iter().map(|name| json!({"definition": name, "name": name})).collect();
+                Ok(json!({"body_count": bodies.len(), "bodies": bodies}))
+            }
+            // a new body takes the name asked unless another has it: then Body1, Body2 ...
+            "solid.box" => {
+                let asked = params["body_name"].as_str().unwrap_or("Body").to_string();
+                let name = if self.bodies.contains(&asked) {
+                    (1..).map(|n| format!("Body{n}")).find(|name| !self.bodies.contains(name)).unwrap()
+                } else {
+                    asked
+                };
+                self.bodies.push(name.clone());
+                Ok(json!({"name": params["name"], "bodies": self.bodies, "created_bodies": [name], "changed_bodies": [], "warning": null}))
+            }
+            "solid.fillet" | "solid.shell" | "solid.offset_face" => {
+                let body = params["body"].as_str().unwrap_or_default();
+                if !self.bodies.iter().any(|name| name == body) {
+                    return Err(HostError { kind: HostErrorKind::CommandFailed, message: format!("{command}: no body named `{body}`") });
+                }
+                Ok(json!({"name": params["name"], "bodies": self.bodies, "created_bodies": [], "changed_bodies": [body], "warning": null}))
             }
             other => Err(HostError {
                 kind: HostErrorKind::Other,

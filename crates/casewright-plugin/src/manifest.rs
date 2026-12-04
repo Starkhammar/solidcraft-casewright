@@ -54,9 +54,9 @@ fn the_manifest_asks_for_commands_and_storage_only() {
 #[test]
 fn a_run_s_budgets_are_within_the_project_s() {
     let limits = &manifest()["runtime"]["limits"];
-    // the heaviest run makes 6 host calls (entries::the_heaviest_create_takes_six_host_calls)
+    // the heaviest run makes 7 host calls (entries::the_heaviest_create_takes_seven_host_calls)
     let host_calls = limits["host_calls"].as_u64().unwrap();
-    assert!((6..=256).contains(&host_calls), "{host_calls}");
+    assert!((7..=256).contains(&host_calls), "{host_calls}");
     assert_eq!(limits["deadline_ms"], 5000);
     assert!(limits["memory_mib"].as_u64().unwrap() <= 64);
 }
