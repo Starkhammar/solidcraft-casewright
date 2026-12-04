@@ -1,0 +1,5 @@
+target/
+casewright/casewright.wasm
+*.zip
+.superpowers/
+.claude/settings.local.json
