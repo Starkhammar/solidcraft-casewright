@@ -264,7 +264,7 @@ impl CaseSpec {
     }
 
     /// The boxes of one hole's hold, in its corner's frame: (along from, to, across from, to).
-    fn hold_boxes(&self, corner: &Corner) -> Vec<[f64; 4]> {
+    pub(crate) fn hold_boxes(&self, corner: &Corner) -> Vec<[f64; 4]> {
         let half = self.screw.sizes().column / 2.0;
         let cut = self.corner_cut();
         match self.hold(corner) {
@@ -381,8 +381,9 @@ impl CaseSpec {
     }
 
     /// Why a corner radius does not do for this case, if it does not: "outline" when the two
-    /// rounds of the shorter side would meet, "columns" when a screw column, its standoff or
-    /// what holds it would not fit the round corner.
+    /// rounds of the shorter side would meet, "board" when the round inside corners would touch
+    /// the board's square corners, "columns" when a screw column, its standoff or what holds it
+    /// would not fit the round corner.
     fn radius_fault(&self, radius: f64) -> Option<&'static str> {
         let spec = self.with(&field::CORNER_RADIUS, radius);
         // Half the shorter outside side: solid.fillet refuses more ("the fillet is larger than
@@ -393,6 +394,11 @@ impl CaseSpec {
         }
         let screw = spec.screw.sizes();
         let (wall, inner) = (spec.wall(), spec.inside_corner_radius());
+        // The board's corners are taken as square (the makers' drawings give some boards round
+        // corners, but no field says so yet): a round inside corner must leave them free.
+        if inner > spec.squarest_inside_radius() + 1e-9 {
+            return Some("board");
+        }
         for corner in spec.corners() {
             // the standoff does not stand in the round wall, and the column clears the lip there
             // by the gap (see `nearest_hole`)
@@ -435,27 +441,11 @@ impl CaseSpec {
         radius(good)
     }
 
-    /// The radius the board's own corners need to fit into the round inside corners, 0 when
-    /// square corners fit.
-    pub fn board_corner_radius_needed(&self) -> f64 {
-        // a square corner `clearance` from both walls touches the round when the round's radius
-        // is clearance x sqrt 2 / (sqrt 2 - 1)
-        let free = self.clearance() * 2f64.sqrt() / (2f64.sqrt() - 1.0);
-        step_up((self.inside_corner_radius() - free).max(0.0))
-    }
-
-    /// What the person should know about a case that is built as asked.
-    pub fn warnings(&self) -> Vec<String> {
-        let mut warnings = Vec::new();
-        let needed = self.board_corner_radius_needed();
-        if needed > 0.0 {
-            warnings.push(format!(
-                "The inside corners are round ({} mm): a board with square corners does not fit; its corners need a radius of at least {} mm, or more clearance.",
-                shown(self.inside_corner_radius()),
-                shown(needed)
-            ));
-        }
-        warnings
+    /// The largest radius of the inside corners that leaves a board with square corners free:
+    /// a square corner `clearance` from both walls touches the round when the round's radius is
+    /// clearance x sqrt 2 / (sqrt 2 - 1), about 3.41 times the clearance.
+    pub fn squarest_inside_radius(&self) -> f64 {
+        self.clearance() * 2f64.sqrt() / (2f64.sqrt() - 1.0)
     }
 
     /// The case with every length rounded to the step (0.01 mm).
@@ -571,6 +561,23 @@ impl CaseSpec {
                         &radius_range(largest),
                     ));
                 }
+                Some("board") => {
+                    // the clearance that would leave the square corners free at this radius
+                    let clearance = step_up(spec.inside_corner_radius() * (2f64.sqrt() - 1.0) / 2f64.sqrt());
+                    let or_clearance = if clearance <= field::CLEARANCE.max {
+                        format!(", or a clearance of at least {} mm", shown(clearance))
+                    } else {
+                        String::new()
+                    };
+                    return Err(field::CORNER_RADIUS.refuse(
+                        radius,
+                        &format!(
+                            "too large for a board with square corners at {} mm clearance (the round inside corners would touch them)",
+                            shown(spec.clearance())
+                        ),
+                        &format!("{}{or_clearance}", radius_range(largest)),
+                    ));
+                }
                 Some(_) => {
                     return Err(field::CORNER_RADIUS.refuse(
                         radius,
@@ -602,8 +609,24 @@ impl CaseSpec {
         let (board, spacing, offset, near, far) = if axes[0].3.max(axes[0].4) <= axes[1].3.max(axes[1].4) { axes[0] } else { axes[1] };
         let (b, s, o) = (self.value(board), self.value(spacing), self.value(offset));
         if near > REACH + 1e-9 {
-            let furthest = rounded(b - s - nearest).min(limit);
-            return Some(offset.refuse(o, &format!("too large for a screw column {about}"), &range_text(nearest, furthest)));
+            // With this spacing, the first hole may be where both rows are within reach.
+            let (from, to) = (nearest.max(rounded(b - s - limit)), limit.min(rounded(b - s - nearest)));
+            if hundredths(from) <= hundredths(to) {
+                return Some(offset.refuse(o, &format!("too large for a screw column {about}"), &range_text(from, to)));
+            }
+            // No first hole does with this spacing: both must change, and the message says how
+            // in one round: the far row is within reach when first hole and spacing together
+            // come this near the far edge.
+            return Some(offset.refuse(
+                o,
+                &format!("too large for a screw column {about}"),
+                &format!(
+                    "{}, with a {} that brings the far holes as near their wall (first hole and spacing together {})",
+                    range_text(nearest, limit),
+                    spacing.title.to_lowercase(),
+                    range_text(rounded(b - limit), rounded(b - nearest))
+                ),
+            ));
         }
         debug_assert!(far > REACH + 1e-9);
         // the far holes come within reach when the spacing is at least this
@@ -974,7 +997,7 @@ mod tests {
             refused(both(9.01).with(&HOLE_SPACING_ALONG, 66.98)),
             Refusal {
                 field: "hole_offset_along",
-                message: "First hole from the corner, along 9.01 mm is too large for a screw column held by a wall (at most 10 mm from its inside): use 2 to 9 mm.".into()
+                message: "First hole from the corner, along 9.01 mm is too large for a screw column held by a wall (at most 10 mm from its inside): use 2 to 9 mm, with a hole spacing along the length that brings the far holes as near their wall (first hole and spacing together 76 to 83 mm).".into()
             }
         );
         // the default's far holes along are 24.5 from the end wall, so the side walls must hold
@@ -984,9 +1007,18 @@ mod tests {
             refused(spec),
             Refusal {
                 field: "hole_offset_across",
-                message: "First hole from the corner, across 12 mm is too large for a screw column held by a wall (at most 10 mm from its inside): use 2 to 9 mm.".into()
+                message: "First hole from the corner, across 12 mm is too large for a screw column held by a wall (at most 10 mm from its inside): use 2 to 9 mm, with a hole spacing across the width that brings the far holes as near their wall (first hole and spacing together 47 to 54 mm).".into()
             }
         );
+        // what the message says does: 9 and 38 are together 47
+        assert_eq!(settled(case().with(&HOLE_OFFSET_ACROSS, 9.0).with(&HOLE_SPACING_ACROSS, 38.0)), Ok(()));
+        assert_eq!(settled(case().with(&HOLE_OFFSET_ACROSS, 2.0).with(&HOLE_SPACING_ACROSS, 52.0)), Ok(()));
+        // with a spacing that can do, the first hole alone is named, with the range that fits
+        assert_eq!(
+            message(case().with(&HOLE_OFFSET_ACROSS, 9.5).with(&HOLE_SPACING_ACROSS, 40.0)),
+            "First hole from the corner, across 9.5 mm is too large for a screw column held by a wall (at most 10 mm from its inside): use 7 to 9 mm."
+        );
+        assert_eq!(settled(case().with(&HOLE_OFFSET_ACROSS, 7.0).with(&HOLE_SPACING_ACROSS, 40.0)), Ok(()));
         // the near row within reach, the far row not: the spacing is what to change
         let spec = case().with(&HOLE_SPACING_ACROSS, 30.0);
         assert_eq!(
@@ -1010,39 +1042,75 @@ mod tests {
         for r in [0.01, 0.05, 0.09] {
             assert_eq!(
                 refused(radius(r)),
-                Refusal { field: "corner_radius", message: format!("Outside corner radius {r} mm is too small: use 0, or 0.1 to 8.4 mm.") }
+                Refusal {
+                    field: "corner_radius",
+                    message: format!("Outside corner radius {r} mm is too small: use 0, or 0.1 to 5.41 mm.")
+                }
             );
         }
     }
 
-    /// Builds on SolidCraft 0.54.1: the default case at radius 8.4 builds, base and cover to
-    /// their calculated volumes, and the cover slides 0.2 either way (plugin case
-    /// `radius-largest`, fit-check); so does wall 4 at 12.12; wall 1.8 at 7.4 and the small board
-    /// at 8.4 build to their calculated volumes (the large board at 8.4 was not built). Past the
-    /// rule SolidCraft
-    /// still builds, wrongly: the default at radius 10.2 came out with the base 0.24 mm³ under
-    /// its calculated volume (a standoff in the round wall) and the cover 0.15 over (a block's
-    /// corner through the round wall); wall 4 at 13.12 with base and cover overlapping.
+    /// A board's corners are taken as square: the round inside corners must leave them free.
+    #[test]
+    fn the_radius_stops_where_a_square_board_corner_would_touch() {
+        // clearance 1: an inside radius up to 3.41, so in a wall of 2 an outside radius of 5.41
+        assert_eq!(case().largest_corner_radius(), 5.41);
+        assert_eq!(settled(case().with(&CORNER_RADIUS, 5.41)), Ok(()));
+        assert_eq!(
+            refused(case().with(&CORNER_RADIUS, 8.0)),
+            Refusal {
+                field: "corner_radius",
+                message: "Outside corner radius 8 mm is too large for a board with square corners at 1 mm clearance (the round inside corners would touch them): use 0, or 0.1 to 5.41 mm, or a clearance of at least 1.76 mm.".into()
+            }
+        );
+        // what the message says does
+        assert_eq!(settled(case().with(&CORNER_RADIUS, 8.0).with(&CLEARANCE, 1.76)), Ok(()));
+        assert!(case().with(&CORNER_RADIUS, 8.0).with(&CLEARANCE, 1.75).settled().is_err());
+        assert_eq!(case().with(&WALL, 4.0).largest_corner_radius(), 7.41);
+        assert_eq!(small().largest_corner_radius(), 5.41);
+    }
+
+    /// Builds on SolidCraft 0.54.1, made before the board's corners set a limit of their own, at
+    /// clearance 1: the default case at radius 8.4 built, base and cover to their calculated
+    /// volumes, and the cover slid 0.2 either way; so did wall 4 at 12.12; wall 1.8 at 7.4 and
+    /// the small board at 8.4 built to their calculated volumes. Past the rule SolidCraft still
+    /// builds, wrongly: the default at radius 10.2 came out with the base 0.24 mm³ under its
+    /// calculated volume (a standoff in the round wall) and the cover 0.15 over (a block's corner
+    /// through the round wall); wall 4 at 13.12 with base and cover overlapping. With more
+    /// clearance the same limits are reached again (plugin cases `radius-largest`,
+    /// `radius-at-the-columns`, and fit-check).
     #[test]
     fn the_radius_stops_where_the_columns_need_the_corner() {
-        // wall 2: a web's corner stays 0.4 inside the round outside up to an inside radius of
+        // clearance 2 leaves a square board free up to an inside radius of 6.83.
+        let roomy = case().with(&CLEARANCE, 2.0);
+        // wall 2: a block's corner stays 0.4 inside the round outside up to an inside radius of
         // 4 x (2 - 0.4) = 6.4
-        assert_eq!(case().largest_corner_radius(), 8.4);
-        assert_eq!(settled(case().with(&CORNER_RADIUS, 8.0)), Ok(()));
-        assert_eq!(settled(case().with(&CORNER_RADIUS, 8.4)), Ok(()));
+        assert_eq!(roomy.largest_corner_radius(), 8.4);
+        assert_eq!(settled(roomy.with(&CORNER_RADIUS, 8.4)), Ok(()));
         assert_eq!(
-            refused(case().with(&CORNER_RADIUS, 8.41)),
+            refused(roomy.with(&CORNER_RADIUS, 8.41)),
             Refusal {
                 field: "corner_radius",
                 message: "Outside corner radius 8.41 mm is too large for the screw columns in the corners: use 0, or 0.1 to 8.4 mm.".into()
             }
         );
-        assert_eq!(case().with(&WALL, 1.8).largest_corner_radius(), 7.4);
-        // a thick wall: the column in the round corner decides (its standoff would stand in the
-        // wall, the column in the lip: the build past it showed base and cover overlapping)
-        assert_eq!(case().with(&WALL, 4.0).largest_corner_radius(), 12.12);
-        assert_eq!(small().largest_corner_radius(), 8.4);
-        assert_eq!(large().largest_corner_radius(), 8.4);
+        assert_eq!(roomy.with(&WALL, 1.8).largest_corner_radius(), 7.4);
+        // holes 2 from the board's corner (3 from both walls, the standoff touching them): the
+        // standoff stands clear of the round corner up to an inside radius of 3
+        let near = |wall: f64| {
+            case()
+                .with(&HOLE_OFFSET_ALONG, 2.0)
+                .with(&HOLE_OFFSET_ACROSS, 2.0)
+                .with(&HOLE_SPACING_ALONG, 81.0)
+                .with(&HOLE_SPACING_ACROSS, 52.0)
+                .with(&WALL, wall)
+        };
+        assert_eq!(near(2.0).largest_corner_radius(), 5.0);
+        assert_eq!(near(4.0).largest_corner_radius(), 7.0);
+        assert_eq!(
+            message(near(4.0).with(&CORNER_RADIUS, 7.01)),
+            "Outside corner radius 7.01 mm is too large for the screw columns in the corners: use 0, or 0.1 to 7 mm."
+        );
     }
 
     /// The largest radius is found by halving; here every step is tried.
@@ -1056,6 +1124,12 @@ mod tests {
             case().with(&WALL, 4.0),
             case().with(&WALL, 10.0),
             case().with(&CLEARANCE, 5.0),
+            case().with(&CLEARANCE, 2.0),
+            case()
+                .with(&HOLE_OFFSET_ALONG, 2.0)
+                .with(&HOLE_OFFSET_ACROSS, 2.0)
+                .with(&HOLE_SPACING_ALONG, 81.0)
+                .with(&HOLE_SPACING_ACROSS, 52.0),
             small().with(&WALL, 7.0),
         ];
         for spec in cases {
@@ -1071,8 +1145,8 @@ mod tests {
     /// outline: "the largest radius that fits is 31 mm").
     #[test]
     fn the_radius_stops_at_half_the_shorter_outside_side() {
-        // a narrow board in a thick wall with holes far from the corners along its length:
-        // outside 44 x 30, holes held by webs to the side walls
+        // a narrow board in a thick wall with holes far from the corners along its length and
+        // clearance enough for its square corners: outside 80 x 34, webs to the side walls
         let narrow = CaseSpec { screw: Screw::M2, ..case() }
             .with(&BOARD_LENGTH, 60.0)
             .with(&BOARD_WIDTH, 14.0)
@@ -1080,26 +1154,14 @@ mod tests {
             .with(&HOLE_SPACING_ACROSS, 8.0)
             .with(&HOLE_OFFSET_ALONG, 20.0)
             .with(&HOLE_OFFSET_ACROSS, 3.0)
+            .with(&CLEARANCE, 3.0)
             .with(&WALL, 7.0);
-        assert_eq!(narrow.outside_width(), 30.0);
-        assert_eq!(settled(narrow.with(&CORNER_RADIUS, 15.0)), Ok(()));
+        assert_eq!(narrow.outside_width(), 34.0);
+        assert_eq!(settled(narrow.with(&CORNER_RADIUS, 17.0)), Ok(()));
         assert_eq!(
-            message(narrow.with(&CORNER_RADIUS, 15.01)),
-            "Outside corner radius 15.01 mm is too large for the 30 mm outside width: use 0, or 0.1 to 15 mm."
+            message(narrow.with(&CORNER_RADIUS, 17.01)),
+            "Outside corner radius 17.01 mm is too large for the 34 mm outside width: use 0, or 0.1 to 17 mm."
         );
-    }
-
-    #[test]
-    fn round_inside_corners_ask_for_round_board_corners() {
-        assert!(case().warnings().is_empty());
-        // radius 8 in a wall of 2: inside 6; a square corner fits up to 3.41 with clearance 1
-        let round = case().with(&CORNER_RADIUS, 8.0);
-        assert_eq!(round.board_corner_radius_needed(), 2.59);
-        assert_eq!(
-            round.warnings(),
-            ["The inside corners are round (6 mm): a board with square corners does not fit; its corners need a radius of at least 2.59 mm, or more clearance."]
-        );
-        assert!(case().with(&CORNER_RADIUS, 5.41).warnings().is_empty());
     }
 
     #[test]

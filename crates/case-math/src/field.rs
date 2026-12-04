@@ -17,7 +17,7 @@ pub struct Field {
     pub range_note: &'static str,
 }
 
-const fn field(index: usize, key: &'static str, title: &'static str, min: f64, max: f64, default: f64) -> Field {
+pub(crate) const fn field(index: usize, key: &'static str, title: &'static str, min: f64, max: f64, default: f64) -> Field {
     Field { index, key, title, min, max, default, range_note: "" }
 }
 

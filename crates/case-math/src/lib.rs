@@ -9,11 +9,13 @@
 
 pub mod case;
 pub mod field;
+pub mod opening;
 pub mod place;
 pub mod screw;
 
 pub use case::{CaseSpec, Hold, Rect};
 pub use field::{Field, FIELDS};
+pub use opening::{Opening, Shape, Wall};
 pub use screw::Screw;
 
 /// A value the plugin does not build: the field it belongs to and the whole message for the
