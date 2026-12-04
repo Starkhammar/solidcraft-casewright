@@ -1,0 +1,88 @@
+{
+  "description": "An opening whose lower edge is the board's top: a notch in the cover, and the base's lip is taken away under it, else it would stand in front of the connector.",
+  "entry": "opening",
+  "params": {
+    "wall": "Back",
+    "position": 30,
+    "width": 10,
+    "above": 0,
+    "height": 6
+  },
+  "design": "one-case.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
+        "opening": 1,
+        "openings": [
+          {
+            "above": 0.0,
+            "height": 6.0,
+            "made": "notch in the cover and the base's lip",
+            "number": 1,
+            "position": 30.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Back",
+            "width": 10.0
+          }
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15891.927251,
+          "cover": 22146.521448
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15891.927251,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              0
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 22146.521448,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

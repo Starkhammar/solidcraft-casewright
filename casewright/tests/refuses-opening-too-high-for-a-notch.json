@@ -1,0 +1,16 @@
+{
+  "description": "A USB stack's opening in the default case (16 above the board) would leave less than 1.5 mm of wall over the notch: refused, with the height and the room above that would do.",
+  "entry": "opening",
+  "params": {
+    "wall": "Right",
+    "position": 28,
+    "width": 15.5,
+    "above": -0.5,
+    "height": 17
+  },
+  "design": "one-case.sc",
+  "expect": {
+    "error": "invalid_input",
+    "message": "Opening 1 on the Right wall: Height 17 mm with its lower edge -0.5 mm above the board leaves less than 1.5 mm of wall under the cover's top: use a height of at most 15 mm, or a Room above the board of at least 18 mm."
+  }
+}

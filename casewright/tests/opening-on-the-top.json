@@ -1,0 +1,89 @@
+{
+  "description": "A slot 20 x 4 through the cover's top.",
+  "entry": "opening",
+  "params": {
+    "wall": "Top",
+    "shape": "slot",
+    "position": 30,
+    "across": 28,
+    "width": 20,
+    "height": 4
+  },
+  "design": "one-case.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
+        "opening": 1,
+        "openings": [
+          {
+            "across": 28.0,
+            "height": 4.0,
+            "made": "hole in the top",
+            "number": 1,
+            "position": 30.0,
+            "rounding": 2.0,
+            "shape": "slot",
+            "wall": "Top",
+            "width": 20.0
+          }
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15905.427251,
+          "cover": 22092.730299
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15905.427251,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              0
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 22092.730299,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

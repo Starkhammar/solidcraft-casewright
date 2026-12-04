@@ -1,0 +1,123 @@
+{
+  "description": "two-cases.sc holds two default cases. An opening in the second (named by its id) builds that case again; the first stays as it was.",
+  "entry": "opening",
+  "params": {
+    "case": "c2",
+    "wall": "Left",
+    "position": 28,
+    "width": 10,
+    "above": 5,
+    "height": 5
+  },
+  "design": "two-cases.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c2 Base",
+        "case": "c2",
+        "component": "c2 Case 91 x 62 x 26.6",
+        "cover": "c2 Cover",
+        "opening": 1,
+        "openings": [
+          {
+            "above": 5.0,
+            "height": 5.0,
+            "made": "hole in the cover",
+            "number": 1,
+            "position": 28.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Left",
+            "width": 10.0
+          }
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 101.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15905.427251,
+          "cover": 22147.579855
+        }
+      }
+    },
+    "model": {
+      "body_count": 4,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15905.427251,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              0
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 22245.863041,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
+            ]
+          }
+        },
+        {
+          "name": "c2 Base",
+          "closed": true,
+          "volume_mm3": 15905.427251,
+          "bbox": {
+            "min": [
+              101.0,
+              0,
+              0
+            ],
+            "max": [
+              192.0,
+              62.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c2 Cover",
+          "closed": true,
+          "volume_mm3": 22147.579855,
+          "bbox": {
+            "min": [
+              101.0,
+              0,
+              8.6
+            ],
+            "max": [
+              192.0,
+              62.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

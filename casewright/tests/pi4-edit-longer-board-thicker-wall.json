@@ -1,0 +1,184 @@
+{
+  "description": "The Pi 4 case with all eight openings, edited to a board 95 long and a wall of 2.5: built again where it stands, 102 x 63, the openings at the same places from the board's corner (the ones on Right move with the far wall), merged as before; the component is renamed after the new size.",
+  "entry": "edit",
+  "params": {
+    "board_length": 95,
+    "wall": 2.5
+  },
+  "design": "pi4.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 102 x 63 x 28.6",
+        "cover": "c1 Cover",
+        "merged": [
+          {
+            "openings": [
+              1,
+              2,
+              3
+            ],
+            "wall": "Front"
+          },
+          {
+            "openings": [
+              5,
+              6,
+              7
+            ],
+            "wall": "Right"
+          }
+        ],
+        "notes": [
+          "Openings 1, 2 and 3 on the Front wall are cut as one notch 41.3 mm wide: the legs of wall between them would be under 4 mm.",
+          "A screw column stands 1.75 mm behind openings 1, 2 and 3 on the Front wall, from 4.7 to 6.25 mm along it: what passes through there must clear it.",
+          "Openings 5, 6 and 7 on the Right wall are cut as one notch 53 mm wide: the legs of wall between them would be under 4 mm."
+        ],
+        "openings": [
+          {
+            "above": -2.15,
+            "height": 7.5,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 11.2,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Front",
+            "width": 13.0
+          },
+          {
+            "above": -2.5,
+            "height": 8.0,
+            "made": "notch in base and cover",
+            "number": 2,
+            "position": 26.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Front",
+            "width": 13.0
+          },
+          {
+            "above": -2.5,
+            "height": 8.0,
+            "made": "notch in base and cover",
+            "number": 3,
+            "position": 39.5,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Front",
+            "width": 13.0
+          },
+          {
+            "above": -0.5,
+            "height": 7.0,
+            "made": "notch in base and cover",
+            "number": 4,
+            "position": 54.0,
+            "rounding": 3.5,
+            "shape": "round",
+            "wall": "Front",
+            "width": 7.0
+          },
+          {
+            "above": -0.5,
+            "height": 17.0,
+            "made": "notch in base and cover",
+            "number": 5,
+            "position": 9.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 15.5
+          },
+          {
+            "above": -0.5,
+            "height": 17.0,
+            "made": "notch in base and cover",
+            "number": 6,
+            "position": 27.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 15.5
+          },
+          {
+            "above": -0.5,
+            "height": 14.5,
+            "made": "notch in base and cover",
+            "number": 7,
+            "position": 45.75,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 17.0
+          },
+          {
+            "above": -5.6,
+            "height": 4.0,
+            "made": "notch in the base",
+            "number": 8,
+            "position": 28.0,
+            "rounding": 0.0,
+            "shape": "rectangle",
+            "wall": "Left",
+            "width": 14.0
+          }
+        ],
+        "outside": {
+          "height": 28.6,
+          "length": 102.0,
+          "width": 63.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 18234.062681,
+          "cover": 26165.385325
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 18234.062681,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              0
+            ],
+            "max": [
+              102.0,
+              63.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 26165.385325,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              8.6
+            ],
+            "max": [
+              102.0,
+              63.0,
+              28.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

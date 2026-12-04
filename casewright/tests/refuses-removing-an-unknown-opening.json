@@ -1,0 +1,12 @@
+{
+  "description": "The Pi 4 case has openings 1 to 8: there is no opening 12 to remove.",
+  "entry": "remove-opening",
+  "params": {
+    "opening": 12
+  },
+  "design": "pi4.sc",
+  "expect": {
+    "error": "invalid_input",
+    "message": "Case c1 has no opening 12: it has 1, 2, 3, 4, 5, 6, 7 and 8."
+  }
+}

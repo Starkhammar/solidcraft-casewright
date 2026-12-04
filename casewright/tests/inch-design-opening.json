@@ -1,0 +1,88 @@
+{
+  "description": "inch-case.sc is a design in inches with a default case. An opening is cut where it is asked in millimetres: every length goes with its unit, every pick is in millimetres.",
+  "entry": "opening",
+  "params": {
+    "wall": "Back",
+    "position": 30,
+    "width": 10,
+    "above": 5,
+    "height": 5
+  },
+  "design": "inch-case.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
+        "opening": 1,
+        "openings": [
+          {
+            "above": 5.0,
+            "height": 5.0,
+            "made": "hole in the cover",
+            "number": 1,
+            "position": 30.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Back",
+            "width": 10.0
+          }
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15905.427251,
+          "cover": 22147.579855
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15905.427251,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              0
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 22147.579855,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

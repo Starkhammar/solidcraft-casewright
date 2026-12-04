@@ -1,0 +1,97 @@
+{
+  "description": "The same with Rebuild anyway ticked: the case is built again with both openings, and the person's hole is gone (the cover's volume is case-math's).",
+  "entry": "opening",
+  "params": {
+    "wall": "Front",
+    "position": 30,
+    "rebuild_anyway": true
+  },
+  "design": "own-feature.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
+        "opening": 2,
+        "openings": [
+          {
+            "above": 5.0,
+            "height": 5.0,
+            "made": "hole in the cover",
+            "number": 1,
+            "position": 30.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Back",
+            "width": 10.0
+          },
+          {
+            "above": 0.0,
+            "height": 6.0,
+            "made": "notch in the cover and the base's lip",
+            "number": 2,
+            "position": 30.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Front",
+            "width": 12.0
+          }
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15889.227251,
+          "cover": 22028.198263
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15889.227251,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              0
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 22028.198263,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

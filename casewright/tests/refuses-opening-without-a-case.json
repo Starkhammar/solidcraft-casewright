@@ -1,0 +1,11 @@
+{
+  "description": "An empty design has no case to cut an opening in.",
+  "entry": "opening",
+  "params": {
+    "wall": "Front"
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "This design has no case yet: make one with Create Case."
+  }
+}

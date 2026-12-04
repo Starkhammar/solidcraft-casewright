@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Makes the designs some plugin cases start from (casewright/tests/*.sc), headless on SolidCraft.
+
+A plugin case runs one entry on one design, so a case about a case that already has openings,
+or a feature of the person's own, needs a design that holds them. Each design below is built by
+running the plugin's entries (and, for the person's own feature, a command) and saving the
+result. Run it again (`just fixtures`) when what a build makes or what it stores changes, then
+`just test`.
+"""
+import json
+import os
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PLUGIN = os.path.join(ROOT, "casewright")
+TESTS = os.path.join(PLUGIN, "tests")
+
+# The Raspberry Pi 4 B's connectors, from the maker's drawing and DXF (centres along the edge,
+# heights above the board), each opening with room round the plug, as in the trial case and in
+# case-math's tests. Room above the board 18: the USB stacks stand 16 high.
+PI4_OPENINGS = [
+    {"wall": "Front", "position": 11.2, "width": 13, "above": -2.15, "height": 7.5},  # USB-C
+    {"wall": "Front", "position": 26.0, "width": 13, "above": -2.5, "height": 8},  # micro-HDMI 0
+    {"wall": "Front", "position": 39.5, "width": 13, "above": -2.5, "height": 8},  # micro-HDMI 1
+    {"wall": "Front", "shape": "round", "position": 54, "width": 7, "above": -0.5},  # audio jack
+    {"wall": "Right", "position": 9, "width": 15.5, "above": -0.5, "height": 17},  # USB 2 stack
+    {"wall": "Right", "position": 27, "width": 15.5, "above": -0.5, "height": 17},  # USB 3 stack
+    {"wall": "Right", "position": 45.75, "width": 17, "above": -0.5, "height": 14.5},  # Ethernet
+    {"wall": "Left", "shape": "rectangle", "position": 28, "width": 14, "above": -5.6, "height": 4},  # microSD
+]
+PI4_CASE = {"room_above": 18}
+
+
+def run(entry, params=None):
+    return ("plugin", entry, params or {})
+
+
+FIXTURES = {
+    # the Pi 4 case with seven of its openings (all but the card slot), and with all eight
+    "pi4-seven-openings.sc": (None, [run("create", PI4_CASE)] + [run("opening", o) for o in PI4_OPENINGS[:7]]),
+    "pi4.sc": (None, [run("create", PI4_CASE)] + [run("opening", o) for o in PI4_OPENINGS]),
+    # two default cases, the second moved along X beside the first
+    "two-cases.sc": (None, [run("create"), run("create")]),
+    # a case with a hole in its back wall, and a hole of the person's own in its cover's top
+    "own-feature.sc": (None, [
+        run("create"),
+        run("opening", {"wall": "Back", "position": 30, "width": 10, "above": 5, "height": 5}),
+        {"command": "solid.hole", "params": {"position": ["45.5 mm", "31 mm", "26.6 mm"], "diameter": "3 mm", "depth": "2 mm",
+                                             "targets": ["c1 Cover"], "name": "My Vent"}},
+    ]),
+    # a default case in a design whose unit is the inch
+    "inch-case.sc": ("inch-design.sc", [run("create")]),
+}
+
+
+def approval():
+    out = subprocess.run(["solidcraft-cli", "exec", "plugin.inspect", json.dumps({"path": PLUGIN})],
+                         capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)["approval"]
+
+
+def main():
+    approved = approval()
+    for name, (start, steps) in FIXTURES.items():
+        script = []
+        for step in steps:
+            if isinstance(step, tuple):
+                _, entry, params = step
+                script.append({"command": "plugin.run", "params": {"path": PLUGIN, "approval": approved, "entry": entry,
+                                                                   "preview": False, "params": params}})
+            else:
+                script.append(step)
+        args = ["solidcraft-cli", "run", "-", "--quiet", "--save", os.path.join(TESTS, name)]
+        if start:
+            args += ["--in", os.path.join(TESTS, start)]
+        out = subprocess.run(args, input=json.dumps(script), capture_output=True, text=True)
+        if out.returncode != 0:
+            print(f"FAIL  {name}: {(out.stdout + out.stderr)[-600:]}")
+            sys.exit(1)
+        print(f"made  {name}")
+
+
+if __name__ == "__main__":
+    main()

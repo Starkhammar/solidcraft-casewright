@@ -1,0 +1,15 @@
+{
+  "description": "An opening on Front at 60 would cut the web that holds the far column: refused, saying where it would fit.",
+  "entry": "opening",
+  "params": {
+    "wall": "Front",
+    "position": 60,
+    "width": 10,
+    "height": 5
+  },
+  "design": "one-case.sc",
+  "expect": {
+    "error": "invalid_input",
+    "message": "Opening 1 on the Front wall would cut the web that holds a screw column (it joins the wall from 58.75 to 64.25 mm): use a position along the wall of 53.75 mm or less, or 69.25 mm or more."
+  }
+}

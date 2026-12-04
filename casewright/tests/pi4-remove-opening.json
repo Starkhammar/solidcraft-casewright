@@ -1,0 +1,164 @@
+{
+  "description": "The Pi 4 case without opening 2 (the first micro-HDMI): USB-C and the second micro-HDMI are 15.3 apart, so they are two notches now; the USB end is still one notch.",
+  "entry": "remove-opening",
+  "params": {
+    "opening": 2
+  },
+  "design": "pi4.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 28.6",
+        "cover": "c1 Cover",
+        "merged": [
+          {
+            "openings": [
+              5,
+              6,
+              7
+            ],
+            "wall": "Right"
+          }
+        ],
+        "notes": [
+          "A screw column stands 1.75 mm behind opening 1 on the Front wall, from 4.7 to 6.25 mm along it: what passes through there must clear it.",
+          "Openings 5, 6 and 7 on the Right wall are cut as one notch 53 mm wide: the legs of wall between them would be under 4 mm."
+        ],
+        "openings": [
+          {
+            "above": -2.15,
+            "height": 7.5,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 11.2,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Front",
+            "width": 13.0
+          },
+          {
+            "above": -2.5,
+            "height": 8.0,
+            "made": "notch in base and cover",
+            "number": 3,
+            "position": 39.5,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Front",
+            "width": 13.0
+          },
+          {
+            "above": -0.5,
+            "height": 7.0,
+            "made": "notch in base and cover",
+            "number": 4,
+            "position": 54.0,
+            "rounding": 3.5,
+            "shape": "round",
+            "wall": "Front",
+            "width": 7.0
+          },
+          {
+            "above": -0.5,
+            "height": 17.0,
+            "made": "notch in base and cover",
+            "number": 5,
+            "position": 9.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 15.5
+          },
+          {
+            "above": -0.5,
+            "height": 17.0,
+            "made": "notch in base and cover",
+            "number": 6,
+            "position": 27.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 15.5
+          },
+          {
+            "above": -0.5,
+            "height": 14.5,
+            "made": "notch in base and cover",
+            "number": 7,
+            "position": 45.75,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 17.0
+          },
+          {
+            "above": -5.6,
+            "height": 4.0,
+            "made": "notch in the base",
+            "number": 8,
+            "position": 28.0,
+            "rounding": 0.0,
+            "shape": "rectangle",
+            "wall": "Left",
+            "width": 14.0
+          }
+        ],
+        "outside": {
+          "height": 28.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "removed": 2,
+        "volume_mm3": {
+          "base": 15432.727251,
+          "cover": 21783.3323
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15432.727251,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              0
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 21783.3323,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              28.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

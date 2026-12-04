@@ -1,0 +1,12 @@
+{
+  "description": "There is no case c5: the message names the cases there are.",
+  "entry": "edit",
+  "params": {
+    "case": "c5"
+  },
+  "design": "two-cases.sc",
+  "expect": {
+    "error": "invalid_input",
+    "message": "There is no case c5 in this design: it has c1 and c2."
+  }
+}
