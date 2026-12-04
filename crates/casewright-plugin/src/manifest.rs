@@ -2,7 +2,8 @@
 //! case-math's, and the commands listed are the ones the plugin runs.
 
 use crate::host::FakeHost;
-use case_math::FIELDS;
+use case_math::field::{BOARD_SCREW_KEY, BOARD_SCREW_TITLE};
+use case_math::{Screw, FIELDS};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
@@ -33,9 +34,9 @@ fn the_manifest_lists_the_commands_the_plugin_runs_and_no_more() {
     let manifest = manifest();
     let listed: BTreeSet<&str> = manifest["runtime"]["commands"].as_array().unwrap().iter().map(|c| c.as_str().unwrap()).collect();
     assert_eq!(listed, BTreeSet::from(crate::build::COMMANDS));
-    // each of them is run by some Create Case: the default, square corners, a floor of its own
+    // each of them is run by some Create Case: the default, or one with a floor of its own
     let mut run = BTreeSet::new();
-    for params in [json!({}), json!({"corner_radius": 0}), json!({"floor": 3})] {
+    for params in [json!({}), json!({"floor": 3})] {
         let mut host = FakeHost::default();
         crate::entries::execute(&mut host, "create", &params).unwrap();
         run.extend(host.calls.into_iter().map(|(command, _)| command));
@@ -54,9 +55,9 @@ fn the_manifest_asks_for_commands_and_storage_only() {
 #[test]
 fn a_run_s_budgets_are_within_the_project_s() {
     let limits = &manifest()["runtime"]["limits"];
-    // the heaviest run makes 7 host calls (entries::the_heaviest_create_takes_seven_host_calls)
-    let host_calls = limits["host_calls"].as_u64().unwrap();
-    assert!((7..=256).contains(&host_calls), "{host_calls}");
+    // the heaviest run makes 41 host calls (entries::the_heaviest_create_takes_41_host_calls);
+    // the limit is that and half as much again, rounded up to 64
+    assert_eq!(limits["host_calls"], 64);
     assert_eq!(limits["deadline_ms"], 5000);
     assert!(limits["memory_mib"].as_u64().unwrap() <= 64);
 }
@@ -72,7 +73,7 @@ fn create_case_shows_case_math_s_fields_in_order() {
     let places: Vec<usize> = FIELDS.iter().map(|f| text.find(&format!("\"{}\": {{", f.key)).unwrap_or_else(|| panic!("no field {}", f.key))).collect();
     assert!(places.windows(2).all(|pair| pair[0] < pair[1]), "the fields are not in case-math's order");
     let properties = schema["properties"].as_object().unwrap();
-    assert_eq!(properties.len(), FIELDS.len());
+    assert_eq!(properties.len(), FIELDS.len() + 1, "the number fields and the board screw");
     for field in &FIELDS {
         let property = &properties[field.key];
         assert_eq!(property["type"], "number", "{}", field.key);
@@ -80,6 +81,14 @@ fn create_case_shows_case_math_s_fields_in_order() {
         assert_eq!(property["default"].as_f64(), Some(field.default), "{}", field.key);
         assert_eq!(property["unit"], "mm", "{}", field.key);
     }
+    // the board screw is a choice, after the hole fields and before the standoff height
+    let screw = &properties[BOARD_SCREW_KEY];
+    assert_eq!((&screw["type"], &screw["title"]), (&json!("string"), &json!(BOARD_SCREW_TITLE)));
+    assert_eq!(screw["enum"], json!(Screw::ALL.map(|s| s.name())));
+    assert_eq!(screw["default"], Screw::DEFAULT.name());
+    let place = |key: &str| text.find(&format!("\"{key}\": {{")).unwrap();
+    assert!(place("hole_offset_across") < place(BOARD_SCREW_KEY) && place(BOARD_SCREW_KEY) < place("standoff_height"));
+    assert!(screw["description"].as_str().unwrap().ends_with(" (M2, M2.5 or M3)."));
 }
 
 /// The plugin refuses a value out of range itself, so that the person reads its message; a

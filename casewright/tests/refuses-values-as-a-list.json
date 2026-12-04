@@ -1,5 +1,5 @@
 {
-  "description": "Parameters that are a list, not an object of fields, are refused (read as nothing given they built the default case).",
+  "description": "Parameters that are not an object of fields are refused; read as nothing given they would build the default case.",
   "entry": "create",
   "params": [
     1,

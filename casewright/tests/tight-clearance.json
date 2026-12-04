@@ -1,0 +1,72 @@
+{
+  "description": "Clearance 0.2 round the board.",
+  "entry": "create",
+  "params": {
+    "clearance": 0.2
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 89.4 x 60.4 x 26.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "The inside corners are round (1 mm): a board with square corners does not fit; its corners need a radius of at least 0.32 mm, or more clearance."
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 89.4,
+          "width": 60.4
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15327.827251,
+          "cover": 21257.991041
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15327.827251,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              0
+            ],
+            "max": [
+              89.4,
+              60.4,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 21257.991041,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              89.4,
+              60.4,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

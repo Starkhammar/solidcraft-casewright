@@ -1,5 +1,5 @@
 {
-  "description": "Values a hair off are rounded to 0.01 mm before anything else: wall 2.0002, floor 1.9999996 and radius 2.000001 are 2, 2 and 2, which builds (unrounded, a radius a hair over the wall failed in solid.shell and a floor a hair off the wall in solid.offset_face).",
+  "description": "Values a hair off are rounded to 0.01 mm first: wall 2.0002, floor 1.9999996 and radius 2.000001 build the case of wall 2, floor 2, radius 2 (a radius a hair above the wall failed in SolidCraft before the rounding).",
   "entry": "create",
   "params": {
     "wall": 2.0002,
@@ -9,34 +9,59 @@
   "expect": {
     "reply": {
       "result": {
+        "base": "c1 Base",
         "case": "c1",
-        "body": "c1 Body",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
         "outside": {
-          "length": 91,
-          "width": 62,
-          "height": 35
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15940.033943,
+          "cover": 22310.210972
         }
       }
     },
     "model": {
-      "body_count": 1,
-      "total": {
-        "volume_mm3": 30831.822972
-      },
+      "body_count": 2,
       "bodies": [
         {
-          "name": "c1 Body",
+          "name": "c1 Base",
           "closed": true,
+          "volume_mm3": 15940.033943,
           "bbox": {
             "min": [
-              -2,
-              -2,
+              0.0,
+              0.0,
               0
             ],
             "max": [
-              89,
-              60,
-              35
+              91.0,
+              62.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 22310.210972,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
             ]
           }
         }

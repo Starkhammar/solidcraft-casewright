@@ -1,0 +1,11 @@
+{
+  "description": "Refused by Casewright before anything is built, with the field's title, the value, what is wrong and the range that would do.",
+  "entry": "create",
+  "params": {
+    "hole_offset_along": 200.01
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "First hole from the corner, along 200.01 mm is too large: use 1 to 200 mm."
+  }
+}

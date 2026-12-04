@@ -1,0 +1,70 @@
+{
+  "description": "Standoffs of 1 under a board 0.4 thick.",
+  "entry": "create",
+  "params": {
+    "standoff_height": 1,
+    "board_thickness": 0.4
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 21.4",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 21.4,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 12495.230831,
+          "cover": 22245.863041
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 12495.230831,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              0
+            ],
+            "max": [
+              91.0,
+              62.0,
+              4.9
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 22245.863041,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              3.4
+            ],
+            "max": [
+              91.0,
+              62.0,
+              21.4
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

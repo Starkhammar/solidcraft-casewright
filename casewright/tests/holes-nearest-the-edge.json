@@ -1,0 +1,72 @@
+{
+  "description": "Holes 2 from the board's edges with clearance 1: the standoffs (6 across) just touch the walls.",
+  "entry": "create",
+  "params": {
+    "hole_offset_along": 2,
+    "hole_offset_across": 2,
+    "hole_spacing_along": 81,
+    "hole_spacing_across": 52
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15905.427251,
+          "cover": 21641.652239
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15905.427251,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              0
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 21641.652239,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

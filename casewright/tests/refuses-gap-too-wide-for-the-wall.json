@@ -1,0 +1,11 @@
+{
+  "description": "Gap 0.5 in the default wall of 2: the wall is what to change.",
+  "entry": "create",
+  "params": {
+    "joint_gap": 0.5
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Wall 2 mm is too small for the joint (a lip and a groove wall of 0.8 mm each beside the 0.5 mm gap): use 2.1 to 10 mm."
+  }
+}

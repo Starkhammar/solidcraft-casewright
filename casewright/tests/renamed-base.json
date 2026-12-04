@@ -1,0 +1,34 @@
+{
+  "description": "renamed-base.sc holds case c1 whose base was renamed c2 Base. The next case passes c2 over and is c3; it is asked beside c1.",
+  "entry": "create",
+  "params": {
+    "pos_y": 80
+  },
+  "design": "renamed-base.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c3 Base",
+        "case": "c3",
+        "component": "c3 Case 91 x 62 x 26.6",
+        "cover": "c3 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 80.0
+        },
+        "volume_mm3": {
+          "base": 15905.427251,
+          "cover": 22245.863041
+        }
+      }
+    },
+    "model": {
+      "body_count": 4
+    }
+  }
+}

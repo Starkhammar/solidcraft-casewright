@@ -1,0 +1,11 @@
+{
+  "description": "Refused by Casewright before anything is built, with the field's title, the value, what is wrong and the range that would do.",
+  "entry": "create",
+  "params": {
+    "pos_x": -10000.01
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Position X -10000.01 mm is too small: use -10000 to 10000 mm."
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "description": "A hundredth past the largest radius of the default case (built in radius-largest).",
+  "entry": "create",
+  "params": {
+    "corner_radius": 8.41
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Outside corner radius 8.41 mm is too large for the screw columns in the corners: use 0, or 0.1 to 8.4 mm."
+  }
+}

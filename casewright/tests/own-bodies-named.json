@@ -1,0 +1,32 @@
+{
+  "description": "own-bodies-named.sc holds the person's own bodies named c1 Base and c3 Cover. The first case passes c1 over and is c2, so its bodies' names are its own.",
+  "entry": "create",
+  "params": {},
+  "design": "own-bodies-named.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c2 Base",
+        "case": "c2",
+        "component": "c2 Case 91 x 62 x 26.6",
+        "cover": "c2 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15905.427251,
+          "cover": 22245.863041
+        }
+      }
+    },
+    "model": {
+      "body_count": 4
+    }
+  }
+}

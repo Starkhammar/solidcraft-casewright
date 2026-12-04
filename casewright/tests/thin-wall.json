@@ -1,0 +1,69 @@
+{
+  "description": "The thinnest wall with the default gap, 1.8: a lip of 0.8 and a groove wall of 0.8 beside the 0.2 gap.",
+  "entry": "create",
+  "params": {
+    "wall": 1.8
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 90.6 x 61.6 x 26.6",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 90.6,
+          "width": 61.6
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15338.520446,
+          "cover": 21204.201113
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15338.520446,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              0
+            ],
+            "max": [
+              90.6,
+              61.6,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 21204.201113,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              90.6,
+              61.6,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

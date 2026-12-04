@@ -1,0 +1,11 @@
+{
+  "description": "Refused by Casewright before anything is built, with the field's title, the value, what is wrong and the range that would do.",
+  "entry": "create",
+  "params": {
+    "joint_gap": 0.09
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Joint gap 0.09 mm is too small: use 0.1 to 0.5 mm."
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "description": "A floor of 1.5 and a top of 5 in walls of 4: the underside moves up, the top out.",
+  "entry": "create",
+  "params": {
+    "wall": 4,
+    "floor": 1.5,
+    "top": 5
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 95 x 66 x 29.1",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 29.1,
+          "length": 95.0,
+          "width": 66.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 18637.795657,
+          "cover": 51778.737313
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 18637.795657,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              0
+            ],
+            "max": [
+              95.0,
+              66.0,
+              9.6
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 51778.737313,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.1
+            ],
+            "max": [
+              95.0,
+              66.0,
+              29.1
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

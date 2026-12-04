@@ -1,40 +1,76 @@
 {
-  "description": "The largest radius the default outline takes: 31, half the 62 mm outside width, so the short ends are half circles. solid.fillet refuses 31.01 (see refuses-radius-over-half-the-width).",
+  "description": "Outside 76 x 30 with radius 15, half the width: the ends are half circles.",
   "entry": "create",
   "params": {
-    "corner_radius": 31
+    "board_length": 60,
+    "board_width": 14,
+    "hole_spacing_along": 20,
+    "hole_spacing_across": 8,
+    "hole_offset_along": 20,
+    "hole_offset_across": 3,
+    "wall": 7,
+    "board_screw": "M2",
+    "corner_radius": 15
   },
   "expect": {
     "reply": {
       "result": {
+        "base": "c1 Base",
         "case": "c1",
-        "body": "c1 Body",
+        "component": "c1 Case 76 x 30 x 26.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "The inside corners are round (8 mm): a board with square corners does not fit; its corners need a radius of at least 4.59 mm, or more clearance."
+        ],
         "outside": {
-          "length": 91,
-          "width": 62,
-          "height": 35
+          "height": 26.6,
+          "length": 76.0,
+          "width": 30.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 12879.103465,
+          "cover": 23354.121519
         }
       }
     },
     "model": {
-      "body_count": 1,
-      "total": {
-        "volume_mm3": 25902.847988
-      },
+      "body_count": 2,
       "bodies": [
         {
-          "name": "c1 Body",
+          "name": "c1 Base",
           "closed": true,
+          "volume_mm3": 12879.103465,
           "bbox": {
             "min": [
-              -2,
-              -2,
+              0.0,
+              0.0,
               0
             ],
             "max": [
-              89,
-              60,
-              35
+              76.0,
+              30.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 23354.121519,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              76.0,
+              30.0,
+              26.6
             ]
           }
         }

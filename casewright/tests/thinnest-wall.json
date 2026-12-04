@@ -1,0 +1,70 @@
+{
+  "description": "The thinnest wall of all, 1.7, with the smallest gap, 0.1.",
+  "entry": "create",
+  "params": {
+    "wall": 1.7,
+    "joint_gap": 0.1
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 90.4 x 61.4 x 26.6",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 90.4,
+          "width": 61.4
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15078.290801,
+          "cover": 20712.092786
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15078.290801,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              0
+            ],
+            "max": [
+              90.4,
+              61.4,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 20712.092786,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              90.4,
+              61.4,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

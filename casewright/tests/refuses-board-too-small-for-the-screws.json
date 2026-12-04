@@ -1,0 +1,11 @@
+{
+  "description": "A board 11 wide does not hold two M2.5 screws 8 apart, each 2 from the edge.",
+  "entry": "create",
+  "params": {
+    "board_width": 11
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Board width 11 mm is too small for two M2.5 screws 8 mm apart: use 12 to 400 mm."
+  }
+}

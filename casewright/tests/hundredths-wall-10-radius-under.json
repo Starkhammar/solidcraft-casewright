@@ -1,42 +1,66 @@
 {
-  "description": "Wall 10 with a radius of 9.99: a hundredth under the wall.",
+  "description": "Wall 10 with the radius a hundredth under the wall: the inside corner is sharp.",
   "entry": "create",
   "params": {
     "wall": 10,
-    "floor": 10,
     "corner_radius": 9.99
   },
   "expect": {
     "reply": {
       "result": {
+        "base": "c1 Base",
         "case": "c1",
-        "body": "c1 Body",
+        "component": "c1 Case 107 x 78 x 26.6",
+        "cover": "c1 Cover",
         "outside": {
-          "length": 107,
-          "width": 78,
-          "height": 43
+          "height": 26.6,
+          "length": 107.0,
+          "width": 78.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 40366.40856,
+          "cover": 67235.411799
         }
       }
     },
     "model": {
-      "body_count": 1,
-      "total": {
-        "volume_mm3": 188676.227022
-      },
+      "body_count": 2,
       "bodies": [
         {
-          "name": "c1 Body",
+          "name": "c1 Base",
           "closed": true,
+          "volume_mm3": 40366.40856,
           "bbox": {
             "min": [
-              -10,
-              -10,
+              0.0,
+              0.0,
               0
             ],
             "max": [
-              97,
-              68,
-              43
+              107.0,
+              78.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 67235.411799,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              107.0,
+              78.0,
+              26.6
             ]
           }
         }

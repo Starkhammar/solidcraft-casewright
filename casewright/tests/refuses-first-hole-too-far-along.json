@@ -1,0 +1,11 @@
+{
+  "description": "With the first hole 5.01 from the corner the far holes are 1.99 from the far edge.",
+  "entry": "create",
+  "params": {
+    "hole_offset_across": 5.01
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "First hole from the corner, across 5.01 mm is too large for the holes 49 mm further on, which would be too near the board's far edge or off it: use 2 to 5 mm."
+  }
+}

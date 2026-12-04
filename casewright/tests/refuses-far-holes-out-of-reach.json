@@ -1,0 +1,11 @@
+{
+  "description": "The near row is within reach of its wall, the far row 23.5 from its own: the spacing is what to change, and the message says what fits.",
+  "entry": "create",
+  "params": {
+    "hole_spacing_across": 30
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Hole spacing across the width 30 mm is too small for the far screw columns to be held by a wall (at most 10 mm from its inside): use 43.5 to 50.5 mm."
+  }
+}

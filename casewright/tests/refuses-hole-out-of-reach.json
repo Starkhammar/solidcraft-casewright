@@ -1,0 +1,12 @@
+{
+  "description": "Holes 13 from the side walls and 24.5 from the far end wall: no wall within 10 mm to hold the far columns. Built at the limit in holes-at-the-reach.",
+  "entry": "create",
+  "params": {
+    "hole_offset_across": 12,
+    "hole_spacing_across": 32
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "First hole from the corner, across 12 mm is too large for a screw column held by a wall (at most 10 mm from its inside): use 2 to 9 mm."
+  }
+}

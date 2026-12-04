@@ -1,38 +1,63 @@
 {
-  "description": "The dialog's defaults: inside 87 x 58 x 33, wall and floor 2, radius 3. One body, c1 Body, outside 91 x 62 x 35, of the calculated volume: (91 x 62 - (4 - pi) x 3^2) x 35 - (87 x 58 - (4 - pi) x 1^2) x 33. Block, fillet, shell.",
+  "description": "The dialog's defaults, a Raspberry Pi sized board 85 x 56 with holes 58 x 49: two bodies in the component c1 Case 91 x 62 x 26.6, the base up to the board's top (z 8.6, its lip to 10.1) and the cover above it, each of the volume case-math calculates. Two corner blocks by the near end, two webs to the side walls at the far holes.",
   "entry": "create",
   "params": {},
   "expect": {
     "reply": {
       "result": {
+        "base": "c1 Base",
         "case": "c1",
-        "body": "c1 Body",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
         "outside": {
-          "length": 91,
-          "width": 62,
-          "height": 35
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15905.427251,
+          "cover": 22245.863041
         }
       }
     },
     "model": {
-      "body_count": 1,
-      "total": {
-        "volume_mm3": 30709.929128
-      },
+      "body_count": 2,
       "bodies": [
         {
-          "name": "c1 Body",
+          "name": "c1 Base",
           "closed": true,
+          "volume_mm3": 15905.427251,
           "bbox": {
             "min": [
-              -2,
-              -2,
+              0.0,
+              0.0,
               0
             ],
             "max": [
-              89,
-              60,
-              35
+              91.0,
+              62.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 22245.863041,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
             ]
           }
         }

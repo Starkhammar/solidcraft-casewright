@@ -1,0 +1,12 @@
+{
+  "description": "A hole 1.99 from the board's edge: the standoff would stand in the wall. Built at the limit in holes-nearest-the-edge.",
+  "entry": "create",
+  "params": {
+    "hole_offset_along": 1.99,
+    "hole_offset_across": 1.99
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "First hole from the corner, along 1.99 mm is too small for an M2.5 screw and its column beside the wall: use 2 to 25 mm."
+  }
+}

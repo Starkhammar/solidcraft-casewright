@@ -1,0 +1,11 @@
+{
+  "description": "Refused by Casewright before anything is built, with the field's title, the value, what is wrong and the range that would do.",
+  "entry": "create",
+  "params": {
+    "hole_spacing_across": 7.99
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Hole spacing across the width 7.99 mm is too small: use 8 to 390 mm."
+  }
+}

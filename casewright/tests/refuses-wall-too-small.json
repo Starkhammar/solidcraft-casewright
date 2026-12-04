@@ -1,11 +1,11 @@
 {
-  "description": "Wall below its range is refused by Casewright before anything is built, with the title, the value and the whole range.",
+  "description": "Refused by Casewright before anything is built, with the field's title, the value, what is wrong and the range that would do.",
   "entry": "create",
   "params": {
-    "wall": 0.3
+    "wall": 1.69
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Wall 0.3 mm is too small: use 0.8 to 10 mm."
+    "message": "Wall 1.69 mm is too small: use 1.7 to 10 mm."
   }
 }

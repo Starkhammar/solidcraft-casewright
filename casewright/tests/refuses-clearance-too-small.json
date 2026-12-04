@@ -1,0 +1,11 @@
+{
+  "description": "Refused by Casewright before anything is built, with the field's title, the value, what is wrong and the range that would do.",
+  "entry": "create",
+  "params": {
+    "clearance": 0.19
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Clearance round the board 0.19 mm is too small: use 0.2 to 10 mm."
+  }
+}

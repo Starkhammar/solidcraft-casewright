@@ -1,0 +1,11 @@
+{
+  "description": "Refused by Casewright before anything is built, with the field's title, the value, what is wrong and the range that would do.",
+  "entry": "create",
+  "params": {
+    "hole_spacing_across": 60
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Hole spacing across the width 60 mm is too large for M2.5 screws on the board's 56 mm width: use 8 to 52 mm."
+  }
+}

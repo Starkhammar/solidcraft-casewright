@@ -1,0 +1,75 @@
+{
+  "description": "A large board, 160 x 100 with holes 150 x 90 and M3 screws.",
+  "entry": "create",
+  "params": {
+    "board_length": 160,
+    "board_width": 100,
+    "hole_spacing_along": 150,
+    "hole_spacing_across": 90,
+    "hole_offset_along": 5,
+    "hole_offset_across": 5,
+    "board_screw": "M3"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 166 x 106 x 26.6",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 166.0,
+          "width": 106.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 43284.861911,
+          "cover": 54345.6963
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 43284.861911,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              0
+            ],
+            "max": [
+              166.0,
+              106.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 54345.6963,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              166.0,
+              106.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

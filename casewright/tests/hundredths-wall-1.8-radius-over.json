@@ -1,0 +1,70 @@
+{
+  "description": "Wall 1.8 with the radius a hundredth over the wall: the inside corner is round by a hundredth.",
+  "entry": "create",
+  "params": {
+    "wall": 1.8,
+    "corner_radius": 1.81
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 90.6 x 61.6 x 26.6",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 90.6,
+          "width": 61.6
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15375.069886,
+          "cover": 21277.964991
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15375.069886,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              0
+            ],
+            "max": [
+              90.6,
+              61.6,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 21277.964991,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              90.6,
+              61.6,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

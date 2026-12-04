@@ -1,39 +1,64 @@
 {
-  "description": "inch-design.sc is an empty design whose unit is the inch. Every length goes to SolidCraft with its unit (\"91 mm\"), so the case is the same 91 x 62 x 35 mm body; with plain numbers the block was 91 inches long, the picks (always mm) missed it and solid.fillet failed.",
+  "description": "inch-design.sc is an empty design whose unit is the inch. Every length goes to SolidCraft with its unit (\"91 mm\"), so the case is the same; with plain numbers the block was 91 inches long and the picks (always mm) missed it.",
   "entry": "create",
   "params": {},
   "design": "inch-design.sc",
   "expect": {
     "reply": {
       "result": {
+        "base": "c1 Base",
         "case": "c1",
-        "body": "c1 Body",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
         "outside": {
-          "length": 91,
-          "width": 62,
-          "height": 35
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15905.427251,
+          "cover": 22245.863041
         }
       }
     },
     "model": {
-      "body_count": 1,
-      "total": {
-        "volume_mm3": 30709.929128
-      },
+      "body_count": 2,
       "bodies": [
         {
-          "name": "c1 Body",
+          "name": "c1 Base",
           "closed": true,
+          "volume_mm3": 15905.427251,
           "bbox": {
             "min": [
-              -2,
-              -2,
+              0.0,
+              0.0,
               0
             ],
             "max": [
-              89,
-              60,
-              35
+              91.0,
+              62.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 22245.863041,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
             ]
           }
         }

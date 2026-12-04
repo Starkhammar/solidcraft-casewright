@@ -1,0 +1,11 @@
+{
+  "description": "Wall 1.79 with the default gap of 0.2: the lip or the groove's wall would be under 0.8.",
+  "entry": "create",
+  "params": {
+    "wall": 1.79
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Wall 1.79 mm is too small for the joint (a lip and a groove wall of 0.8 mm each beside the 0.2 mm gap): use 1.8 to 10 mm."
+  }
+}

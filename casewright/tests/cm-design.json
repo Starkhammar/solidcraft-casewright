@@ -1,41 +1,64 @@
 {
-  "description": "cm-design.sc is an empty design whose unit is the centimetre: the same body as in a millimetre design, here with a floor of its own.",
+  "description": "cm-design.sc is an empty design whose unit is the centimetre: the same case.",
   "entry": "create",
-  "params": {
-    "floor": 3
-  },
+  "params": {},
   "design": "cm-design.sc",
   "expect": {
     "reply": {
       "result": {
+        "base": "c1 Base",
         "case": "c1",
-        "body": "c1 Body",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
         "outside": {
-          "length": 91,
-          "width": 62,
-          "height": 36
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15905.427251,
+          "cover": 22245.863041
         }
       }
     },
     "model": {
-      "body_count": 1,
-      "total": {
-        "volume_mm3": 36344.203462
-      },
+      "body_count": 2,
       "bodies": [
         {
-          "name": "c1 Body",
+          "name": "c1 Base",
           "closed": true,
+          "volume_mm3": 15905.427251,
           "bbox": {
             "min": [
-              -2,
-              -2,
+              0.0,
+              0.0,
               0
             ],
             "max": [
-              89,
-              60,
-              36
+              91.0,
+              62.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 22245.863041,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
             ]
           }
         }

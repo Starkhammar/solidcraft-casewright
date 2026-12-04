@@ -1,0 +1,35 @@
+{
+  "description": "one-case.sc holds case c1. A second case at a free place stays where it was asked.",
+  "entry": "create",
+  "params": {
+    "pos_y": 80,
+    "corner_radius": 0
+  },
+  "design": "one-case.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c2 Base",
+        "case": "c2",
+        "component": "c2 Case 91 x 62 x 26.6",
+        "cover": "c2 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 80.0
+        },
+        "volume_mm3": {
+          "base": 15969.563156,
+          "cover": 22372.016301
+        }
+      }
+    },
+    "model": {
+      "body_count": 4
+    }
+  }
+}

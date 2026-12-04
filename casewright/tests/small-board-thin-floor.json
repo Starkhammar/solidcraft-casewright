@@ -1,0 +1,76 @@
+{
+  "description": "The small board on the thinnest floor, 0.8: just what an M2 countersink needs.",
+  "entry": "create",
+  "params": {
+    "board_length": 51,
+    "board_width": 21,
+    "hole_spacing_along": 47,
+    "hole_spacing_across": 11.4,
+    "hole_offset_along": 2,
+    "hole_offset_across": 4.8,
+    "board_screw": "M2",
+    "floor": 0.8
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 57 x 27 x 25.4",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 25.4,
+          "length": 57.0,
+          "width": 27.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 3856.810823,
+          "cover": 9654.590125
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 3856.810823,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              0
+            ],
+            "max": [
+              57.0,
+              27.0,
+              8.9
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 9654.590125,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              7.4
+            ],
+            "max": [
+              57.0,
+              27.0,
+              25.4
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

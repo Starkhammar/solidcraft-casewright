@@ -1,0 +1,70 @@
+{
+  "description": "Clearance 6 round the board: the holes are still within reach of the side walls.",
+  "entry": "create",
+  "params": {
+    "clearance": 6,
+    "hole_offset_across": 3.5
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 101 x 72 x 26.6",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 101.0,
+          "width": 72.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 19747.427251,
+          "cover": 29475.663041
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 19747.427251,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              0
+            ],
+            "max": [
+              101.0,
+              72.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 29475.663041,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              101.0,
+              72.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

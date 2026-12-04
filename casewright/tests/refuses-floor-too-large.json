@@ -1,5 +1,5 @@
 {
-  "description": "Floor above its range is refused by Casewright before anything is built, with the title, the value and the whole range.",
+  "description": "Refused by Casewright before anything is built, with the field's title, the value, what is wrong and the range that would do.",
   "entry": "create",
   "params": {
     "floor": 10.01

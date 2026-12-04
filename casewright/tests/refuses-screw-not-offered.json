@@ -1,0 +1,11 @@
+{
+  "description": "A screw that is not in the list is refused, with the screws that are.",
+  "entry": "create",
+  "params": {
+    "board_screw": "M4"
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Board screw M4 is not offered: use M2, M2.5 or M3."
+  }
+}

@@ -1,40 +1,67 @@
 {
-  "description": "The thickest wall, 10 mm, with the default 2 mm floor: the shell makes a 10 mm floor and the underside is then moved in by 8 (solid.offset_face). Radius 3 is under the wall, so the inside corners are sharp.",
+  "description": "The thickest wall, 10, with radius 12 and the widest gap, 0.5.",
   "entry": "create",
   "params": {
-    "wall": 10
+    "wall": 10,
+    "corner_radius": 12,
+    "joint_gap": 0.5
   },
   "expect": {
     "reply": {
       "result": {
+        "base": "c1 Base",
         "case": "c1",
-        "body": "c1 Body",
+        "component": "c1 Case 107 x 78 x 26.6",
+        "cover": "c1 Cover",
         "outside": {
-          "length": 107,
-          "width": 78,
-          "height": 35
+          "height": 26.6,
+          "length": 107.0,
+          "width": 78.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 39935.322119,
+          "cover": 66568.581293
         }
       }
     },
     "model": {
-      "body_count": 1,
-      "total": {
-        "volume_mm3": 125321.601686
-      },
+      "body_count": 2,
       "bodies": [
         {
-          "name": "c1 Body",
+          "name": "c1 Base",
           "closed": true,
+          "volume_mm3": 39935.322119,
           "bbox": {
             "min": [
-              -10,
-              -10,
+              0.0,
+              0.0,
               0
             ],
             "max": [
-              97,
-              68,
-              35
+              107.0,
+              78.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 66568.581293,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              107.0,
+              78.0,
+              26.6
             ]
           }
         }

@@ -1,11 +1,19 @@
 {
-  "description": "Radius 31.01 on the default outline (outside 91 x 62): solid.fillet refuses it (the largest radius that fits is 31 mm), so Casewright refuses it first, naming the side and the largest radius.",
+  "description": "Holes far from the corners in a wall of 7, outside 76 x 30: the outline decides, half the width.",
   "entry": "create",
   "params": {
-    "corner_radius": 31.01
+    "board_length": 60,
+    "board_width": 14,
+    "hole_spacing_along": 20,
+    "hole_spacing_across": 8,
+    "hole_offset_along": 20,
+    "hole_offset_across": 3,
+    "wall": 7,
+    "board_screw": "M2",
+    "corner_radius": 15.01
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Outside corner radius 31.01 mm is too large for the 62 mm outside width: use 0, or 0.1 to 31 mm."
+    "message": "Outside corner radius 15.01 mm is too large for the 30 mm outside width: use 0, or 0.1 to 15 mm."
   }
 }

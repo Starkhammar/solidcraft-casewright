@@ -1,11 +1,11 @@
 {
-  "description": "A number beyond any size is shown in powers of ten, not as 309 digits.",
+  "description": "A number beyond any size is shown short (1e308, not 309 digits).",
   "entry": "create",
   "params": {
-    "inside_length": 1e+308
+    "board_length": 1e+308
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Inside length 1e308 mm is too large: use 10 to 400 mm."
+    "message": "Board length 1e308 mm is too large: use 10 to 400 mm."
   }
 }

@@ -1,0 +1,75 @@
+{
+  "description": "A small board, 51 x 21 with holes 47 x 11.4 and M2 screws: corner blocks in all four corners.",
+  "entry": "create",
+  "params": {
+    "board_length": 51,
+    "board_width": 21,
+    "hole_spacing_along": 47,
+    "hole_spacing_across": 11.4,
+    "hole_offset_along": 2,
+    "hole_offset_across": 4.8,
+    "board_screw": "M2"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 57 x 27 x 26.6",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 57.0,
+          "width": 27.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 5672.625335,
+          "cover": 9654.590125
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 5672.625335,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              0
+            ],
+            "max": [
+              57.0,
+              27.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 9654.590125,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              57.0,
+              27.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

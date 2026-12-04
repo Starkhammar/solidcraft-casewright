@@ -1,0 +1,35 @@
+{
+  "description": "one-case.sc holds case c1 at the origin. A second case asked for the same place is c2, moved along X to 101 (c1's 91 and 10 between), and the reply says so.",
+  "entry": "create",
+  "params": {},
+  "design": "one-case.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c2 Base",
+        "case": "c2",
+        "component": "c2 Case 91 x 62 x 26.6",
+        "cover": "c2 Cover",
+        "notes": [
+          "Case c1 stands at the place asked for: this case was moved along X to X 101 mm, 10 mm clear of the other cases."
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 101.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15905.427251,
+          "cover": 22245.863041
+        }
+      }
+    },
+    "model": {
+      "body_count": 4
+    }
+  }
+}

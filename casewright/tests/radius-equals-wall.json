@@ -1,5 +1,5 @@
 {
-  "description": "Radius equal to the wall: the inside corners are just sharp.",
+  "description": "Radius equal to the wall: the inside corners are sharp.",
   "entry": "create",
   "params": {
     "corner_radius": 2
@@ -7,34 +7,59 @@
   "expect": {
     "reply": {
       "result": {
+        "base": "c1 Base",
         "case": "c1",
-        "body": "c1 Body",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
         "outside": {
-          "length": 91,
-          "width": 62,
-          "height": 35
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15940.033943,
+          "cover": 22310.210972
         }
       }
     },
     "model": {
-      "body_count": 1,
-      "total": {
-        "volume_mm3": 30831.822972
-      },
+      "body_count": 2,
       "bodies": [
         {
-          "name": "c1 Body",
+          "name": "c1 Base",
           "closed": true,
+          "volume_mm3": 15940.033943,
           "bbox": {
             "min": [
-              -2,
-              -2,
+              0.0,
+              0.0,
               0
             ],
             "max": [
-              89,
-              60,
-              35
+              91.0,
+              62.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 22310.210972,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
             ]
           }
         }

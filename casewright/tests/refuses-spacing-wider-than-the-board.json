@@ -1,0 +1,11 @@
+{
+  "description": "Both holes of a row lie on the board, 2 from its edges at the least.",
+  "entry": "create",
+  "params": {
+    "hole_spacing_along": 81.01
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Hole spacing along the length 81.01 mm is too large for M2.5 screws on the board's 85 mm length: use 8 to 81 mm."
+  }
+}

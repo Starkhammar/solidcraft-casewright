@@ -1,0 +1,12 @@
+{
+  "description": "In a wall of 4 the column in the round corner decides: 12.12 is the largest.",
+  "entry": "create",
+  "params": {
+    "wall": 4,
+    "corner_radius": 12.13
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Outside corner radius 12.13 mm is too large for the screw columns in the corners: use 0, or 0.1 to 12.12 mm."
+  }
+}

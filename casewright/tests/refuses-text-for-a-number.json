@@ -1,0 +1,11 @@
+{
+  "description": "Text in a number field is refused, with the field's range.",
+  "entry": "create",
+  "params": {
+    "wall": "thick"
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Wall must be a number: use 1.7 to 10 mm."
+  }
+}
