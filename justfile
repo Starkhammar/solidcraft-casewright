@@ -24,7 +24,7 @@ test: build
 #
 #   RUSTFLAGS="--remap-path-prefix=$HOME=/home/build --remap-path-prefix=$(pwd)=/src" just zip
 #
-# and then `strings casewright/casewright.wasm | grep -c /Users/` (or /home/<name>/) must say 0.
+# and then `strings casewright/casewright.wasm | grep -c "$HOME"` must say 0.
 zip: build
     rm -f casewright.zip
     cd casewright && zip -X -r ../casewright.zip plugin.json casewright.wasm
