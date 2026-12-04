@@ -1004,8 +1004,10 @@ mod tests {
     }
 
     /// Builds on SolidCraft 0.54.1: the default case at radius 8.4 builds, base and cover to
-    /// their calculated volumes, and the cover slides 0.2 either way; so do wall 1.8 at 7.4,
-    /// wall 4 at 12.12, the small board at 8.4 and the large one at 8.4. Past the rule SolidCraft
+    /// their calculated volumes, and the cover slides 0.2 either way (plugin case
+    /// `radius-largest`, fit-check); so does wall 4 at 12.12; wall 1.8 at 7.4 and the small board
+    /// at 8.4 build to their calculated volumes (the large board at 8.4 was not built). Past the
+    /// rule SolidCraft
     /// still builds, wrongly: the default at radius 10.2 came out with the base 0.24 mm³ under
     /// its calculated volume (a standoff in the round wall) and the cover 0.15 over (a block's
     /// corner through the round wall); wall 4 at 13.12 with base and cover overlapping.
