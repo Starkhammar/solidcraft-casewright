@@ -17,14 +17,22 @@ test: build
     cargo test --workspace
     solidcraft-cli plugin test casewright --require-cases
 
-# Build, then make casewright.zip for Install plugin... (the package without its tests).
-#
-# A RELEASE build needs the paths remapped, or the builder's home folder ends up inside the
-# plugin file:
-#
-#   RUSTFLAGS="--remap-path-prefix=$HOME=/home/build --remap-path-prefix=$(pwd)=/src" just zip
-#
-# and then `strings casewright/casewright.wasm | grep -c "$HOME"` must say 0.
+# Build, then make casewright.zip for Install plugin... (the package without its tests). For a
+# zip that leaves the machine use `just release`: a plain build carries the builder's home folder.
 zip: build
     rm -f casewright.zip
     cd casewright && zip -X -r ../casewright.zip plugin.json casewright.wasm
+
+# The zip to hand out: built with the paths remapped, so that neither the builder's home folder
+# nor the checkout's path is inside the plugin file, and refused if either still is.
+release:
+    #!/bin/sh
+    set -e
+    RUSTFLAGS="--remap-path-prefix=$HOME=/home/build --remap-path-prefix=$(pwd)=/src" just zip
+    found=$(strings -a casewright/casewright.wasm | grep -c -F -e "$HOME" -e "$(pwd)" -e "/$(id -un)/" || true)
+    if [ "$found" != "0" ]; then
+        rm -f casewright.zip
+        echo "release: casewright.wasm holds $found home or checkout path(s); casewright.zip removed"
+        exit 1
+    fi
+    echo "release: casewright.zip made, no home or checkout path in casewright.wasm"
