@@ -17,6 +17,12 @@ test: build
     cargo test --workspace
     solidcraft-cli plugin test casewright --require-cases
 
+# Base and cover of built cases against each other, headless: no overlap, the cover slides the
+# joint gap sideways, lifts off and rests on the base (tools/fit-check.py). Takes a few minutes;
+# run it alone.
+fit-check: build
+    python3 tools/fit-check.py
+
 # Build, then make casewright.zip for Install plugin... (the package without its tests). For a
 # zip that leaves the machine use `just release`: a plain build carries the builder's home folder.
 zip: build
