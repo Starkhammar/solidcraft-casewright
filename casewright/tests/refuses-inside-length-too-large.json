@@ -1,0 +1,11 @@
+{
+  "description": "Inside length above its range is refused by Casewright before anything is built, with the title, the value and the whole range.",
+  "entry": "create",
+  "params": {
+    "inside_length": 400.01
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Inside length 400.01 mm is too large: use 10 to 400 mm."
+  }
+}

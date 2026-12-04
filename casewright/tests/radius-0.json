@@ -1,0 +1,44 @@
+{
+  "description": "Square corners: the fillet is left out (solid.fillet refuses radius 0). Volume 91 x 62 x 35 - 87 x 58 x 33 = 30952.",
+  "entry": "create",
+  "params": {
+    "corner_radius": 0
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "case": "c1",
+        "body": "c1 Body",
+        "outside": {
+          "length": 91,
+          "width": 62,
+          "height": 35
+        }
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 30952.0
+      },
+      "bodies": [
+        {
+          "name": "c1 Body",
+          "closed": true,
+          "bbox": {
+            "min": [
+              -2,
+              -2,
+              0
+            ],
+            "max": [
+              89,
+              60,
+              35
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "description": "The largest inside (400 x 400 x 300) with the thickest wall and floor and the largest radius, 50.",
+  "entry": "create",
+  "params": {
+    "inside_length": 400,
+    "inside_width": 400,
+    "inside_height": 300,
+    "wall": 10,
+    "floor": 10,
+    "corner_radius": 50
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "case": "c1",
+        "body": "c1 Body",
+        "outside": {
+          "length": 420,
+          "width": 420,
+          "height": 310
+        }
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 6430769.832809
+      },
+      "bodies": [
+        {
+          "name": "c1 Body",
+          "closed": true,
+          "bbox": {
+            "min": [
+              -10,
+              -10,
+              0
+            ],
+            "max": [
+              410,
+              410,
+              310
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

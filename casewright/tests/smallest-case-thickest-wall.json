@@ -1,0 +1,49 @@
+{
+  "description": "The smallest inside (10 x 10 x 5) in the thickest wall with the thinnest floor and the largest radius that fits (15): the case is 5.8 tall, lower than its 10 mm wall. Built with the floor inside moved instead of the underside, solid.shell refused it (the wall is too thick).",
+  "entry": "create",
+  "params": {
+    "inside_length": 10,
+    "inside_width": 10,
+    "inside_height": 5,
+    "wall": 10,
+    "floor": 0.8,
+    "corner_radius": 15
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "case": "c1",
+        "body": "c1 Body",
+        "outside": {
+          "length": 30,
+          "width": 30,
+          "height": 5.8
+        }
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 3707.079331
+      },
+      "bodies": [
+        {
+          "name": "c1 Body",
+          "closed": true,
+          "bbox": {
+            "min": [
+              -10,
+              -10,
+              0
+            ],
+            "max": [
+              20,
+              20,
+              5.8
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

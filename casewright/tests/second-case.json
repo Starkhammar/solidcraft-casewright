@@ -1,0 +1,10 @@
+{
+  "description": "one-case.sc is the design create-default leaves (plugin test --out): it holds c1 Body and the counter in Casewright's data (a .json design cannot carry plugin data, so it is .sc). The next case is c2, a second body in the same place.",
+  "entry": "create",
+  "params": {"corner_radius": 0},
+  "design": "one-case.sc",
+  "expect": {
+    "reply": {"result": {"case": "c2", "body": "c2 Body"}},
+    "model": {"body_count": 2, "total": {"volume_mm3": 61661.929128}}
+  }
+}

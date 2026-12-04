@@ -1,0 +1,42 @@
+{
+  "description": "The dialog's defaults: inside 87 x 58 x 33, wall and floor 2, radius 3. One body, c1 Body, outside 91 x 62 x 35, of the calculated volume: (91 x 62 - (4 - pi) x 3^2) x 35 - (87 x 58 - (4 - pi) x 1^2) x 33. Block, fillet, shell.",
+  "entry": "create",
+  "params": {},
+  "expect": {
+    "reply": {
+      "result": {
+        "case": "c1",
+        "body": "c1 Body",
+        "outside": {
+          "length": 91,
+          "width": 62,
+          "height": 35
+        }
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 30709.929128
+      },
+      "bodies": [
+        {
+          "name": "c1 Body",
+          "closed": true,
+          "bbox": {
+            "min": [
+              -2,
+              -2,
+              0
+            ],
+            "max": [
+              89,
+              60,
+              35
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

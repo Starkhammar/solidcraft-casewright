@@ -1,0 +1,13 @@
+{
+  "description": "Outside corner radius above its range is refused by Casewright before anything is built, with the title, the value and the whole range.",
+  "entry": "create",
+  "params": {
+    "inside_length": 200,
+    "inside_width": 200,
+    "corner_radius": 50.01
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Outside corner radius 50.01 mm is too large: use 0 to 50 mm."
+  }
+}

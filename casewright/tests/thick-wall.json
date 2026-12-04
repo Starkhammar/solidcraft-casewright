@@ -1,0 +1,44 @@
+{
+  "description": "The thickest wall, 10 mm, with the default 2 mm floor: the shell makes a 10 mm floor and the underside is then moved in by 8 (solid.offset_face). Radius 3 is under the wall, so the inside corners are sharp.",
+  "entry": "create",
+  "params": {
+    "wall": 10
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "case": "c1",
+        "body": "c1 Body",
+        "outside": {
+          "length": 107,
+          "width": 78,
+          "height": 35
+        }
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 125321.601686
+      },
+      "bodies": [
+        {
+          "name": "c1 Body",
+          "closed": true,
+          "bbox": {
+            "min": [
+              -10,
+              -10,
+              0
+            ],
+            "max": [
+              97,
+              68,
+              35
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

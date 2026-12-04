@@ -1,0 +1,44 @@
+{
+  "description": "The largest radius the default outline takes: 31, half the 62 mm outside width, so the short ends are half circles. solid.fillet refuses 31.01 (see refuses-radius-over-half-the-width).",
+  "entry": "create",
+  "params": {
+    "corner_radius": 31
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "case": "c1",
+        "body": "c1 Body",
+        "outside": {
+          "length": 91,
+          "width": 62,
+          "height": 35
+        }
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 25902.847988
+      },
+      "bodies": [
+        {
+          "name": "c1 Body",
+          "closed": true,
+          "bbox": {
+            "min": [
+              -2,
+              -2,
+              0
+            ],
+            "max": [
+              89,
+              60,
+              35
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

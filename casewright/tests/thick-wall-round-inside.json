@@ -1,0 +1,46 @@
+{
+  "description": "Wall 10 with radius 12 and the thinnest floor, 0.8: inside corners of radius 2.",
+  "entry": "create",
+  "params": {
+    "wall": 10,
+    "floor": 0.8,
+    "corner_radius": 12
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "case": "c1",
+        "body": "c1 Body",
+        "outside": {
+          "length": 107,
+          "width": 78,
+          "height": 33.8
+        }
+      }
+    },
+    "model": {
+      "body_count": 1,
+      "total": {
+        "volume_mm3": 111512.069533
+      },
+      "bodies": [
+        {
+          "name": "c1 Body",
+          "closed": true,
+          "bbox": {
+            "min": [
+              -10,
+              -10,
+              0
+            ],
+            "max": [
+              97,
+              68,
+              33.8
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

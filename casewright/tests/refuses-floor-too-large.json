@@ -1,0 +1,11 @@
+{
+  "description": "Floor above its range is refused by Casewright before anything is built, with the title, the value and the whole range.",
+  "entry": "create",
+  "params": {
+    "floor": 10.01
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Floor 10.01 mm is too large: use 0.8 to 10 mm."
+  }
+}
