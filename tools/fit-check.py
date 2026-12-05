@@ -413,14 +413,16 @@ def check_board(name, params, steps, connectors, approved, model=None):
     held_by_case = params.get("holes") == "none" or params.get("hole_diameter", 3.2) < 2
     if model:
         made, held_by_case = model(reply)
+    else:
+        made = board_steps(params, corner, connectors)
     # what the reply says holds the board: fewer than two screws (ledges and pressers) or
     # locating pins means the case holds it; otherwise its screws do, which the model has not
-    # (the review of 2026-12-05, eighth: a screwed board is not held to the slide check)
+    # (the review of 2026-12-05, eighth: a screwed board is not held to the slide check). (The
+    # first form of this, de788d5, took the board model's `else` with it: a case without a model
+    # whose board the case holds crashed the run with "cannot access local variable 'made'".)
     said = " ".join(n for n in reply.get("notes") or [] if isinstance(n, str))
     if "held by fewer than two screws" in said or "locating pin" in said:
         held_by_case = True
-    else:
-        made = board_steps(params, corner, connectors)
     sideways = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]
     script = [{"command": "inspect.measure", "params": {}},
               {"command": "inspect.clearance", "params": {"bodies": ["c1 Base"], "against": ["c1 Cover"]}}]
@@ -510,6 +512,15 @@ def check_board(name, params, steps, connectors, approved, model=None):
     if model:
         seen += f"; {len(reply.get('openings', []))} openings"
     return name, faults, seen
+
+
+def guarded(work, approved):
+    """A case's check, or its failure with the reason when the check itself breaks (one case must
+    not end the whole run: the ninth review, an UnboundLocalError after the Pico case)."""
+    try:
+        return check(*work, approved)
+    except Exception as e:  # noqa: BLE001 - reported as the case's fault
+        return work[0], [f"the check broke: {type(e).__name__}: {e}"], ""
 
 
 def check(name, params, steps, with_model, approved):
@@ -616,7 +627,7 @@ def main():
         work = [w for w in work if any(word in w[0] for word in sys.argv[1:])]
     failed = 0
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        for name, faults, seen in pool.map(lambda w: check(*w, approved), work):
+        for name, faults, seen in pool.map(lambda w: guarded(w, approved), work):
             if faults:
                 failed += 1
                 print(f"FAIL  {name}")
