@@ -1,0 +1,16 @@
+{
+  "description": "A narrow board without holes at clearance 10 with a Left opening: Add Opening on the Front wall, which the case grew at, is refused with the reason, within the hook's fuel (the review of 2026-12-05, N1).",
+  "entry": "opening",
+  "design": "narrow-no-holes-clearance-10.sc",
+  "params": {
+    "wall": "Front",
+    "position": 10,
+    "width": 6,
+    "above": 4,
+    "height": 4
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Opening 2 on the Front wall is on a wall the case grew at for the columns in its corners (the Front wall): put it on another wall, or choose other walls with Edit Case's Grow at."
+  }
+}

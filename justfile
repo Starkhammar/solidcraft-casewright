@@ -22,7 +22,9 @@ test: build
 # and 250 ms (or the entry's own limits, if lower), before the dialog shows its fields and before
 # every script run. Here the cases whose hook works hardest run in a copy of the package whose
 # fuel is two thirds of that, 6,666,666: a margin of 1.5. A hook (or a run) that grows dearer
-# fails here. Measured 2026-12-05 (the least fuel each case passes with): mega-2560 4.2 million
+# fails here. Add Opening's hook on a board without holes at clearance 10 (opening-*-no-holes-clearance-10,
+# the review of 2026-12-05, N1) tried each wall's every quarter millimetre against the pressers,
+# over 10 million; now under 3 million, its run 5.4 million. Measured 2026-12-05 (the least fuel each case passes with): mega-2560 4.2 million
 # (the Mega with a board on spacers: header and add-on trials, its openings laid out),
 # catalogue-pi4-hat 5.5 million, edit-own-feature-refused 1.2 million (Edit Case's hook with Grow
 # at's trials; its run is refused after two host calls, so the hook is what is measured). The
@@ -39,7 +41,7 @@ hook-check: build
     mkdir -p $pkg/tests
     cp casewright/casewright.wasm $pkg/
     jq '.runtime.limits.fuel = 6666666' casewright/plugin.json > $pkg/plugin.json
-    for case in mega-2560 catalogue-pi4-hat edit-own-feature-refused own-feature-refused pi4-remove-opening; do
+    for case in mega-2560 catalogue-pi4-hat edit-own-feature-refused own-feature-refused pi4-remove-opening opening-no-holes-clearance-10 opening-narrow-no-holes-clearance-10; do
         cp casewright/tests/$case.json $pkg/tests/
         design=$(jq -r '.design // empty' casewright/tests/$case.json)
         if [ -n "$design" ]; then cp casewright/tests/$design $pkg/tests/; fi

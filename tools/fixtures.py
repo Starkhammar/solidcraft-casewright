@@ -87,6 +87,11 @@ FIXTURES = {
     "devkitc.sc": (None, [run("create", {"board_length": 54.3, "board_width": 27.94, "overhang": 6.04, "holes": "none",
                                          "board_screw": "M2.5"}),
                           run("opening", {"wall": "Left", "position": 13.97, "width": 10, "above": -0.5, "height": 5})]),
+    # the review of 2026-12-05 (N1): boards without holes at clearance 10, where Add Opening ran
+    # out of fuel
+    "no-holes-clearance-10.sc": (None, [run("create", {"holes": "none", "clearance": 10})]),
+    "narrow-no-holes-clearance-10.sc": (None, [run("create", {"holes": "none", "clearance": 10, "board_length": 21.2, "board_width": 59.86}),
+                                               run("opening", {"wall": "Left", "position": 30, "width": 8, "above": 4, "height": 4})]),
     # a default case whose base and cover the person removed (solid.remove), its component kept
     "bodies-removed.sc": (None, [run("create"), {"command": "solid.remove", "params": {"bodies": ["c1 Base", "c1 Cover"]}}]),
     # a default case tilted 30 degrees about X, and grounded there

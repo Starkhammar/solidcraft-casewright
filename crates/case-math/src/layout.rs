@@ -593,6 +593,39 @@ impl CaseSpec {
     /// Of these spans of positions along the opening's wall, the ones where the opening leaves
     /// the pressers and ledges room, the other openings kept. All of them for a case whose board
     /// is held by screws, and for an opening in the top (it keeps clear of the pressers).
+    /// Whether any place in `spans` fits by `support_filter`'s rule: the first clear of the
+    /// pressers as they stand answers at once, and only then are the pressers moved (for the
+    /// dialog's offer of walls: `wall_fits`).
+    pub(crate) fn support_any(&self, o: &Opening, openings: &[Opening], spans: &[(f64, f64)]) -> bool {
+        if spans.is_empty() {
+            return false;
+        }
+        if self.board_screws() >= 2 || o.wall == Wall::Top {
+            return true;
+        }
+        let others: Vec<Opening> = openings.iter().filter(|p| p.number != o.number).copied().collect();
+        let parts = self.all_part_blocks();
+        let Some(alone) = self.supports_among(&parts, &others) else { return false };
+        let wall = WALLS.iter().find(|(_, w)| *w == o.wall).map(|(w, _)| *w).expect("a wall");
+        let h = SUPPORT_WIDTH / 2.0;
+        let near: Vec<f64> = CaseSpec { layout: alone, ..*self }.supports().into_iter().filter(|(w, _)| *w == wall).map(|(_, u)| u).collect();
+        let samples: Vec<i64> = spans
+            .iter()
+            .flat_map(|&(from, to)| {
+                let (a, b) = (hundredths(from), hundredths(to));
+                (a..=b).step_by(25).chain(std::iter::once(b))
+            })
+            .collect();
+        let clear = |at: i64| {
+            let [u0, u1, ..] = Opening { position: at as f64 / 100.0, ..*o }.extent();
+            near.iter().all(|c| c + h + 0.02 < u0 - SUPPORT_CLEAR || c - h - 0.02 > u1 + SUPPORT_CLEAR)
+        };
+        if samples.iter().any(|&k| clear(k)) {
+            return true;
+        }
+        !self.support_filter(o, openings, spans, false).is_empty()
+    }
+
     pub(crate) fn support_filter(&self, o: &Opening, openings: &[Opening], spans: &[(f64, f64)], across: bool) -> Vec<(f64, f64)> {
         if self.board_screws() >= 2 || o.wall == Wall::Top {
             return spans.to_vec();
@@ -1118,5 +1151,28 @@ pub(crate) mod tests {
             }
         }
         assert!(checked > 50, "{checked}");
+    }
+
+    /// `wall_fits`' quick answer is the one the full search of places gives (the review of
+    /// 2026-12-05, N1: the full search ran Add Opening's hook out of fuel).
+    #[test]
+    fn a_wall_fits_as_its_places_say() {
+        let mut checked = 0;
+        for clearance in [1.0, 4.0, 10.0] {
+            for (l, w) in [(85.0, 56.0), (21.2, 59.86), (40.0, 20.0)] {
+                let spec = CaseSpec { kind: HoleKind::None, ..CaseSpec::default() }.with(&CLEARANCE, clearance).with(&BOARD_LENGTH, l).with(&BOARD_WIDTH, w);
+                let Ok(spec) = spec.settled() else { continue };
+                let Ok((laid, _)) = spec.layout(&[]) else { continue };
+                for wall in Wall::ALL {
+                    for width in [4.0, 8.0, 20.0, 40.0] {
+                        let o = Opening { number: 1, wall, shape: Shape::Rectangle, width, height: 4.0, position: 10.0, above: 4.0, ..Opening::default() };
+                        let Ok(o) = o.settled() else { continue };
+                        assert_eq!(laid.wall_fits(&o, &[]), !laid.wall_places(&o, &[]).is_empty(), "{clearance} {l} {w} {wall:?} {width}");
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        assert!(checked > 100);
     }
 }

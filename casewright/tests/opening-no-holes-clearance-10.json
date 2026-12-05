@@ -1,0 +1,99 @@
+{
+  "description": "A board without holes at clearance 10 takes a rounded opening in its Back wall (the review of 2026-12-05, N1: Add Opening ran out of fuel).",
+  "entry": "opening",
+  "design": "no-holes-clearance-10.sc",
+  "params": {
+    "wall": "Back",
+    "shape": "rounded rectangle",
+    "width": 7.98,
+    "height": 5.83,
+    "position": 19.25,
+    "above": 4
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
+          "x": 12.0,
+          "y": 17.95,
+          "z": 7.0
+        },
+        "case": "c1",
+        "component": "c1 Case 109 x 85.95 x 26.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "The cover is held by columns in the case's front left and front right corners, with M2.5 screws from below through the base's corners, since the board has no holes. For them, the case is 5.95 mm larger at the Front wall.",
+          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 3.5 and 52.5 mm across and on the Right wall at 3.5 and 52.5 mm across from the board's corner."
+        ],
+        "opening": 1,
+        "openings": [
+          {
+            "above": 4.0,
+            "height": 5.83,
+            "made": "hole in the cover",
+            "number": 1,
+            "position": 19.25,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Back",
+            "width": 7.98
+          }
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 109.0,
+          "width": 85.95
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 26046.556103,
+          "cover": 34729.09985
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 26046.556103,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -2.643624262325879e-14
+            ],
+            "max": [
+              109.0,
+              85.95,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 34729.09985,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              109.0,
+              85.95,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

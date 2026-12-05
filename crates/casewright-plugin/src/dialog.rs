@@ -442,7 +442,7 @@ mod tests {
     use super::*;
     use crate::host::{FakeHost, Host};
 
-    fn storage(host: &mut FakeHost) -> Value {
+    pub(super) fn storage(host: &mut FakeHost) -> Value {
         host.run("storage.get", json!({})).unwrap()
     }
 
