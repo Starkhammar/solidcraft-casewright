@@ -259,6 +259,10 @@ pub struct CaseSpec {
     pub pins: Pins,
     /// What stands on the board or is stacked over it.
     pub addon: Addon,
+    /// The walls the case grows at for its corner columns, as a mask of (Front, Back, Left,
+    /// Right) bits: kept from Create Case on, so that an opening never moves the board (the
+    /// review of 2026-12-05, F2); none: chosen by the rules.
+    pub grow_at: Option<u8>,
     pub layout: Layout,
 }
 
@@ -273,6 +277,7 @@ impl Default for CaseSpec {
             board: None,
             pins: Pins::Up,
             addon: Addon::None,
+            grow_at: None,
             layout: Layout::default(),
         }
     }

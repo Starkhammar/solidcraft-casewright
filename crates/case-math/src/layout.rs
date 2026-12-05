@@ -74,6 +74,32 @@ fn spans_text(spans: &[(f64, f64)]) -> String {
     parts.join(", or ")
 }
 
+/// The field of Edit Case that chooses where the case grows for its corner columns.
+pub const GROW_KEY: &str = "grow_at";
+pub const GROW_TITLE: &str = "Grow at";
+pub const GROW_AUTOMATIC: &str = "automatic";
+
+/// A mask of grown walls by name: "Front", "Front and Back", "Front, Back and Left".
+pub fn grow_name(mask: u8) -> String {
+    let names: Vec<String> = WALLS.iter().filter(|(w, _)| mask & (1 << w) != 0).map(|(_, wall)| wall.name().to_string()).collect();
+    crate::opening::and_list(&names)
+}
+
+/// Every choice of Grow at, in order: automatic, one wall, two, three, all four.
+pub fn grow_choices() -> Vec<String> {
+    let mut masks: Vec<u8> = (1..16).collect();
+    masks.sort_by_key(|&m| (m.count_ones(), (0..4).filter(|w| m & (1 << w) != 0).collect::<Vec<u8>>()));
+    std::iter::once(GROW_AUTOMATIC.to_string()).chain(masks.into_iter().map(grow_name)).collect()
+}
+
+/// A choice of Grow at read back: none for automatic.
+pub fn grow_from_name(name: &str) -> Option<Option<u8>> {
+    if name == GROW_AUTOMATIC {
+        return Some(None);
+    }
+    (1..16u8).find(|&m| grow_name(m) == name).map(Some)
+}
+
 /// How a way of holding the cover ranks: columns, added floor, order, walls.
 type Rank = (usize, i64, usize, usize);
 
@@ -131,6 +157,43 @@ impl CaseSpec {
         }
     }
 
+    /// The walls this layout grew at, as a mask (none grown: 0).
+    pub fn grown_mask(&self) -> u8 {
+        (0..4).filter(|&w| self.layout.grow[w] > 0.0).fold(0, |m, w| m | (1 << w))
+    }
+
+    /// The case as laid out for these openings with its growth kept: Grow at set to the walls
+    /// it grew at (none when it did not grow).
+    pub fn growth_kept(&self) -> CaseSpec {
+        let mask = self.grown_mask();
+        CaseSpec { grow_at: (mask != 0).then_some(mask), ..*self }
+    }
+
+    /// The choices of Grow at that work with these openings: automatic, and each set of walls
+    /// a way of holding the cover grows at with which the case is laid out with its openings.
+    /// Empty when the holes hold the cover: the case does not grow.
+    pub fn grow_offered(&self, openings: &[Opening]) -> Vec<String> {
+        let free = CaseSpec { grow_at: None, layout: Layout::default(), ..*self };
+        if free.cover_held() {
+            return Vec::new();
+        }
+        let mut masks: Vec<u8> = Vec::new();
+        for spec in free.corner_candidates(&free.opened(openings)) {
+            let mask = spec.grown_mask();
+            if masks.contains(&mask) {
+                continue;
+            }
+            if (CaseSpec { grow_at: Some(mask), layout: Layout::default(), ..*self }).layout(openings).is_ok() {
+                masks.push(mask);
+            }
+        }
+        if masks.is_empty() {
+            return Vec::new();
+        }
+        let names: Vec<String> = masks.iter().map(|&m| grow_name(m)).collect();
+        grow_choices().into_iter().filter(|c| c == GROW_AUTOMATIC || names.contains(c)).collect()
+    }
+
     /// The walls that have openings.
     fn opened(&self, openings: &[Opening]) -> [bool; 4] {
         WALLS.map(|(_, wall)| openings.iter().any(|o| o.wall == wall))
@@ -182,6 +245,9 @@ impl CaseSpec {
                 }
                 for &i in set.iter() {
                     layout.corner_columns[i] = true;
+                }
+                if self.grow_at.is_some_and(|m| m as usize != mask) {
+                    continue;
                 }
                 let spec = CaseSpec { layout, ..*self };
                 if !spec.cover_held() || !spec.corner_columns_clear() {
@@ -248,6 +314,25 @@ impl CaseSpec {
     /// The refusal when no corner columns can be added: of the opening that took the last wall
     /// they could grow at, else of the holes.
     fn no_room_for_corner_columns(&self, openings: &[Opening]) -> Refusal {
+        // the growth is kept: an opening on a wall it grew at, or one that needs it elsewhere
+        if let Some(mask) = self.grow_at {
+            let free = CaseSpec { grow_at: None, ..*self };
+            let grown = grow_name(mask);
+            let on = openings.iter().find(|o| WALLS.iter().any(|(w, wall)| mask & (1 << w) != 0 && *wall == o.wall));
+            let walls = if mask.count_ones() == 1 { "wall" } else { "walls" };
+            let (field, message) = match on {
+                Some(o) => {
+                    let elsewhere = if free.layout(openings).is_ok() {
+                        format!(", or choose other walls with Edit Case's {GROW_TITLE}")
+                    } else {
+                        String::new()
+                    };
+                    ("wall", format!("{} is on a wall the case grew at for the columns in its corners (the {grown} {walls}): put it on another wall{elsewhere}.", o.label()))
+                }
+                None => (GROW_KEY, format!("The case grew at the {grown} {walls} for the columns in its corners, and growing there no longer holds the cover: choose {GROW_AUTOMATIC} or other walls with Edit Case's {GROW_TITLE}.")),
+            };
+            return Refusal { field, message };
+        }
         for k in 1..=openings.len() {
             if self.with_corner_columns(&self.opened(&openings[..k])).is_some() {
                 continue;

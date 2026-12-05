@@ -204,6 +204,8 @@ fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
         }
     }
     let (spec, plan) = asked.with(&POS_X, place.x0).layout(&openings)?;
+    // where it grew for its corner columns is kept from now on (the review of 2026-12-05, F2)
+    let spec = spec.growth_kept();
     let built = build::case(host, &id, &spec, &plan, &Design { list: &list })?;
     store.put(&id, &stored(&built, spec, openings.clone(), openings.len() as u32 + 1));
     store.save(host)?;
@@ -408,6 +410,7 @@ fn edit(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     let older = asked.sizes.take().filter(|sizes| *sizes != asked.screw.sizes());
     let spec = asked.settled()?;
     let (spec, plan) = spec.layout(&old.openings).map_err(|r| edit_refusal(&r, &old.openings))?;
+    let spec = spec.growth_kept();
     let list = host.run("component.list", json!({}))?;
     let mut reply = rebuild_and_store(host, &mut store, &id, &old, spec, old.openings.clone(), old.next_opening, &plan, raw, &list)?;
     if let Some(older) = older {
@@ -509,7 +512,11 @@ fn opening(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     let new = read_opening(raw, old.next_opening, wall)?.settled()?;
     let mut openings = old.openings.clone();
     openings.push(new);
-    let (spec, plan) = old.spec.layout(&openings)?;
+    // an opening never moves the growth: a case stored before it was kept keeps the one its
+    // openings gave it
+    let kept = kept_growth(&old.spec, &old.openings);
+    let (spec, plan) = kept.layout(&openings)?;
+    let spec = spec.growth_kept();
     let list = match listed {
         Some(list) => list,
         None => host.run("component.list", json!({}))?,
@@ -517,6 +524,18 @@ fn opening(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     let mut reply = rebuild_and_store(host, &mut store, &id, &old, spec, openings, old.next_opening + 1, &plan, raw, &list)?;
     reply["opening"] = json!(new.number);
     Ok(reply)
+}
+
+/// A stored case with its growth kept: as stored, or for a case stored before Grow at, the
+/// walls its openings made it grow at.
+fn kept_growth(spec: &CaseSpec, openings: &[Opening]) -> CaseSpec {
+    if spec.grow_at.is_some() {
+        return *spec;
+    }
+    match spec.arranged(openings) {
+        Ok(laid) => CaseSpec { grow_at: laid.growth_kept().grow_at, ..*spec },
+        Err(_) => *spec,
+    }
 }
 
 /// Remove Opening: takes one opening away again, by its number; the case is built again
@@ -537,7 +556,8 @@ fn remove_opening(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError>
         })?,
     };
     let openings: Vec<Opening> = old.openings.iter().filter(|o| u64::from(o.number) != number).copied().collect();
-    let (spec, plan) = old.spec.layout(&openings)?;
+    let (spec, plan) = kept_growth(&old.spec, &old.openings).layout(&openings)?;
+    let spec = spec.growth_kept();
     let list = host.run("component.list", json!({}))?;
     let mut reply = rebuild_and_store(host, &mut store, &id, &old, spec, openings, old.next_opening, &plan, raw, &list)?;
     reply["removed"] = json!(number);
@@ -571,7 +591,7 @@ fn list(host: &mut dyn Host) -> Result<Value, EntryError> {
                     "position": {"x": tidy(spec.pos_x()), "y": tidy(spec.pos_y())},
                     "outside": {"length": tidy(spec.outside_length()), "width": tidy(spec.outside_width()), "height": tidy(spec.outside_height())},
                     "board": {"length": tidy(spec.board_length()), "width": tidy(spec.board_width()), "thickness": tidy(spec.board_thickness())},
-                    "board_corner": board_corner(&spec),
+                    "board_corner": board_corner(spec),
                     "openings": openings_reply(&case.openings, &plan),
                 });
                 if !plan.merged.is_empty() {
@@ -638,7 +658,7 @@ mod tests {
         assert_eq!(stored["spec"]["wall"], 2.5);
         assert_eq!(stored["spec"]["board_screw"], "M3");
         assert_eq!(stored["spec"]["board_length"], 85.0);
-        assert_eq!(stored["spec"].as_object().unwrap().len(), case_math::FIELDS.len() + 6);
+        assert_eq!(stored["spec"].as_object().unwrap().len(), case_math::FIELDS.len() + 7);
         assert_eq!((&stored["spec"]["board"], &stored["spec"]["headers"], &stored["spec"]["addon"]), (&json!("Custom"), &json!("up"), &json!("none")));
         assert_eq!(
             (&stored["component"], &stored["base"], &stored["cover"]),
@@ -927,6 +947,38 @@ mod tests {
         );
     }
 
+    /// The review of 2026-12-05 (F2): an opening moved the growth to another wall, the board
+    /// 5.95 mm with it, and an earlier opening was refused. The growth is kept from Create Case
+    /// on; an opening on its wall is refused naming it, and Edit Case's Grow at moves it.
+    #[test]
+    fn an_opening_never_moves_the_growth() {
+        let mut host = FakeHost::default();
+        created(&mut host, json!({"board_length": 47.22, "board_width": 69.24, "board_screw": "M2", "standoff_height": 4.19, "wall": 3.59, "holes": "none"}));
+        let grown = host.document["cases"]["c1"]["spec"]["grow_at"].as_str().unwrap().to_string();
+        let corner = |host: &mut FakeHost| run(host, "list", json!({}))["cases"][0]["board_corner"].clone();
+        let before = corner(&mut host);
+        run(&mut host, "opening", json!({"wall": "Right", "shape": "slot", "width": 10.38, "height": 7.54, "position": 3.1, "above": 4}));
+        assert_eq!(corner(&mut host), before);
+        let front = json!({"wall": "Front", "width": 9.15, "height": 5.2, "position": 8.79, "above": 4.89});
+        match execute(&mut host, "opening", &front) {
+            Ok(_) => assert_eq!(corner(&mut host), before),
+            Err(EntryError::Refused(r)) => {
+                assert_eq!(grown, "Front");
+                // the dialog offers only the walls with which the case's openings fit
+                let storage = json!({"document": host.document.clone()});
+                let reply = crate::dialog::update_fields("edit", &json!({"case": "c1"}), &storage);
+                let offered: Vec<String> = reply["grow_at"]["choices"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+                assert!(offered.contains(&"automatic".to_string()) && !offered.iter().any(|o| o.contains("Right")), "{offered:?}");
+                for choice in &offered {
+                    run(&mut host, "edit", json!({"grow_at": choice}));
+                }
+                // with the second opening, no growth lets the first one fit: put it elsewhere
+                assert_eq!(r.message, "Opening 2 on the Front wall is on a wall the case grew at for the columns in its corners (the Front wall): put it on another wall.");
+            }
+            Err(other) => panic!("{other:?}"),
+        }
+    }
+
     /// The review of 2026-12-05 (F4): a merged group offered "a lower edge of 0 mm or more",
     /// and raising the last opening alone was refused again. The lower edge is now said for
     /// each of the group's openings, and offered only when raising them is taken.
@@ -935,6 +987,8 @@ mod tests {
         let mut host = FakeHost::default();
         created(&mut host, json!({"board_length": 81.58, "board_width": 57.35, "board_screw": "M2", "board_thickness": 2.65, "room_above": 8.88,
             "clearance": 1.21, "hole_diameter": 3.44, "holes": "none"}));
+        // the openings below are on the Left, Front and Right walls: the case grows at the Back
+        run(&mut host, "edit", json!({"grow_at": "Back"}));
         for o in [json!({"wall": "Left", "shape": "rectangle", "width": 5.13, "height": 5.47, "position": 27.71, "rounding": 1, "above": 0}),
                   json!({"wall": "Front", "shape": "rectangle", "width": 7.49, "height": 1.34, "position": 49.47, "rounding": 1, "above": 0}),
                   json!({"wall": "Right", "shape": "round", "width": 1.65, "height": 3.49, "position": 29.82, "rounding": 0.37, "above": -3.04})] {
@@ -950,6 +1004,7 @@ mod tests {
             let mut fresh = FakeHost::default();
             created(&mut fresh, json!({"board_length": 81.58, "board_width": 57.35, "board_screw": "M2", "board_thickness": 2.65, "room_above": 8.88,
                 "clearance": 1.21, "hole_diameter": 3.44, "holes": "none"}));
+            run(&mut fresh, "edit", json!({"grow_at": "Back"}));
             run(&mut fresh, "opening", json!({"wall": "Left", "shape": "rectangle", "width": 5.13, "height": 5.47, "position": 27.71, "rounding": 1, "above": 0}));
             run(&mut fresh, "opening", json!({"wall": "Front", "shape": "rectangle", "width": 7.49, "height": 1.34, "position": 49.47, "rounding": 1, "above": 0}));
             run(&mut fresh, "opening", json!({"wall": "Right", "shape": "round", "width": 1.65, "height": 3.49, "position": 29.82, "rounding": 0.37, "above": top}));

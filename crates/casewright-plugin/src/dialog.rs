@@ -8,6 +8,7 @@ use crate::params::{case_params, read_case, read_case_over};
 use crate::store::Store;
 use case_math::catalogue::{Addon, Pins, BOARD_KEY};
 use case_math::field::{self, BOARD_SCREW_KEY, HOLES_KEY, HOLE_LIST_KEY};
+use case_math::layout::{grow_name, GROW_AUTOMATIC, GROW_KEY};
 use case_math::{shown, CaseSpec, Screw};
 use serde_json::{json, Map, Value};
 
@@ -64,8 +65,28 @@ pub fn update_fields(entry: &str, values: &Value, storage: &Value) -> Value {
     };
     if let Some((spec, openings)) = asked {
         catalogue_patches(&mut reply, &spec, &openings, entry == "edit");
+        if entry == "edit" {
+            grow_patch(&mut reply, &spec, &openings);
+        }
     }
     Value::Object(reply)
+}
+
+/// Edit Case's Grow at: the walls that work with the case's openings, the others left out; greyed
+/// when the board's holes hold the cover.
+fn grow_patch(reply: &mut Map<String, Value>, spec: &CaseSpec, openings: &[case_math::Opening]) {
+    let Ok(settled) = spec.settled() else { return };
+    let offered = settled.grow_offered(openings);
+    if offered.is_empty() {
+        patch(reply, GROW_KEY, json!({"enabled": false, "hint": "The board's holes hold the cover: the case does not grow for columns in its corners."}));
+        return;
+    }
+    let now = spec.grow_at.map_or_else(|| GROW_AUTOMATIC.to_string(), grow_name);
+    let mut grow = json!({"choices": offered, "hint": format!("Now: {now}. Walls with openings are not offered.")});
+    if !offered.contains(&now) {
+        grow["default"] = json!(GROW_AUTOMATIC);
+    }
+    patch(reply, GROW_KEY, grow);
 }
 
 /// Merges a patch into the reply's patch for `key`.
@@ -274,7 +295,7 @@ mod tests {
         assert_eq!(reply["case"], json!({"hint": "Case c2: 93 x 64 x 26.6 mm outside, no openings."}));
         // every field of the dialog has its default (the case's board is no field of Edit Case),
         // the add-on's fields are greyed while it has none, and nothing else is patched
-        assert_eq!(reply.as_object().unwrap().len(), case_math::FIELDS.len() + 6);
+        assert_eq!(reply.as_object().unwrap().len(), case_math::FIELDS.len() + 7);
         assert!(reply.get("board").is_none());
         assert_eq!(reply["addon_spacing"], json!({"default": 8.0, "enabled": false, "hint": "No add-on chosen."}));
         assert_eq!(reply["headers"], json!({"default": "up"}));

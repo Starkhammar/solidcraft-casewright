@@ -173,13 +173,18 @@ fn edit_case_shows_every_field_of_create_case() {
     let schema = &entry(&manifest, "edit")["input_schema"];
     assert_eq!(schema["x-solidcraft-field-order"], "declared");
     let properties = schema["properties"].as_object().unwrap();
-    assert_eq!(properties.len(), FIELDS.len() + 8, "body, case, the fields, the board screw, the holes, the hole list, the headers, the add-on, rebuild anyway");
+    assert_eq!(properties.len(), FIELDS.len() + 9, "body, case, the fields, the board screw, the holes, the hole list, the headers, the add-on, grow at, rebuild anyway");
     // the board is the case's: another board is another case
     assert!(properties.get(BOARD_KEY).is_none());
     let mut keys = vec!["body", "case"];
     keys.extend(FIELDS.iter().map(|f| f.key));
+    keys.push("grow_at");
     keys.push("rebuild_anyway");
     assert!(declared("edit", &keys));
+    // Grow at: Edit Case's own (the review of 2026-12-05, F2), every set of walls
+    let grow = &properties["grow_at"];
+    assert_eq!((&grow["title"], &grow["enum"]), (&json!(case_math::layout::GROW_TITLE), &json!(case_math::layout::grow_choices())));
+    assert!(grow.get("default").is_none());
     for field in &FIELDS {
         number_field("edit", &properties[field.key], field, false);
     }

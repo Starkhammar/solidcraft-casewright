@@ -3,6 +3,7 @@
 
 use case_math::case::MOST_HOLES;
 use case_math::catalogue::{Addon, Board, Pins, BOARD_KEY, BOARD_TITLE, CUSTOM};
+use case_math::layout::{grow_choices, grow_from_name, grow_name, GROW_AUTOMATIC, GROW_KEY, GROW_TITLE};
 use case_math::field::{not_an_object, not_offered, BOARD_SCREW_KEY, BOARD_SCREW_TITLE, HOLES_KEY, HOLES_TITLE, HOLE_LIST_KEY, HOLE_LIST_TITLE};
 use case_math::opening::{Opening, Shape, Wall, ABOVE, ACROSS, HEIGHT, POSITION, ROUNDING, WIDTH};
 use case_math::{CaseSpec, HoleKind, HoleList, Refusal, Screw, FIELDS};
@@ -62,6 +63,9 @@ pub fn read_case_over(raw: &Value, stored: &CaseSpec) -> Result<CaseSpec, Refusa
     spec.pins = choice(raw, Pins::KEY, Pins::TITLE, &pins, Some(stored.pins), Pins::from_name)?.unwrap_or(stored.pins);
     let addons: Vec<&str> = Addon::ALL.iter().map(Addon::name).collect();
     spec.addon = choice(raw, Addon::KEY, Addon::TITLE, &addons, Some(stored.addon), Addon::from_name)?.unwrap_or(stored.addon);
+    let grows = grow_choices();
+    let grows: Vec<&str> = grows.iter().map(String::as_str).collect();
+    spec.grow_at = choice(raw, GROW_KEY, GROW_TITLE, &grows, Some(stored.grow_at), grow_from_name)?.unwrap_or(stored.grow_at);
     Ok(spec)
 }
 
@@ -229,6 +233,7 @@ pub fn case_params(spec: &CaseSpec) -> Value {
     params.insert(BOARD_KEY.into(), json!(spec.board.map_or_else(|| CUSTOM.to_string(), |b| b.choice())));
     params.insert(Pins::KEY.into(), json!(spec.pins.name()));
     params.insert(Addon::KEY.into(), json!(spec.addon.name()));
+    params.insert(GROW_KEY.into(), json!(spec.grow_at.map_or_else(|| GROW_AUTOMATIC.to_string(), grow_name)));
     Value::Object(params)
 }
 
@@ -269,7 +274,10 @@ mod tests {
         let spec = CaseSpec { screw: Screw::M2, ..CaseSpec::default() }.with(&WALL, 2.31).with(&POS_X, -12.5).with(&BOARD_LENGTH, 51.0);
         assert_eq!(read_case(&case_params(&spec)), Ok(spec));
         assert_eq!(case_params(&CaseSpec::default())["board_screw"], "M2.5");
-        assert_eq!(case_params(&CaseSpec::default()).as_object().unwrap().len(), FIELDS.len() + 6);
+        assert_eq!(case_params(&CaseSpec::default()).as_object().unwrap().len(), FIELDS.len() + 7);
+        let grown = CaseSpec { grow_at: Some(0b0101), ..spec };
+        assert_eq!(case_params(&grown)["grow_at"], "Front and Left");
+        assert_eq!(read_case(&case_params(&grown)), Ok(grown));
         let pi = CaseSpec { board: Board::find("raspberry-pi-5"), pins: Pins::Up, addon: Addon::Hat, ..CaseSpec::default() };
         assert_eq!(case_params(&pi)["board"], "Raspberry Pi 5 (complete)");
         assert_eq!(read_case(&case_params(&pi)), Ok(pi));

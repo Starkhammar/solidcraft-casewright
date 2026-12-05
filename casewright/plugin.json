@@ -508,6 +508,29 @@
               "description": "Where the case's outside corner stands along Y (-10000 to 10000 mm).",
               "unit": "mm"
             },
+            "grow_at": {
+              "type": "string",
+              "title": "Grow at",
+              "description": "The walls the case grew at for the columns in its corners, which hold the cover where the board's holes do not. Kept from Create Case on: an opening never moves it. automatic lets the rules choose again. Only the walls that work with the case's openings are offered.",
+              "enum": [
+                "automatic",
+                "Front",
+                "Back",
+                "Left",
+                "Right",
+                "Front and Back",
+                "Front and Left",
+                "Front and Right",
+                "Back and Left",
+                "Back and Right",
+                "Left and Right",
+                "Front, Back and Left",
+                "Front, Back and Right",
+                "Front, Left and Right",
+                "Back, Left and Right",
+                "Front, Back, Left and Right"
+              ]
+            },
             "rebuild_anyway": {
               "type": "boolean",
               "title": "Rebuild anyway",
