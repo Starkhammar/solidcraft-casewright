@@ -489,7 +489,7 @@
       }
     ],
     "limits": {
-      "fuel": 10000000,
+      "fuel": 50000000,
       "memory_mib": 16,
       "deadline_ms": 5000,
       "host_calls": 196

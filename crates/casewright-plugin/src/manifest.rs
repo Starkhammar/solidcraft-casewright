@@ -100,6 +100,10 @@ fn a_run_s_budgets_are_within_the_project_s() {
     // the limit is that and nearly a fifth more, under the project's 200 (SolidCraft allows 256)
     assert_eq!(limits["host_calls"], 196);
     assert_eq!(limits["deadline_ms"], 5000);
+    // the heaviest run used between 18 and 21 million (stopped at 18, through at 21), an edit of
+    // the Pi 4 case with all its openings between 4 and 6 million: the limit is the heaviest and
+    // more than as much again (docs/development.md, "The plugin run")
+    assert_eq!(limits["fuel"], 50_000_000);
     assert!(limits["memory_mib"].as_u64().unwrap() <= 64);
 }
 
