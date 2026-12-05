@@ -271,6 +271,8 @@ pub struct CaseSpec {
     /// Right) bits: kept from Create Case on, so that an opening never moves the board (the
     /// review of 2026-12-05, F2); none: chosen by the rules.
     pub grow_at: Option<u8>,
+    /// Where the vents are: the Top or a wall; none without vents.
+    pub vents: Option<crate::opening::Wall>,
     pub layout: Layout,
 }
 
@@ -287,6 +289,7 @@ impl Default for CaseSpec {
             pins: Pins::Up,
             addon: Addon::None,
             grow_at: None,
+            vents: None,
             layout: Layout::default(),
         }
     }

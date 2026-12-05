@@ -1,0 +1,76 @@
+{
+  "description": "Vents in the Top: twelve slots 2 mm wide and 2 apart across the board, clear of the columns.",
+  "entry": "create",
+  "params": {
+    "vents": "Top"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "vents": {
+          "apart": 2.0,
+          "lie": "across the board",
+          "place": "Top",
+          "slot_width": 2.0,
+          "slots": 12
+        },
+        "volume_mm3": {
+          "base": 15883.157548,
+          "cover": 20805.863041
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15883.157548,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -4.693117523512557e-15
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.100000000000001
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 20805.863041,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

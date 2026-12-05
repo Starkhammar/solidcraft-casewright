@@ -37,6 +37,26 @@ pub const STRIP: f64 = 1.2;
 pub const NOTCH_STRIP: f64 = 1.5;
 /// The most openings a case takes: each costs up to 6 commands, and a run may make 200.
 pub const MOST: usize = 20;
+
+/// Vents: a row of rectangular slots on the Top or a wall, each `VENT_SLOT` wide with
+/// `VENT_GAP` of wall or top between them (at least the 1.2 mm strip a printed wall needs), as
+/// long as the room allows up to `VENT_LONGEST`; on a wall their lower edge `VENT_ABOVE` over
+/// the board, above the notch's limit, so that each is a closed slot. They are numbered from
+/// `VENT_FROM` among the openings, which keeps them clear of columns, webs, pressers, pads and
+/// the lip by the openings' own rules; at most `MOST_SLOTS`, and two for each opening fewer than
+/// `MOST` (a slot is one box cut: host calls stay within the case's budget).
+pub const VENT_FROM: u32 = 1001;
+pub const VENT_SLOT: f64 = 2.0;
+pub const VENT_GAP: f64 = 2.0;
+pub const VENT_LONGEST: f64 = 30.0;
+pub const VENT_ABOVE: f64 = 4.5;
+pub const VENT_EDGE: f64 = 3.0;
+pub const MOST_SLOTS: usize = 12;
+/// Fewer slots than this are no vents: the place is not offered.
+pub const LEAST_SLOTS: usize = 3;
+pub const VENTS_KEY: &str = "vents";
+pub const VENTS_TITLE: &str = "Vents";
+pub const NO_VENTS: &str = "none";
 /// How far a cut starts outside the wall, and how far it goes past the wall's inside. The inner
 /// overshoot is less than the smallest gap between a screw column and the wall (the joint gap,
 /// 0.1 at the least).
@@ -635,6 +655,59 @@ impl CaseSpec {
         nearest.0
     }
 
+    /// The vents' slots on `wall` (laid out case, the person's openings given), at most `cap`:
+    /// from the middle of the board's span outwards, each where it fits on its own with no
+    /// column behind it, and a strip and more from the person's openings on that wall.
+    pub fn vent_slots(&self, wall: Wall, openings: &[Opening], cap: usize) -> Vec<Opening> {
+        let cap = cap.min(MOST_SLOTS).min(2 * MOST.saturating_sub(openings.iter().filter(|o| o.number < VENT_FROM).count()));
+        let span = self.wall_span(wall);
+        let proto = if wall == Wall::Top {
+            let length = (self.board_width() - 2.0 * VENT_EDGE).min(VENT_LONGEST);
+            if length < 6.0 {
+                return Vec::new();
+            }
+            Opening { number: VENT_FROM, wall, shape: Shape::Rectangle, width: VENT_SLOT, height: rounded(length), position: 0.0, across: rounded(self.board_width() / 2.0), above: 0.0, rounding: 0.0 }
+        } else {
+            let high = (self.room_above() - NOTCH_STRIP - VENT_ABOVE - 0.5).min(15.0);
+            if high < 4.0 {
+                return Vec::new();
+            }
+            Opening { number: VENT_FROM, wall, shape: Shape::Rectangle, width: VENT_SLOT, height: rounded(high), position: 0.0, across: 0.0, above: VENT_ABOVE, rounding: 0.0 }
+        };
+        let pitch = VENT_SLOT + VENT_GAP;
+        let middle = span / 2.0;
+        let steps = (span / pitch).ceil() as i64 + 1;
+        let [_, _, v0, v1] = proto.extent();
+        let mut found = Vec::new();
+        for k in (0..=steps).flat_map(|k| if k == 0 { vec![0] } else { vec![k, -k] }) {
+            if found.len() >= cap {
+                break;
+            }
+            let u = rounded(middle + k as f64 * pitch);
+            if u - VENT_SLOT / 2.0 < VENT_EDGE - 0.001 || u + VENT_SLOT / 2.0 > span - VENT_EDGE + 0.001 {
+                continue;
+            }
+            let slot = Opening { position: u, ..proto };
+            let near = openings.iter().filter(|o| o.wall == wall && o.number < VENT_FROM).any(|o| {
+                let [a0, a1, b0, b1] = o.extent();
+                let sideways = (a0.max(u - VENT_SLOT / 2.0)) - (a1.min(u + VENT_SLOT / 2.0));
+                let upright = b0.max(v0) - b1.min(v1);
+                sideways < 2.0 * STRIP && upright < 2.0 * STRIP
+            });
+            if near {
+                continue;
+            }
+            if matches!(self.openings_plan(&[slot]), Ok(plan) if plan.notes.is_empty()) {
+                found.push(slot);
+            }
+        }
+        found.sort_by(|a, b| a.position.partial_cmp(&b.position).expect("numbers"));
+        for (i, o) in found.iter_mut().enumerate() {
+            o.number = VENT_FROM + i as u32;
+        }
+        found
+    }
+
     /// Whether an opening is the one Create Case made for a connector of the case's board.
     pub fn is_connector_opening(&self, o: &Opening) -> bool {
         let Some(board) = self.board else { return false };
@@ -651,10 +724,11 @@ impl CaseSpec {
     /// What the openings come to: the cuts, the merged groups and the notes, or the refusal of
     /// the first opening that does not fit. The openings are settled ones (`Opening::settled`).
     pub fn openings_plan(&self, openings: &[Opening]) -> Result<Plan, Refusal> {
-        if openings.len() > MOST {
+        let own = openings.iter().filter(|o| o.number < VENT_FROM).count();
+        if own > MOST {
             return Err(Refusal {
                 field: "openings",
-                message: format!("A case takes at most {MOST} openings; this would be number {}: remove one first.", openings.len()),
+                message: format!("A case takes at most {MOST} openings; this would be number {own}: remove one first."),
             });
         }
         let mut plan = Plan::default();

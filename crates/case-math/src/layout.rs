@@ -107,9 +107,57 @@ impl CaseSpec {
     /// The case laid out for its openings, and the openings' plan: what `arranged` decides,
     /// then the cuts. The way every entry comes to what it builds.
     pub fn layout(&self, openings: &[Opening]) -> Result<(CaseSpec, Plan), Refusal> {
+        if let (Some(wall), Some(mask)) = (self.vents, self.grow_at) {
+            if WALLS.iter().any(|(w, named)| *named == wall && mask & (1 << w) != 0) {
+                return Err(Refusal {
+                    field: crate::opening::VENTS_KEY,
+                    message: format!(
+                        "Vents on the {} wall: the case grew at it for the columns in its corners: put them on another wall or the Top, or choose other walls with Edit Case's {GROW_TITLE}.",
+                        wall.name()
+                    ),
+                });
+            }
+        }
         let spec = self.arranged(openings)?;
-        let plan = spec.openings_plan(openings)?;
+        let slots = match self.vents {
+            Some(wall) => {
+                let slots = spec.vent_slots(wall, openings, crate::opening::MOST_SLOTS);
+                if slots.len() < crate::opening::LEAST_SLOTS {
+                    return Err(spec.no_room_for_vents(wall, openings));
+                }
+                slots
+            }
+            None => Vec::new(),
+        };
+        let mut all = openings.to_vec();
+        all.extend(slots);
+        let plan = spec.openings_plan(&all)?;
         Ok((spec, plan))
+    }
+
+    /// The places vents have room on (at least `LEAST_SLOTS` slots), on a laid-out case.
+    pub fn vents_offered(&self, openings: &[Opening]) -> Vec<Wall> {
+        let grown = |wall: Wall| WALLS.iter().any(|(w, named)| *named == wall && self.layout.grow[*w] > 0.0);
+        [Wall::Top, Wall::Front, Wall::Back, Wall::Left, Wall::Right]
+            .into_iter()
+            .filter(|&w| !grown(w) && self.vent_slots(w, openings, crate::opening::LEAST_SLOTS).len() >= crate::opening::LEAST_SLOTS)
+            .collect()
+    }
+
+    fn no_room_for_vents(&self, wall: Wall, openings: &[Opening]) -> Refusal {
+        let named = |w: &Wall| if *w == Wall::Top { "the Top".to_string() } else { format!("the {} wall", w.name()) };
+        let offered: Vec<String> = self.vents_offered(openings).iter().map(named).collect();
+        let place = named(&wall);
+        let instead = if offered.is_empty() { format!("choose {}", crate::opening::NO_VENTS) } else { format!("put them on {}, or choose {}", crate::opening::or_list(&offered), crate::opening::NO_VENTS) };
+        Refusal {
+            field: crate::opening::VENTS_KEY,
+            message: format!(
+                "Vents on {place} have room for fewer than {} slots ({} mm wide, {} mm apart) clear of the columns, webs, pressers and openings there: {instead}.",
+                crate::opening::LEAST_SLOTS,
+                shown(crate::opening::VENT_SLOT),
+                shown(crate::opening::VENT_GAP)
+            ),
+        }
     }
 
     /// Whether the cover's columns hold it: two of them at least half the board's length apart
@@ -196,7 +244,7 @@ impl CaseSpec {
 
     /// The walls that have openings.
     fn opened(&self, openings: &[Opening]) -> [bool; 4] {
-        WALLS.map(|(_, wall)| openings.iter().any(|o| o.wall == wall))
+        WALLS.map(|(_, wall)| openings.iter().any(|o| o.wall == wall) || self.vents == Some(wall))
     }
 
     /// The case with the fewest corner columns that hold the cover, and the least growth for
@@ -933,5 +981,67 @@ pub(crate) mod tests {
         assert_eq!(spec.board_screws(), 0);
         assert!(spec.cover_held());
         assert!(spec.layout_notes()[0].starts_with("The board's holes are under 2 mm: each standoff carries a locating pin 1.6 mm thick"));
+    }
+
+    #[test]
+    fn vents_are_slots_placed_by_rule_where_they_fit() {
+        use crate::opening::{MOST_SLOTS, VENT_FROM, VENT_GAP, VENT_SLOT};
+        let spec = CaseSpec { vents: Some(Wall::Top), ..CaseSpec::default() }.settled().unwrap();
+        let (laid, plan) = spec.layout(&[]).unwrap();
+        let slots: Vec<u32> = plan.made.iter().map(|(n, _)| *n).filter(|n| *n >= VENT_FROM).collect();
+        assert_eq!(slots.len(), MOST_SLOTS, "a Pi-sized board takes the most");
+        // each slot a box through the top, 2 wide, 2 apart, clear of the columns
+        let vents = laid.vent_slots(Wall::Top, &[], MOST_SLOTS);
+        for pair in vents.windows(2) {
+            assert!((pair[1].position - pair[0].position - (VENT_SLOT + VENT_GAP)).abs() < 1e-9 || pair[1].position - pair[0].position > VENT_SLOT + VENT_GAP);
+        }
+        assert!(vents.iter().all(|o| o.width == VENT_SLOT && o.height == 30.0));
+        // on a wall: up the wall, above the notch's limit
+        for wall in [Wall::Front, Wall::Back, Wall::Left, Wall::Right] {
+            let spec = CaseSpec { vents: Some(wall), ..CaseSpec::default() }.settled().unwrap();
+            let (laid, _) = spec.layout(&[]).unwrap();
+            let vents = laid.vent_slots(wall, &[], MOST_SLOTS);
+            assert!(vents.len() >= 3, "{wall:?}");
+            assert!(vents.iter().all(|o| o.above == crate::opening::VENT_ABOVE));
+        }
+        // a person's opening keeps its strip: no slot within 2.4 mm of it
+        let mine = Opening { number: 1, wall: Wall::Front, shape: Shape::Rectangle, width: 10.0, height: 5.0, position: 42.5, above: 5.0, ..Opening::default() }.settled().unwrap();
+        let spec = CaseSpec { vents: Some(Wall::Front), ..CaseSpec::default() }.settled().unwrap();
+        let (laid, plan) = spec.layout(&[mine]).unwrap();
+        assert!(plan.merged.is_empty());
+        assert!(laid.vent_slots(Wall::Front, &[mine], MOST_SLOTS).iter().all(|o| o.position + 1.0 <= 37.5 - 2.4 || o.position - 1.0 >= 47.5 + 2.4));
+    }
+
+    #[test]
+    fn vents_are_refused_where_fewer_than_three_fit_and_on_a_grown_wall() {
+        // a low cover leaves no room for slots up its walls
+        let low = CaseSpec { vents: Some(Wall::Front), ..CaseSpec::default() }.with(&ROOM_ABOVE, 6.0).settled().unwrap();
+        let refusal = low.layout(&[]).unwrap_err();
+        assert_eq!(refusal.field, "vents");
+        assert!(refusal.message.starts_with("Vents on the Front wall have room for fewer than 3 slots"), "{}", refusal.message);
+        assert!(refusal.message.ends_with("put them on the Top, or choose none."), "{}", refusal.message);
+        // a wall the case grew at
+        let d1 = CaseSpec { vents: Some(Wall::Left), grow_at: Some(1 << LEFT), ..d1_mini() }.settled().unwrap();
+        assert!(d1.layout(&[]).unwrap_err().message.starts_with("Vents on the Left wall: the case grew at it"));
+        // what is offered
+        let spec = CaseSpec::default().settled().unwrap().layout(&[]).unwrap().0;
+        assert_eq!(spec.vents_offered(&[]), [Wall::Top, Wall::Front, Wall::Back, Wall::Left, Wall::Right]);
+        let low = low.arranged(&[]).unwrap();
+        assert_eq!(low.vents_offered(&[]), [Wall::Top]);
+    }
+
+    #[test]
+    fn extra_room_moves_the_board_and_a_stop_holds_a_board_on_ledges() {
+        let spec = CaseSpec::default().with(&EXTRA_LEFT, 20.0).with(&EXTRA_ABOVE, 10.0).settled().unwrap();
+        let (laid, _) = spec.layout(&[]).unwrap();
+        assert_eq!((laid.outside_length(), laid.outside_height()), (111.0, 36.6));
+        assert_eq!(laid.board_corner().0, 2.0 + 1.0 + 20.0);
+        // the room above the board for its parts is the field's; the cover is higher by the extra
+        assert_eq!((laid.room_asked(), laid.room_above()), (16.0, 26.0));
+        assert!(laid.stop_rects().is_empty(), "four screws hold the board");
+        // a board without holes on ledges gets a stop in the extra room
+        let ledges = CaseSpec { vents: None, ..no_holes(60.0, 30.0) }.with(&EXTRA_BACK, 25.0).settled().unwrap().layout(&[]).unwrap().0;
+        let stops = ledges.stop_rects();
+        assert!(stops.iter().any(|(w, r)| *w == BACK && (r.y1 - r.y0 - (25.0 + ledges.layout.grow[BACK])).abs() < 1e-9), "{stops:?}");
     }
 }

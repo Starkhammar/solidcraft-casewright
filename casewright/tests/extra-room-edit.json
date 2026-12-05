@@ -1,0 +1,74 @@
+{
+  "description": "Edit Case gives a case extra room at the Right and above, stored and shown again by the next edit.",
+  "entry": "edit",
+  "design": "one-case.sc",
+  "params": {
+    "extra_right": 15,
+    "extra_above": 5
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 106 x 62 x 31.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "The screw holes now have this version's sizes for M2.5 screws: countersink 5.7 mm (was 5), so that standard countersunk heads sit flush."
+        ],
+        "outside": {
+          "height": 31.6,
+          "length": 106.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 18179.657548,
+          "cover": 28996.959409
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 18179.657548,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -4.693117523512557e-15
+            ],
+            "max": [
+              106.0,
+              62.0,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 28996.959409,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              106.0,
+              62.0,
+              31.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

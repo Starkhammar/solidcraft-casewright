@@ -5,7 +5,7 @@ use case_math::case::MOST_HOLES;
 use case_math::catalogue::{Addon, Board, Pins, BOARD_KEY, BOARD_TITLE, CUSTOM};
 use case_math::layout::{grow_choices, grow_from_name, grow_name, GROW_AUTOMATIC, GROW_KEY, GROW_TITLE};
 use case_math::field::{not_an_object, not_offered, BOARD_SCREW_KEY, BOARD_SCREW_TITLE, HOLES_KEY, HOLES_TITLE, HOLE_LIST_KEY, HOLE_LIST_TITLE};
-use case_math::opening::{Opening, Shape, Wall, ABOVE, ACROSS, HEIGHT, POSITION, ROUNDING, WIDTH};
+use case_math::opening::{Opening, Shape, Wall, ABOVE, ACROSS, HEIGHT, NO_VENTS, POSITION, ROUNDING, VENTS_KEY, VENTS_TITLE, WIDTH};
 use case_math::{CaseSpec, HoleKind, HoleList, Refusal, Screw, FIELDS};
 use serde_json::{json, Map, Value};
 
@@ -70,7 +70,25 @@ pub fn read_case_over(raw: &Value, stored: &CaseSpec) -> Result<CaseSpec, Refusa
     let grows = grow_choices();
     let grows: Vec<&str> = grows.iter().map(String::as_str).collect();
     spec.grow_at = choice(raw, GROW_KEY, GROW_TITLE, &grows, Some(stored.grow_at), grow_from_name)?.unwrap_or(stored.grow_at);
+    let places = vent_choices();
+    let places: Vec<&str> = places.iter().map(String::as_str).collect();
+    spec.vents = choice(raw, VENTS_KEY, VENTS_TITLE, &places, Some(stored.vents), vents_from_name)?.unwrap_or(stored.vents);
     Ok(spec)
+}
+
+/// The Vents field's choices: none, the Top, the walls.
+pub fn vent_choices() -> Vec<String> {
+    std::iter::once(NO_VENTS.to_string()).chain(VENT_PLACES.iter().map(|w| w.name().to_string())).collect()
+}
+
+/// Where vents may go, in the field's order.
+pub const VENT_PLACES: [Wall; 5] = [Wall::Top, Wall::Front, Wall::Back, Wall::Left, Wall::Right];
+
+fn vents_from_name(name: &str) -> Option<Option<Wall>> {
+    if name == NO_VENTS {
+        return Some(None);
+    }
+    VENT_PLACES.iter().find(|w| w.name() == name).map(|w| Some(*w))
 }
 
 /// The refusal of a hole list that cannot be read.
@@ -238,6 +256,7 @@ pub fn case_params(spec: &CaseSpec) -> Value {
     params.insert(Pins::KEY.into(), json!(spec.pins.name()));
     params.insert(Addon::KEY.into(), json!(spec.addon.name()));
     params.insert(GROW_KEY.into(), json!(spec.grow_at.map_or_else(|| GROW_AUTOMATIC.to_string(), grow_name)));
+    params.insert(VENTS_KEY.into(), json!(spec.vents.map_or(NO_VENTS, |w| w.name())));
     Value::Object(params)
 }
 
@@ -278,7 +297,11 @@ mod tests {
         let spec = CaseSpec { screw: Screw::M2, ..CaseSpec::default() }.with(&WALL, 2.31).with(&POS_X, -12.5).with(&BOARD_LENGTH, 51.0);
         assert_eq!(read_case(&case_params(&spec)), Ok(spec));
         assert_eq!(case_params(&CaseSpec::default())["board_screw"], "M2.5");
-        assert_eq!(case_params(&CaseSpec::default()).as_object().unwrap().len(), FIELDS.len() + 7);
+        assert_eq!(case_params(&CaseSpec::default()).as_object().unwrap().len(), FIELDS.len() + 8);
+        let vented = CaseSpec { vents: Some(Wall::Top), ..spec };
+        assert_eq!(case_params(&vented)["vents"], "Top");
+        assert_eq!(read_case(&case_params(&vented)), Ok(vented));
+        assert_eq!(read_case(&json!({"vents": "Bottom"})).unwrap_err().message, "Vents Bottom is not offered: use none, Top, Front, Back, Left, Right.");
         let grown = CaseSpec { grow_at: Some(0b0101), ..spec };
         assert_eq!(case_params(&grown)["grow_at"], "Front and Left");
         assert_eq!(read_case(&case_params(&grown)), Ok(grown));

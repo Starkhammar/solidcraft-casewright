@@ -1,0 +1,80 @@
+{
+  "description": "Edit Case adds vents in the Top of a case made without them.",
+  "entry": "edit",
+  "design": "one-case.sc",
+  "params": {
+    "vents": "Top"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "The screw holes now have this version's sizes for M2.5 screws: countersink 5.7 mm (was 5), so that standard countersunk heads sit flush."
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "vents": {
+          "apart": 2.0,
+          "lie": "across the board",
+          "place": "Top",
+          "slot_width": 2.0,
+          "slots": 12
+        },
+        "volume_mm3": {
+          "base": 15883.157548,
+          "cover": 20805.863041
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15883.157548,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -4.693117523512557e-15
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.100000000000001
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 20805.863041,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

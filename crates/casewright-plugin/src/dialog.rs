@@ -7,7 +7,8 @@ use crate::entries::find_case;
 use crate::params::{case_params, read_case, read_case_over};
 use crate::store::Store;
 use case_math::catalogue::{connector_choices, Addon, Board, Pins, BOARD_KEY, CONNECTOR_KEY, OWN};
-use case_math::opening::{ABOVE, HEIGHT, POSITION, ROUNDING, WIDTH};
+use case_math::opening::{ABOVE, HEIGHT, NO_VENTS, POSITION, ROUNDING, VENTS_KEY, WIDTH};
+use crate::params::VENT_PLACES;
 use case_math::{Opening, Wall};
 use crate::params::read_opening;
 use crate::entries::kept_growth;
@@ -200,7 +201,7 @@ pub const LINE_EDIT: &str = "rebuild_anyway";
 
 /// The keys of the fields a refusal may name in Create Case and Edit Case.
 fn is_case_field(key: &str) -> bool {
-    case_math::FIELDS.iter().any(|f| f.key == key) || [BOARD_SCREW_KEY, HOLES_KEY, HOLE_LIST_KEY, Pins::KEY, Addon::KEY, BOARD_KEY, GROW_KEY].contains(&key)
+    case_math::FIELDS.iter().any(|f| f.key == key) || [BOARD_SCREW_KEY, HOLES_KEY, HOLE_LIST_KEY, Pins::KEY, Addon::KEY, BOARD_KEY, GROW_KEY, VENTS_KEY].contains(&key)
 }
 
 /// The first sentence of a refusal, for a hint.
@@ -358,6 +359,29 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
     }
     let line = if edit { LINE_EDIT } else { LINE_CREATE };
     let result = laid_out(&spec, openings, true);
+    // the places vents have room on, on the case as laid out (without vents, if they are what is refused)
+    let for_vents = match &result {
+        Ok(laid) => Some(*laid),
+        Err(r) if r.field == VENTS_KEY => laid_out(&CaseSpec { vents: None, ..spec }, openings, true).ok(),
+        Err(_) => None,
+    };
+    if let Some(laid) = for_vents {
+        let own: Vec<Opening> = if openings.is_empty() { laid.board.map(|b| b.openings(laid.board_thickness())).unwrap_or_default() } else { openings.to_vec() };
+        let offered = laid.vents_offered(&own);
+        let mut choices = vec![NO_VENTS.to_string()];
+        let mut left = Vec::new();
+        for place in VENT_PLACES {
+            if offered.contains(&place) { choices.push(place.name().to_string()) } else { left.push(place.name()) }
+        }
+        let mut vents = json!({"choices": choices});
+        if !left.is_empty() {
+            vents["hint"] = json!(format!("Not offered: {}: no room for 3 slots there (or the case grew at it).", left.join(", ")));
+        }
+        if spec.vents.is_some_and(|w| !offered.contains(&w)) {
+            vents["default"] = json!(NO_VENTS);
+        }
+        patch(reply, VENTS_KEY, vents);
+    }
     match &result {
         Ok(laid) => {
             let size = format!("{} x {} x {} mm", shown(laid.outside_length()), shown(laid.outside_width()), shown(laid.outside_height()));
@@ -418,7 +442,7 @@ mod tests {
         assert_eq!(reply["case"], json!({"hint": "Case c2: 93 x 64 x 26.6 mm outside, no openings."}));
         // every field of the dialog has its default (the case's board is no field of Edit Case),
         // the add-on's fields are greyed while it has none, and nothing else is patched
-        assert_eq!(reply.as_object().unwrap().len(), case_math::FIELDS.len() + 8);
+        assert_eq!(reply.as_object().unwrap().len(), case_math::FIELDS.len() + 9);
         // the live line under the fields: the outside and the screws
         assert_eq!(reply["rebuild_anyway"], json!({"hint": "Outside 93 x 64 x 26.6 mm; screws: 4 M3 countersunk screws from below, 12 or 14 mm."}));
         assert!(reply.get("board").is_none());
@@ -528,6 +552,21 @@ mod tests {
         // a board without holes: the corner columns' screws
         let reply = update_fields("create", &json!({"board": "lolin-d1-mini"}), &json!(null));
         assert!(reply["extra_above"]["hint"].as_str().unwrap().contains("M2 countersunk screws from below"), "{}", reply["extra_above"]);
+    }
+
+    #[test]
+    fn vents_are_offered_only_where_three_slots_fit() {
+        let reply = update_fields("create", &json!({}), &json!(null));
+        assert_eq!(reply["vents"], json!({"choices": ["none", "Top", "Front", "Back", "Left", "Right"]}));
+        // a low cover: the Top only
+        let reply = update_fields("create", &json!({"room_above": 6, "vents": "Front"}), &json!(null));
+        check_reply(&reply);
+        assert_eq!(reply["vents"]["choices"], json!(["none", "Top"]));
+        assert_eq!(reply["vents"]["default"], "none");
+        // the refusal of the place asked shows at the field
+        assert!(reply["vents"]["hint"].as_str().unwrap().starts_with("Vents on the Front wall have room for fewer than 3 slots"), "{}", reply["vents"]);
+        let reply = update_fields("create", &json!({"room_above": 6}), &json!(null));
+        assert!(reply["vents"]["hint"].as_str().unwrap().starts_with("Not offered: Front, Back, Left, Right"));
     }
 
     #[test]

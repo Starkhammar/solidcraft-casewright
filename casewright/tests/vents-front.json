@@ -1,0 +1,76 @@
+{
+  "description": "Vents in the Front wall: slots up the wall above the notch limit, clear of the webs and the column blocks.",
+  "entry": "create",
+  "params": {
+    "vents": "Front"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "vents": {
+          "apart": 2.0,
+          "lie": "up the wall",
+          "place": "Front",
+          "slot_width": 2.0,
+          "slots": 12
+        },
+        "volume_mm3": {
+          "base": 15883.157548,
+          "cover": 21789.863041
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15883.157548,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -4.693117523512557e-15
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.100000000000001
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 21789.863041,
+          "bbox": {
+            "min": [
+              0.0,
+              -5.551115123125783e-17,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

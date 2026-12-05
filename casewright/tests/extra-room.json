@@ -1,0 +1,76 @@
+{
+  "description": "Extra room at the Left (20 mm) and above (10 mm): the board moves 20 along, the cover is 10 higher; the screws hold the board, so no stop.",
+  "entry": "create",
+  "params": {
+    "extra_left": 20,
+    "extra_above": 10
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
+          "x": 23.0,
+          "y": 3.0,
+          "z": 7.0
+        },
+        "case": "c1",
+        "component": "c1 Case 111 x 62 x 36.6",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 36.6,
+          "length": 111.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 18945.157548,
+          "cover": 34048.367143
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 18945.157548,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -2.6436242623258822e-14
+            ],
+            "max": [
+              111.0,
+              62.0,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 34048.367143,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              111.0,
+              62.0,
+              36.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

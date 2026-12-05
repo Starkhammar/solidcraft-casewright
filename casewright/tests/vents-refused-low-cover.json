@@ -1,0 +1,12 @@
+{
+  "description": "Vents in a wall of a low cover: no room for three slots; the refusal names the Top.",
+  "entry": "create",
+  "params": {
+    "room_above": 6,
+    "vents": "Front"
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Vents on the Front wall have room for fewer than 3 slots (2 mm wide, 2 mm apart) clear of the columns, webs, pressers and openings there: put them on the Top, or choose none."
+  }
+}

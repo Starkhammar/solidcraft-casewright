@@ -139,6 +139,11 @@ fn case_reply(id: &str, built: &Built, spec: &CaseSpec, openings: &[Opening], pl
     if hundredths(bx - spec.pos_x()) != hundredths(spec.wall() + spec.clearance()) || hundredths(by - spec.pos_y()) != hundredths(spec.wall() + spec.clearance()) {
         reply["board_corner"] = board_corner(spec);
     }
+    if let Some(wall) = spec.vents {
+        let slots = plan.made.iter().filter(|(n, _)| *n >= case_math::opening::VENT_FROM).count();
+        let lie = if wall == Wall::Top { "across the board" } else { "up the wall" };
+        reply["vents"] = json!({"place": wall.name(), "slots": slots, "slot_width": tidy(case_math::opening::VENT_SLOT), "apart": tidy(case_math::opening::VENT_GAP), "lie": lie});
+    }
     if !plan.merged.is_empty() {
         reply["merged"] = plan.merged.iter().map(|(wall, numbers)| json!({"wall": wall.name(), "openings": numbers})).collect();
     }
@@ -293,6 +298,12 @@ pub(crate) fn room_notes(given: &CaseSpec, spec: &CaseSpec) -> Vec<String> {
                 tidy(spec.board_thickness())
             ));
         }
+    }
+    if matches!(spec.addon, Addon::ActiveCooler | Addon::HatPlusOverCooler) {
+        notes.push(format!(
+            "The Active Cooler is taken as its height only ({} mm above the board): the case makes no room for its fan's air and no opening for it; leave the cover's top open over it with Add Opening, or add vents.",
+            tidy(Addon::ActiveCooler.parts())
+        ));
     }
     if let Some(from) = spec.from {
         notes.push(format!(
@@ -693,7 +704,7 @@ mod tests {
         assert_eq!(stored["spec"]["wall"], 2.5);
         assert_eq!(stored["spec"]["board_screw"], "M3");
         assert_eq!(stored["spec"]["board_length"], 85.0);
-        assert_eq!(stored["spec"].as_object().unwrap().len(), case_math::FIELDS.len() + 7);
+        assert_eq!(stored["spec"].as_object().unwrap().len(), case_math::FIELDS.len() + 8);
         assert_eq!((&stored["spec"]["board"], &stored["spec"]["headers"], &stored["spec"]["addon"]), (&json!("Custom"), &json!("up"), &json!("none")));
         assert_eq!(
             (&stored["component"], &stored["base"], &stored["cover"]),

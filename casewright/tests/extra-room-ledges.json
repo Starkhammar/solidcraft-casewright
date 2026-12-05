@@ -1,0 +1,83 @@
+{
+  "description": "A board without holes on ledges with 25 mm of extra room at the Back: a stop in that strip keeps the board from sliding into it.",
+  "entry": "create",
+  "params": {
+    "holes": "none",
+    "board_length": 60,
+    "board_width": 30,
+    "corner_radius": 2.5,
+    "extra_back": 25
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
+          "x": 3.0,
+          "y": 8.95,
+          "z": 7.0
+        },
+        "case": "c1",
+        "component": "c1 Case 66 x 66.95 x 26.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "The cover is held by columns in the case's front left and front right corners, with M2.5 screws from below through the base's corners, since the board has no holes. For them, the case is 5.95 mm larger at the Front wall.",
+          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 3.5 and 26.5 mm across and on the Right wall at 3.5 and 26.5 mm across from the board's corner."
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 66.0,
+          "width": 66.95
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 14271.991728,
+          "cover": 17820.511483
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 14271.991728,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -1.3329143614091917e-14
+            ],
+            "max": [
+              66.0,
+              66.95,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 17820.511483,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              66.0,
+              66.95,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
