@@ -2,6 +2,8 @@
 
 # Casewright for SolidCraft
 
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/Y4M02BKWTY)
+
 A plugin for the SolidCraft CAD app that makes 3D-printable cases for electronics boards.
 
 **Version 0.1.0, the first release.** It makes a two-part case round a board of its catalogue (44 boards) or one of your own, with any mounting holes or none, or round an inside size with no board; cuts openings for the connectors and vents; edits a case by building it again; and has a manual inside the app. The screw sizes are starting values that have not yet been checked against a standard.
