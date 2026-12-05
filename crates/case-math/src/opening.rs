@@ -518,9 +518,7 @@ impl CaseSpec {
         if hundredths(v1) > hundredths(GROOVE_DEPTH) {
             clear_of.extend(facts.holds.iter().map(|&(a0, a1, _)| (a0, a1)));
         }
-        if hundredths(v0) < hundredths(-self.board_thickness()) {
-            clear_of.extend(facts.standoffs.iter().map(|&(a0, a1, _)| (a0, a1)));
-        }
+        clear_of.extend(facts.standoffs.iter().filter(|&&(.., kind)| hundredths(v0) < hundredths(self.standoff_top(kind))).map(|&(a0, a1, _)| (a0, a1)));
         let fits = |position: f64| {
             let [u0, u1, ..] = Opening { position, ..*o }.extent();
             hundredths(u0) >= hundredths(facts.u_min)
@@ -675,6 +673,16 @@ impl CaseSpec {
         Some(plan)
     }
 
+    /// How high above the board's top a standoff or a corner pillar stands: a standoff to the
+    /// board's underside, a pillar to the split, level with the board's top.
+    fn standoff_top(&self, kind: &str) -> f64 {
+        if kind == "corner pillar" {
+            0.0
+        } else {
+            -self.board_thickness()
+        }
+    }
+
     /// The rules one wall opening must keep on its own.
     fn fits_wall(&self, o: &Opening, facts: &Facts, openings: &[Opening]) -> Result<(), Refusal> {
         let [u0, u1, v0, v1] = o.extent();
@@ -820,20 +828,19 @@ impl CaseSpec {
                 }
             }
         }
-        if hundredths(group.v0) < hundredths(-self.board_thickness()) {
-            for &(a0, a1, kind) in &facts.standoffs {
-                if overlap(group.u0, group.u1, a0 - EDGE_CLEAR, a1 + EDGE_CLEAR) {
-                    return Err(Refusal {
-                        field: POSITION.key,
-                        message: format!(
-                            "{who} would cut the {kind} that touches the wall from {} to {} mm: {}, or a lower edge of {} mm or more above the board.",
-                            shown(a0),
-                            shown(a1),
-                            fit(a0, a1),
-                            shown(-self.board_thickness())
-                        ),
-                    });
-                }
+        for &(a0, a1, kind) in &facts.standoffs {
+            let top = self.standoff_top(kind);
+            if hundredths(group.v0) < hundredths(top) && overlap(group.u0, group.u1, a0 - EDGE_CLEAR, a1 + EDGE_CLEAR) {
+                return Err(Refusal {
+                    field: POSITION.key,
+                    message: format!(
+                        "{who} would cut the {kind} that touches the wall from {} to {} mm: {}, or a lower edge of {} mm or more above the board.",
+                        shown(a0),
+                        shown(a1),
+                        fit(a0, a1),
+                        shown(top)
+                    ),
+                });
             }
         }
         Ok(())

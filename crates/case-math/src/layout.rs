@@ -74,8 +74,8 @@ fn spans_text(spans: &[(f64, f64)]) -> String {
     parts.join(", or ")
 }
 
-/// How a way of holding the cover ranks: cramped for pressers, columns, added floor, order, walls.
-type Rank = (usize, usize, i64, usize, usize);
+/// How a way of holding the cover ranks: columns, added floor, order, walls.
+type Rank = (usize, i64, usize, usize);
 
 impl CaseSpec {
     /// The case laid out for its openings, and the openings' plan: what `arranged` decides,
@@ -139,11 +139,20 @@ impl CaseSpec {
     /// The case with the fewest corner columns that hold the cover, and the least growth for
     /// them at walls without openings; none when no way does.
     fn with_corner_columns(&self, opened: &[bool; 4]) -> Option<CaseSpec> {
-        self.corner_candidates(opened).into_iter().next()
+        let candidates = self.corner_candidates(opened);
+        // for a board on pressers, the first way that leaves them room (asked one by one, in
+        // order: placing them is the costly part); else the first way
+        if self.board_screws() < 2 {
+            if let Some(roomy) = candidates.iter().find(|spec| spec.supports_placed(&[]).is_some()) {
+                return Some(*roomy);
+            }
+        }
+        candidates.into_iter().next()
     }
 
     /// The ways of holding the cover, best first: none added when the holes hold it; else the
-    /// fewest corner columns, the least added floor.
+    /// fewest corner columns, the least added floor (`with_corner_columns` then puts a way
+    /// that leaves pressers room first).
     fn corner_candidates(&self, opened: &[bool; 4]) -> Vec<CaseSpec> {
         if self.cover_held() {
             return vec![*self];
@@ -178,9 +187,7 @@ impl CaseSpec {
                     continue;
                 }
                 let added = hundredths(spec.inside_length() * spec.inside_width() - area);
-                // for a board on pressers, a way that leaves them room comes first
-                let cramped = spec.board_screws() < 2 && spec.supports_placed(&[]).is_none();
-                let key = (cramped as usize, set.len(), added, order, mask);
+                let key = (set.len(), added, order, mask);
                 found.push((key, spec));
             }
         }
@@ -430,20 +437,52 @@ impl CaseSpec {
         let near: Vec<f64> = CaseSpec { layout: alone, ..*self }.supports().into_iter().filter(|(w, _)| *w == wall).map(|(_, u)| u).collect();
         others.push(*o);
         let last = others.len() - 1;
+        let mut fits = |at: f64| {
+            others[last] = if across { Opening { across: at, ..*o } } else { Opening { position: at, ..*o } };
+            let [u0, u1, ..] = others[last].extent();
+            let clear = near.iter().all(|c| c + h + 0.02 < u0 - SUPPORT_CLEAR || c - h - 0.02 > u1 + SUPPORT_CLEAR);
+            clear || self.supports_among(&parts, &others).is_some()
+        };
+        // tried every quarter of a millimetre (what an opening leaves a presser, or takes from
+        // it, is never narrower than the presser), each end of what fits then found to the
+        // hundredth by halving
         let mut kept: Vec<(f64, f64)> = Vec::new();
         for &(from, to) in spans {
-            let mut at = from;
-            while at <= to + 1e-9 {
-                others[last] = if across { Opening { across: at, ..*o } } else { Opening { position: at, ..*o } };
-                let [u0, u1, ..] = others[last].extent();
-                let clear = near.iter().all(|c| c + h + 0.02 < u0 - SUPPORT_CLEAR || c - h - 0.02 > u1 + SUPPORT_CLEAR);
-                if clear || self.supports_among(&parts, &others).is_some() {
-                    match kept.last_mut() {
-                        Some(last) if hundredths(at - last.1) <= 1 => last.1 = at,
-                        _ => kept.push((at, at)),
+            let (a, b) = (hundredths(from), hundredths(to));
+            let mut samples: Vec<i64> = (a..=b).step_by(25).collect();
+            if samples.last() != Some(&b) {
+                samples.push(b);
+            }
+            let ok: Vec<bool> = samples.iter().map(|&k| fits(k as f64 / 100.0)).collect();
+            let mut i = 0;
+            while i < samples.len() {
+                if !ok[i] {
+                    i += 1;
+                    continue;
+                }
+                let mut j = i;
+                while j + 1 < samples.len() && ok[j + 1] {
+                    j += 1;
+                }
+                // the first that fits after samples[i - 1], the last before samples[j + 1]
+                let mut lo = samples[i];
+                if i > 0 {
+                    let mut bad = samples[i - 1];
+                    while lo - bad > 1 {
+                        let mid = (lo + bad) / 2;
+                        if fits(mid as f64 / 100.0) { lo = mid } else { bad = mid }
                     }
                 }
-                at = rounded(at + 0.01);
+                let mut hi = samples[j];
+                if j + 1 < samples.len() {
+                    let mut bad = samples[j + 1];
+                    while bad - hi > 1 {
+                        let mid = (hi + bad) / 2;
+                        if fits(mid as f64 / 100.0) { hi = mid } else { bad = mid }
+                    }
+                }
+                kept.push((lo as f64 / 100.0, hi as f64 / 100.0));
+                i = j + 1;
             }
         }
         kept
