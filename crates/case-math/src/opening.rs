@@ -840,14 +840,24 @@ impl CaseSpec {
         for &(a0, a1, kind) in &facts.standoffs {
             let top = self.standoff_top(kind);
             if hundredths(group.v0) < hundredths(top) && overlap(group.u0, group.u1, a0 - EDGE_CLEAR, a1 + EDGE_CLEAR) {
+                // a lower edge over the standoff: offered when raising the opening (each of
+                // the group's that is lower) to it is taken; for a group, said for each
+                let raised: Vec<Opening> = openings
+                    .iter()
+                    .map(|o| if group.numbers.contains(&o.number) && hundredths(o.above) < hundredths(top) { Opening { above: top, ..*o } } else { *o })
+                    .collect();
+                let lower = match self.checked_plan(&raised) {
+                    Some(Err(_)) => String::new(),
+                    _ if one.is_some() => format!(", or a lower edge of {} mm or more above the board", shown(top)),
+                    _ => format!(", or a lower edge of {} mm or more above the board for each of them", shown(top)),
+                };
                 return Err(Refusal {
                     field: POSITION.key,
                     message: format!(
-                        "{who} would cut the {kind} that touches the wall from {} to {} mm: {}, or a lower edge of {} mm or more above the board.",
+                        "{who} would cut the {kind} that touches the wall from {} to {} mm: {}{lower}.",
                         shown(a0),
                         shown(a1),
                         fit(a0, a1),
-                        shown(top)
                     ),
                 });
             }

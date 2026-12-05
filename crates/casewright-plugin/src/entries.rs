@@ -915,6 +915,38 @@ mod tests {
         );
     }
 
+    /// The review of 2026-12-05 (F4): a merged group offered "a lower edge of 0 mm or more",
+    /// and raising the last opening alone was refused again. The lower edge is now said for
+    /// each of the group's openings, and offered only when raising them is taken.
+    #[test]
+    fn a_lower_edge_for_a_merged_group_is_said_for_each_of_its_openings() {
+        let mut host = FakeHost::default();
+        created(&mut host, json!({"board_length": 81.58, "board_width": 57.35, "board_screw": "M2", "board_thickness": 2.65, "room_above": 8.88,
+            "clearance": 1.21, "hole_diameter": 3.44, "holes": "none"}));
+        for o in [json!({"wall": "Left", "shape": "rectangle", "width": 5.13, "height": 5.47, "position": 27.71, "rounding": 1, "above": 0}),
+                  json!({"wall": "Front", "shape": "rectangle", "width": 7.49, "height": 1.34, "position": 49.47, "rounding": 1, "above": 0}),
+                  json!({"wall": "Right", "shape": "round", "width": 1.65, "height": 3.49, "position": 29.82, "rounding": 0.37, "above": -3.04})] {
+            run(&mut host, "opening", o);
+        }
+        let last = json!({"wall": "Right", "shape": "rectangle", "width": 30.99, "height": 6.72, "position": 44.48, "rounding": 1, "above": 0});
+        let message = refusal(&mut host, "opening", last.clone());
+        assert!(message.starts_with("Openings 3 and 4 on the Right wall, cut as one notch"), "{message}");
+        if let Some((_, edge)) = message.split_once(", or a lower edge of ") {
+            assert!(edge.ends_with("above the board for each of them."), "{message}");
+            // raised, both are taken
+            let top: f64 = edge.split(' ').next().unwrap().parse().unwrap();
+            let mut fresh = FakeHost::default();
+            created(&mut fresh, json!({"board_length": 81.58, "board_width": 57.35, "board_screw": "M2", "board_thickness": 2.65, "room_above": 8.88,
+                "clearance": 1.21, "hole_diameter": 3.44, "holes": "none"}));
+            run(&mut fresh, "opening", json!({"wall": "Left", "shape": "rectangle", "width": 5.13, "height": 5.47, "position": 27.71, "rounding": 1, "above": 0}));
+            run(&mut fresh, "opening", json!({"wall": "Front", "shape": "rectangle", "width": 7.49, "height": 1.34, "position": 49.47, "rounding": 1, "above": 0}));
+            run(&mut fresh, "opening", json!({"wall": "Right", "shape": "round", "width": 1.65, "height": 3.49, "position": 29.82, "rounding": 0.37, "above": top}));
+            let mut raised = last.clone();
+            raised["above"] = json!(top);
+            run(&mut fresh, "opening", raised);
+        }
+    }
+
     /// Create Case with a board of the catalogue: its fields from the board, an opening for each
     /// connector, all in the one run; every board within the host calls of a run.
     #[test]
