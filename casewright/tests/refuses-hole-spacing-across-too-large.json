@@ -6,6 +6,6 @@
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Hole spacing across the width 390.01 mm is too large: use 8 to 390 mm."
+    "message": "Hole spacing across the width 390.01 mm is too large: use 43.5 to 52 mm."
   }
 }

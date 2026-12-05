@@ -422,7 +422,7 @@ mod tests {
     #[test]
     fn a_refusal_makes_no_host_call() {
         for (params, message) in [
-            (json!({"wall": 0.3}), "Wall 0.3 mm is too small: use 1.7 to 10 mm."),
+            (json!({"wall": 0.3}), "Wall 0.3 mm is too small: use 1.8 to 10 mm."),
             (
                 json!({"corner_radius": 40}),
                 "Outside corner radius 40 mm is too large for the 62 mm outside width: use 0, or 0.1 to 5.41 mm.",

@@ -6,6 +6,6 @@
   },
   "expect": {
     "error": "invalid_input",
-    "message": "First hole from the corner, along 0.99 mm is too small: use 1 to 200 mm."
+    "message": "First hole from the corner, along 0.99 mm is too small: use 2 to 25 mm."
   }
 }

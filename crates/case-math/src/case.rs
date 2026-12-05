@@ -27,6 +27,9 @@ pub const THINNEST: f64 = 0.8;
 pub const FOOT_GAP: f64 = 0.2;
 /// The deepest pilot hole, from the column's foot.
 pub const DEEPEST_PILOT: f64 = 10.0;
+/// How much of the column a pilot hole leaves under the ceiling, so that it never reaches into
+/// the top (the review found a pilot as long as its column 0.406 mm into the top).
+pub const PILOT_ROOF: f64 = 0.5;
 /// How far from a wall's inside a mounting hole may be for its column to be held by that wall.
 /// A design rule, not a limit of SolidCraft (which joins a web of any length): a web is as thick
 /// as its column, and at 10 mm it is about two columns long.
@@ -192,7 +195,7 @@ impl CaseSpec {
     }
 
     pub fn pilot_depth(&self) -> f64 {
-        self.column_length().min(DEEPEST_PILOT)
+        (self.column_length() - PILOT_ROOF).min(DEEPEST_PILOT)
     }
 
     /// Where the webs and corner blocks start: above the groove, so that none stands beside
@@ -459,7 +462,23 @@ impl CaseSpec {
     pub fn settled(&self) -> Result<CaseSpec, Refusal> {
         let spec = self.rounded();
         for field in &FIELDS {
-            field.check(spec.value(field))?;
+            if let Err(refusal) = field.check(spec.value(field)) {
+                // Out of its own range: if the nearest value in it is refused too, by the rules
+                // that tie it to the other fields, their range is the one to give (a spacing of
+                // 395 on a 400 board, told 8 to 390, was refused again at 390).
+                let value = spec.value(field);
+                if value.is_finite() {
+                    let nearest = value.clamp(field.min, field.max);
+                    if let Err(again) = spec.with(field, nearest).settled() {
+                        if again.field == field.key {
+                            let wrong = if value < field.min { "too small" } else { "too large" };
+                            let (_, range) = again.message.rsplit_once(": use ").expect("a refusal gives a range");
+                            return Err(field.refuse(value, wrong, range.trim_end_matches('.')));
+                        }
+                    }
+                }
+                return Err(refusal);
+            }
         }
         let name = spec.screw.name();
 
@@ -493,16 +512,35 @@ impl CaseSpec {
             ));
         }
 
-        // The holes on the board, one axis at a time.
+        // The clearance leaves room for a hole within reach of a wall: the nearest a hole may
+        // be to the board's edge, and the clearance beyond it, together at most `REACH`.
+        let largest_clearance = spec.largest_clearance();
+        if hundredths(spec.clearance()) > hundredths(largest_clearance) {
+            return Err(field::CLEARANCE.refuse(
+                spec.clearance(),
+                &format!(
+                    "too large for a screw column to be held by a wall (a hole at least {} mm from the board's edge is then more than {} mm from the wall)",
+                    shown(spec.nearest_hole()),
+                    shown(REACH)
+                ),
+                &range_text(field::CLEARANCE.min, largest_clearance),
+            ));
+        }
+
+        // The holes on the board, one axis at a time. A range a refusal gives also keeps the
+        // holes of this axis within reach of a wall when those of the other axis are not
+        // (`out_of_reach`), so that a value from it is not refused again for the same field.
         let nearest = spec.nearest_hole();
+        let limit = step_down(REACH - spec.clearance());
         let axes = [
-            (&field::BOARD_LENGTH, &field::HOLE_SPACING_ALONG, &field::HOLE_OFFSET_ALONG, "length"),
-            (&field::BOARD_WIDTH, &field::HOLE_SPACING_ACROSS, &field::HOLE_OFFSET_ACROSS, "width"),
+            (&field::BOARD_LENGTH, &field::HOLE_SPACING_ALONG, &field::HOLE_OFFSET_ALONG, "length", 1),
+            (&field::BOARD_WIDTH, &field::HOLE_SPACING_ACROSS, &field::HOLE_OFFSET_ACROSS, "width", 0),
         ];
-        for (board, spacing, offset, side) in axes {
+        for (board, spacing, offset, side, other) in axes {
             let (b, s, o) = (spec.value(board), spec.value(spacing), spec.value(offset));
+            let other_held = spec.axis_in_reach(other);
             // the board holds two holes of this screw at the smallest spacing
-            let smallest_board = rounded(spacing.min + 2.0 * nearest);
+            let smallest_board = step_up(spacing.min + 2.0 * nearest);
             if hundredths(b) < hundredths(smallest_board) {
                 return Err(board.refuse(
                     b,
@@ -511,25 +549,34 @@ impl CaseSpec {
                 ));
             }
             // both holes lie on the board, the nearest distance from its edges
-            let widest = rounded(b - 2.0 * nearest).min(spacing.max);
+            let widest = step_down(b - 2.0 * nearest).min(spacing.max);
             if hundredths(s) > hundredths(widest) {
-                return Err(spacing.refuse(
-                    s,
-                    &format!("too large for {name} screws on the board's {} mm {side}", shown(b)),
-                    &range_text(spacing.min, widest),
-                ));
+                // within reach: the far holes no further from their wall than the near ones may be
+                let smallest =
+                    if other_held || hundredths(o) > hundredths(limit) { spacing.min } else { step_up(b - o - limit).max(spacing.min) };
+                let range = if smallest <= widest {
+                    range_text(smallest, widest)
+                } else {
+                    spec.spacing_with_offset(offset, widest, nearest, limit, b)
+                };
+                return Err(spacing.refuse(s, &format!("too large for {name} screws on the board's {} mm {side}", shown(b)), &range));
             }
-            let furthest = rounded(b - s - nearest).min(offset.max);
-            let room = range_text(nearest, furthest);
-            if hundredths(o) < hundredths(nearest) {
-                return Err(offset.refuse(o, &format!("too small for an {name} screw and its column beside the wall"), &room));
-            }
-            if hundredths(o) > hundredths(furthest) {
-                return Err(offset.refuse(
-                    o,
-                    &format!("too large for the holes {} mm further on, which would be too near the board's far edge or off it", shown(s)),
-                    &room,
-                ));
+            let furthest = step_down(b - s - nearest).min(offset.max);
+            if hundredths(o) < hundredths(nearest) || hundredths(o) > hundredths(furthest) {
+                let wrong = if hundredths(o) < hundredths(nearest) {
+                    format!("too small for an {name} screw and its column beside the wall")
+                } else {
+                    format!("too large for the holes {} mm further on, which would be too near the board's far edge or off it", shown(s))
+                };
+                let (from, to) = if other_held { (nearest, furthest) } else { (step_up(b - s - limit).max(nearest), furthest.min(limit)) };
+                let range = if from <= to {
+                    range_text(from, to)
+                } else {
+                    // no first hole keeps both holes on the board and within reach with this
+                    // spacing: say what the spacing must come to as well
+                    spec.both_within_reach(spacing, nearest, limit, b)
+                };
+                return Err(offset.refuse(o, &wrong, &range));
             }
         }
 
@@ -591,6 +638,54 @@ impl CaseSpec {
         Ok(spec)
     }
 
+    /// Whether both holes of one axis (0 along the length, 1 across the width) are within reach
+    /// of their walls: then every hole's column is held, whatever the other axis.
+    fn axis_in_reach(&self, axis: usize) -> bool {
+        let corners = self.corners();
+        let reach = REACH + 1e-9;
+        match axis {
+            0 => corners[0].along <= reach && corners[1].along <= reach,
+            _ => corners[0].across <= reach && corners[2].across <= reach,
+        }
+    }
+
+    /// The largest clearance that leaves a hole room within reach of a wall: the nearest a hole
+    /// may be to the board's edge (which itself shrinks as the clearance grows, down to half
+    /// the clearance hole) and the clearance together at most `REACH`.
+    pub fn largest_clearance(&self) -> f64 {
+        let fits = |c: f64| {
+            let spec = self.with(&field::CLEARANCE, c);
+            hundredths(spec.nearest_hole()) <= hundredths(step_down(REACH - c))
+        };
+        let mut h = hundredths(field::CLEARANCE.max);
+        while h > hundredths(field::CLEARANCE.min) && !fits(h as f64 / 100.0) {
+            h -= 1;
+        }
+        h as f64 / 100.0
+    }
+
+    /// What a refusal says when no first hole alone will do: both holes of the axis within
+    /// reach, the far row brought as near its wall by first hole and spacing together.
+    fn both_within_reach(&self, spacing: &Field, nearest: f64, limit: f64, board: f64) -> String {
+        format!(
+            "{}, with a {} that brings the far holes as near their wall (first hole and spacing together {})",
+            range_text(nearest, limit),
+            spacing.title.to_lowercase(),
+            range_text(step_up(board - limit), step_down(board - nearest))
+        )
+    }
+
+    /// What a spacing refusal says when no spacing alone will do: the spacing at most `widest`,
+    /// with a first hole that brings the far holes within reach.
+    fn spacing_with_offset(&self, offset: &Field, widest: f64, nearest: f64, limit: f64, board: f64) -> String {
+        format!(
+            "at most {} mm, with a {} that brings the far holes as near their wall (first hole and spacing together {})",
+            shown(widest),
+            offset.title.to_lowercase(),
+            range_text(step_up(board - limit), step_down(board - nearest))
+        )
+    }
+
     /// The refusal of a hole that no wall is within reach of, if there is one. Called when both
     /// axes' holes lie on the board.
     fn out_of_reach(&self) -> Option<Refusal> {
@@ -610,29 +705,24 @@ impl CaseSpec {
         let (b, s, o) = (self.value(board), self.value(spacing), self.value(offset));
         if near > REACH + 1e-9 {
             // With this spacing, the first hole may be where both rows are within reach.
-            let (from, to) = (nearest.max(rounded(b - s - limit)), limit.min(rounded(b - s - nearest)));
+            let (from, to) = (nearest.max(step_up(b - s - limit)), limit.min(step_down(b - s - nearest)));
             if hundredths(from) <= hundredths(to) {
                 return Some(offset.refuse(o, &format!("too large for a screw column {about}"), &range_text(from, to)));
             }
-            // No first hole does with this spacing: both must change, and the message says how
-            // in one round: the far row is within reach when first hole and spacing together
-            // come this near the far edge.
+            // No first hole does with this spacing: both must change.
             return Some(offset.refuse(
                 o,
                 &format!("too large for a screw column {about}"),
-                &format!(
-                    "{}, with a {} that brings the far holes as near their wall (first hole and spacing together {})",
-                    range_text(nearest, limit),
-                    spacing.title.to_lowercase(),
-                    range_text(rounded(b - limit), rounded(b - nearest))
-                ),
+                &self.both_within_reach(spacing, nearest, limit, b),
             ));
         }
         debug_assert!(far > REACH + 1e-9);
         // the far holes come within reach when the spacing is at least this
-        let smallest = rounded(b - o - limit).max(spacing.min);
-        let widest = rounded(b - o - nearest).min(spacing.max);
-        Some(spacing.refuse(s, &format!("too small for the far screw columns to be {about}"), &range_text(smallest, widest)))
+        let smallest = step_up(b - o - limit).max(spacing.min);
+        let widest = step_down(b - o - nearest).min(spacing.max);
+        let range =
+            if smallest <= widest { range_text(smallest, widest) } else { self.spacing_with_offset(offset, widest, nearest, limit, b) };
+        Some(spacing.refuse(s, &format!("too small for the far screw columns to be {about}"), &range))
     }
 }
 
@@ -714,8 +804,10 @@ mod tests {
         assert!((spec.column_length() - 15.8).abs() < 1e-12);
         assert_eq!(spec.pilot_depth(), 10.0);
         assert!((spec.web_bottom() - 10.4).abs() < 1e-12);
-        // a low cover: the pilot hole is as long as the column
-        assert!((case().with(&ROOM_ABOVE, 5.0).pilot_depth() - 4.8).abs() < 1e-12);
+        // a low cover: the pilot hole ends half a millimetre under the ceiling
+        assert!((case().with(&ROOM_ABOVE, 5.0).pilot_depth() - 4.3).abs() < 1e-12);
+        assert!((case().with(&ROOM_ABOVE, 10.7).pilot_depth() - 10.0).abs() < 1e-12);
+        assert!((case().with(&ROOM_ABOVE, 10.6).pilot_depth() - 9.9).abs() < 1e-12);
     }
 
     /// The Pi-sized default: the two holes by the card end are 4.5 from both walls (corner
@@ -768,7 +860,7 @@ mod tests {
             ("wall 4, radius 12.12", case().with(&WALL, 4.0).with(&CORNER_RADIUS, 12.12), 21066.9159, 31481.5826),
             ("the small board", small(), 5672.6253, 9654.5901),
             ("the small board, radius 8.4", small().with(&CORNER_RADIUS, 8.4), 5432.0481, 8844.7129),
-            ("room above 5", case().with(&ROOM_ABOVE, 5.0), 15905.4273, 14198.8140),
+            ("room above 5", case().with(&ROOM_ABOVE, 5.0), 15905.4273, 14205.7412),
             ("room above 300", case().with(&ROOM_ABOVE, 300.0), 15905.4273, 231866.0568),
             ("the large board", large(), 43284.8619, 54345.6963),
             ("wall 1.8", case().with(&WALL, 1.8), 15338.5204, 21204.2011),
@@ -868,7 +960,64 @@ mod tests {
         }
         for (key, value, text) in expected {
             let field = FIELDS.iter().find(|f| f.key == key).unwrap();
-            assert_eq!(refused(case().with(field, value)), Refusal { field: field.key, message: text.into() });
+            let got = refused(case().with(field, value));
+            assert_eq!(got.field, field.key);
+            // a field whose nearest value in range is refused by the rules that tie it to the
+            // others is given their range, which lies within its own (board 12 to 400 with the
+            // default spacing, spacing along 8 to 81 on the default board)
+            let (head, _) = text.split_once(": use ").unwrap();
+            assert!(got.message.starts_with(head), "{}", got.message);
+            if got.message != text {
+                let range = got.message.rsplit_once(": use ").unwrap().1;
+                let ends: Vec<f64> = range
+                    .split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
+                    .filter_map(|w| w.trim_end_matches('.').parse().ok())
+                    .collect();
+                assert!(ends.iter().all(|e| *e >= field.min && *e <= field.max), "{key} {value}: {}", got.message);
+            }
+            assert_eq!(
+                refused(case().with(&HOLE_SPACING_ALONG, 390.01)).message,
+                "Hole spacing along the length 390.01 mm is too large: use 8 to 81 mm."
+            );
+            assert_eq!(refused(case().with(&WALL, 1.69)).message, "Wall 1.69 mm is too small: use 1.8 to 10 mm.");
+        }
+    }
+
+    /// The review: clearance 8.6 to 10 passed its range but nothing could be built, and the
+    /// refusal blamed the hole offset with "use 1.45 to 1 mm".
+    #[test]
+    fn a_clearance_that_leaves_no_hole_within_reach_is_refused_naming_clearance() {
+        assert_eq!(case().largest_clearance(), 8.55);
+        let refusal = refused(case().with(&CLEARANCE, 9.0));
+        assert_eq!(
+            refusal,
+            Refusal {
+                field: "clearance",
+                message: "Clearance round the board 9 mm is too large for a screw column to be held by a wall (a hole at least 1.45 mm from the board's edge is then more than 10 mm from the wall): use 0.2 to 8.55 mm.".into()
+            }
+        );
+        assert_ne!(refused(case().with(&CLEARANCE, 8.55)).field, "clearance");
+    }
+
+    /// The review: offset and spacing ranges that ignored the reach rule were refused again.
+    #[test]
+    fn hole_ranges_keep_the_holes_within_reach() {
+        let spec = CaseSpec { screw: Screw::M2, ..case() }
+            .with(&BOARD_LENGTH, 156.31)
+            .with(&BOARD_WIDTH, 27.27)
+            .with(&HOLE_OFFSET_ALONG, 24.53)
+            .with(&HOLE_OFFSET_ACROSS, 2.09)
+            .with(&HOLE_SPACING_ALONG, 129.38)
+            .with(&HOLE_SPACING_ACROSS, 24.01)
+            .with(&CORNER_RADIUS, 11.69)
+            .with(&WALL, 3.45)
+            .with(&CLEARANCE, 1.08);
+        let refusal = refused(spec);
+        let (_, range) = refusal.message.rsplit_once(": use ").unwrap();
+        let low: f64 = range.split(' ').next().unwrap().parse().unwrap();
+        let field = FIELDS.iter().find(|f| f.key == refusal.field).unwrap();
+        if let Err(again) = spec.with(field, low).settled() {
+            assert_ne!(again.field, refusal.field, "{} then {}", refusal.message, again.message);
         }
     }
 
@@ -967,8 +1116,12 @@ mod tests {
         );
         assert_eq!(
             message(case().with(&HOLE_SPACING_ACROSS, 60.0)),
-            "Hole spacing across the width 60 mm is too large for M2.5 screws on the board's 56 mm width: use 8 to 52 mm."
+            "Hole spacing across the width 60 mm is too large for M2.5 screws on the board's 56 mm width: use 43.5 to 52 mm."
         );
+        // (the far holes along the length are 24.5 from their wall, so those across must be
+        // within reach: 56 - 3.5 - 9 = 43.5 at least; 8 would be refused again)
+        assert_eq!(settled(case().with(&HOLE_SPACING_ACROSS, 43.5)), Ok(()));
+        assert_eq!(refused(case().with(&HOLE_SPACING_ACROSS, 43.49)).field, "hole_spacing_across");
         // spacing 58 from 3.5: the far holes are 23.5 from the far edge; from 25 they are 2
         assert_eq!(settled(case().with(&HOLE_OFFSET_ALONG, 9.0)), Ok(()));
         assert_eq!(

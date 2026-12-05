@@ -1,0 +1,20 @@
+{
+  "description": "The review's case where the suggested first hole was refused again for the reach rule: the range now keeps the holes within reach.",
+  "entry": "create",
+  "params": {
+    "board_screw": "M2",
+    "board_length": 156.31,
+    "board_width": 27.27,
+    "hole_offset_along": 24.53,
+    "hole_offset_across": 2.09,
+    "hole_spacing_along": 129.38,
+    "hole_spacing_across": 24.01,
+    "corner_radius": 11.69,
+    "wall": 3.45,
+    "clearance": 1.08
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Hole spacing across the width 24.01 mm is too large for M2 screws on the board's 27.27 mm width: use 16.26 to 23.93 mm."
+  }
+}

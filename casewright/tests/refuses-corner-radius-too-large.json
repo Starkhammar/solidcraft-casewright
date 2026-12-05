@@ -6,6 +6,6 @@
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Outside corner radius 50.01 mm is too large: use 0, or 0.1 to 50 mm."
+    "message": "Outside corner radius 50.01 mm is too large: use 0, or 0.1 to 5.41 mm."
   }
 }

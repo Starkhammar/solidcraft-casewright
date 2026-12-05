@@ -6,6 +6,6 @@
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Wall 1.69 mm is too small: use 1.7 to 10 mm."
+    "message": "Wall 1.69 mm is too small: use 1.8 to 10 mm."
   }
 }

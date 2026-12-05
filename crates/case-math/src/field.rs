@@ -77,11 +77,19 @@ pub const SMALLEST_RADIUS: f64 = 0.1;
 
 /// The corner radius's range up to a largest value: 0 for square corners, or a real round.
 pub(crate) fn radius_range(largest: f64) -> String {
+    if largest < SMALLEST_RADIUS {
+        return "0 mm".into();
+    }
     format!("0, or {} to {} mm", shown(SMALLEST_RADIUS), shown(largest))
 }
 
-/// A range between two limits as a message names it.
+/// A range between two limits as a message names it; one value when they meet. A range whose
+/// low end is above its high end is never shown (`case::tests::no_refusal_shows_an_upside_down_range`).
 pub(crate) fn range_text(min: f64, max: f64) -> String {
+    debug_assert!(min <= max + 1e-9, "an upside-down range: {min} to {max}");
+    if (min - max).abs() < 1e-9 {
+        return format!("{} mm", shown(min));
+    }
     format!("{} to {} mm", shown(min), shown(max))
 }
 

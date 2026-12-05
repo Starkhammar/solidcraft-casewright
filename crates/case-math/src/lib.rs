@@ -11,6 +11,8 @@ pub mod case;
 pub mod field;
 pub mod opening;
 pub mod place;
+#[cfg(test)]
+mod proptests;
 pub mod screw;
 
 pub use case::{CaseSpec, Hold, Rect};
