@@ -129,7 +129,10 @@ fn campaign() {
     let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut cases: Vec<Value> = Vec::new();
     while cases.len() < n {
+        // as Create Case stores it: its growth for corner columns kept from then on
         let spec = case(&mut rng, HoleKind::ALL[cases.len() % 3]);
+        let Ok((laid, _)) = spec.layout(&[]) else { continue };
+        let spec = CaseSpec { grow_at: laid.growth_kept().grow_at, ..spec };
         let want = 3 + rng.next() % 8;
         let mut openings: Vec<Opening> = Vec::new();
         for _ in 0..60 {
@@ -161,7 +164,10 @@ fn campaign() {
             for p in &mut params {
                 p.as_object_mut().unwrap().remove("number");
             }
-            cases.push(json!({"case": case_params(&spec), "openings": params}));
+            // Create Case's fields only: Grow at is Edit Case's
+            let mut given = case_params(&spec);
+            given.as_object_mut().unwrap().remove(case_math::layout::GROW_KEY);
+            cases.push(json!({"case": given, "openings": params}));
         }
     }
     std::fs::write(out, serde_json::to_string_pretty(&cases).unwrap()).unwrap();
@@ -224,7 +230,8 @@ fn catalogue_campaign() {
         let Ok(asked) = crate::params::read_case(&given) else { continue };
         let Ok(spec) = asked.settled() else { continue };
         let mut openings = board.openings(spec.board_thickness());
-        let Ok((spec, _)) = spec.layout(&openings) else { continue };
+        let Ok((laid, _)) = spec.layout(&openings) else { continue };
+        let spec = laid.growth_kept();
         let mut extra = Vec::new();
         let want = rng.next() % 4;
         for _ in 0..30 {
