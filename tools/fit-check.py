@@ -216,6 +216,8 @@ CATALOGUE_CASES = {
     "catalogue: Pi 5, its header up": ("raspberry-pi-5", {}),
     "catalogue: Uno R3, its headers up": ("uno-r3", {}),
     "catalogue: Pico, headers up": ("raspberry-pi-pico", {"headers": "up"}),
+    # the review of 2026-12-05 (S3): the pin standoffs stood in the rows' plastic with headers down
+    "catalogue: Nano, headers down": ("nano-classic", {"headers": "down"}),
     "catalogue: Pico, headers down": ("raspberry-pi-pico", {"headers": "down"}),
     "catalogue: DevKitC, headers up, held by a pad on the module": ("esp32-devkitc-v4", {"headers": "up"}),
     "catalogue: DevKitC, headers down": ("esp32-devkitc-v4", {"headers": "down"}),

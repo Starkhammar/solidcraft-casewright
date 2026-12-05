@@ -272,7 +272,10 @@ impl Board {
         format!("{} ({})", self.name, self.quality.name())
     }
 
-    /// The board of a choice (or of an id, as scripts may give it); none for Custom.
+    /// The board of a choice, or of its id. Only the choice's text reaches the plugin from
+    /// SolidCraft: the Board field is an enum of the choices, and SolidCraft refuses anything else
+    /// before the run (an id with `must be one of ...`; the review of 2026-12-05, S4). The id is
+    /// for the native tests and the campaigns. None for Custom.
     pub fn find(text: &str) -> Option<&'static Board> {
         BOARDS.iter().find(|b| b.choice() == text || b.id == text)
     }
@@ -283,8 +286,8 @@ impl Board {
         format!("{CUSTOM} (from {})", self.name)
     }
 
-    /// The board a "Custom (from ...)" choice started from (by its name or, as scripts may give
-    /// it, its id).
+    /// The board a "Custom (from ...)" choice started from, by its name (or its id, for the native
+    /// tests: SolidCraft passes only the enum's text, see `find`).
     pub fn find_from(text: &str) -> Option<&'static Board> {
         let name = text.strip_prefix(CUSTOM)?.trim_start().strip_prefix("(from ")?.strip_suffix(')')?;
         BOARDS.iter().find(|b| b.name == name || b.id == name)

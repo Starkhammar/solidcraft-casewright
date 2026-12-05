@@ -186,3 +186,74 @@ fn a_screw_too_large_for_the_board_s_holes_gives_way_to_the_largest_that_fits() 
     assert_eq!(Board::find("raspberry-pi-4b").unwrap().screw(), crate::Screw::M2_5);
     assert_eq!(Board::find("uno-r3").unwrap().screw(), crate::Screw::M3);
 }
+
+/// No standoff stands in a header row's plastic under the board (headers down) or within 0.2 mm
+/// of its pins' tails (headers up), on any board of the catalogue (the review of 2026-12-05,
+/// S3: the Nano's pin standoffs reached 0.7 mm into its rows with headers down).
+#[test]
+fn no_standoff_stands_in_a_header_row() {
+    use crate::case::{PIN_AIR, PIN_INSET};
+    for board in BOARDS {
+        for pins in Pins::ALL {
+            let spec = CaseSpec { board: Some(board), pins, ..CaseSpec::default() }.board_applied();
+            let inset = if pins == Pins::Down { 0.0 } else { PIN_INSET };
+            for hole in spec.holes() {
+                let r = spec.standoff_diameter_of(&hole) / 2.0;
+                for z in spec.rows() {
+                    let dx = (z.x0 + inset - hole.x).max(hole.x - z.x1 + inset).max(0.0);
+                    let dy = (z.y0 + inset - hole.y).max(hole.y - z.y1 + inset).max(0.0);
+                    assert!((dx * dx + dy * dy).sqrt() >= r + PIN_AIR - 0.011, "{} {:?} hole {}", board.id, pins, hole.number);
+                }
+            }
+        }
+    }
+    // the Nano with its headers down: its four pins stand too near the rows and go unused
+    let nano = Board::find("nano-classic").unwrap();
+    assert_eq!(CaseSpec { board: Some(nano), pins: Pins::Down, ..CaseSpec::default() }.board_applied().holes().len(), 0);
+    assert_eq!(CaseSpec { board: Some(nano), pins: Pins::Up, ..CaseSpec::default() }.board_applied().holes().len(), 4);
+}
+
+/// A board of the catalogue whose holes are too near its edge for the clearance asked: the
+/// refusal names the clearance, which the person can change, not the board's holes, which are
+/// greyed (the review of 2026-12-05, S2).
+#[test]
+fn a_catalogue_board_s_refusal_names_a_field_that_is_open() {
+    let b = Board::find("lolin-s2-mini").unwrap();
+    let spec = CaseSpec { board: Some(b), screw: b.screw(), ..CaseSpec::default() }.with(&crate::field::CLEARANCE, 0.2);
+    let r = spec.settled().unwrap_err();
+    assert_eq!(r.field, "clearance");
+    assert!(r.message.starts_with("Clearance round the board 0.2 mm is too small for the holes of the LOLIN S2 mini (hole 1 across 22.9 mm is too large for M2 screws"), "{}", r.message);
+    let (_, range) = r.message.rsplit_once(": use ").unwrap();
+    let least: f64 = range.split(' ').next().unwrap().parse().unwrap();
+    assert!(spec.with(&crate::field::CLEARANCE, least).settled().is_ok());
+    assert!(spec.with(&crate::field::CLEARANCE, least - 0.01).settled().is_err());
+    // over every board, every refusal at the smallest clearance names an open field
+    let set = ["board_length", "board_width", "overhang", "hole_diameter", "holes", "hole_list", "hole_spacing_along", "hole_spacing_across", "hole_offset_along", "hole_offset_across"];
+    for board in BOARDS {
+        for pins in Pins::ALL {
+            let spec = case_for(board, pins, Addon::None).with(&crate::field::CLEARANCE, 0.2);
+            if let Err(r) = spec.settled() {
+                assert!(!set.contains(&r.field), "{} {:?}: {}", board.id, pins, r.message);
+            }
+        }
+    }
+}
+
+/// A board's own connector opening, in a group cut over a standoff, is not told to raise its
+/// lower edge, which would leave the connector behind the wall (the review of 2026-12-05, F4):
+/// the refusal leaves the advice out for a group that holds one (`is_connector_opening`).
+#[test]
+fn a_board_s_connector_openings_are_known_as_such() {
+    use crate::opening::Opening;
+    let pi = Board::find("raspberry-pi-4b").unwrap();
+    let spec = case_for(pi, Pins::Up, Addon::None).settled().unwrap();
+    let own = pi.openings(spec.board_thickness());
+    assert!(own.iter().all(|o| spec.is_connector_opening(o)));
+    // one moved, raised or widened is the person's
+    let usb = own[0];
+    for o in [Opening { position: usb.position + 1.0, ..usb }, Opening { above: usb.above + 0.5, ..usb }, Opening { width: usb.width + 1.0, ..usb }] {
+        assert!(!spec.is_connector_opening(&o));
+    }
+    // a case of one's own board has none
+    assert!(!CaseSpec::default().is_connector_opening(&usb));
+}

@@ -59,6 +59,9 @@ pub const PIN_BELOW: f64 = 2.0;
 pub const PIN_PLAY: f64 = 0.2;
 /// The wall of plastic round a locating pin's hole that its standoff has (on each side).
 pub const PIN_STANDOFF_WALL: f64 = 1.1;
+/// The least wall round a locating pin where a standoff is narrowed beside a header row: two
+/// lines of a 0.4 mm nozzle.
+pub const PIN_LEAST_WALL: f64 = 0.8;
 /// How far a header row's outer pins' tails lie inside its outline: half the 2.54 mm pitch less
 /// half a 0.64 mm square pin.
 pub const PIN_INSET: f64 = 0.95;
@@ -649,7 +652,7 @@ impl CaseSpec {
     pub fn standoff_diameter_of(&self, hole: &Hole) -> f64 {
         let full = self.standoff_diameter();
         let inset = if self.pins == Pins::Down { 0.0 } else { PIN_INSET };
-        let least = if self.pins() { full } else { self.screw_sizes().clearance + 2.0 * PIN_STANDOFF_WALL };
+        let least = self.least_standoff_diameter();
         let mut d = full;
         for z in self.rows() {
             let (x0, x1, y0, y1) = (z.x0 + inset, z.x1 - inset, z.y0 + inset, z.y1 - inset);
@@ -661,6 +664,17 @@ impl CaseSpec {
             }
         }
         d.max(least)
+    }
+
+    /// The thinnest a standoff is narrowed to beside a header row: round a screw's clearance
+    /// hole 1.1 mm of wall, round a locating pin 0.8 mm (the review of 2026-12-05, S3: the
+    /// Nano's pin standoffs stood in its rows' plastic with headers down).
+    pub fn least_standoff_diameter(&self) -> f64 {
+        if self.pins() {
+            self.pin_diameter() + 2.0 * PIN_LEAST_WALL
+        } else {
+            self.screw_sizes().clearance + 2.0 * PIN_STANDOFF_WALL
+        }
     }
 
     /// A place on the board in the frame of the corner it is nearest (the near one when it is
@@ -969,8 +983,12 @@ impl CaseSpec {
     /// How far a presser and a ledge reach from their wall: to the board's edge, and
     /// `SUPPORT_HOLD` and the clearance beyond it, so that a board slid the clearance away
     /// still lies `SUPPORT_HOLD` on it. Both end walls have the same margin unless one grew.
+    /// Never past the middle between its wall and the one opposite: with a large clearance
+    /// round a small board the two would cross, and the reply's volumes would count the
+    /// crossing twice (the review of 2026-12-05, F3b: a board 11.31 long with clearance 10).
     pub fn support_reach_at(&self, wall: usize) -> f64 {
-        self.margin(wall) + SUPPORT_HOLD + self.clearance()
+        let between = if wall == LEFT || wall == RIGHT { self.inside_length() } else { self.inside_width() };
+        (self.margin(wall) + SUPPORT_HOLD + self.clearance()).min(between / 2.0)
     }
 
     /// The pressers and ledges: the wall and the centre along it from the board's corner.
@@ -1145,8 +1163,20 @@ impl CaseSpec {
     /// reply says so. Not with a board stacked over the board: the columns end on that.
     pub fn hole_by_a_header(&self, (x, y): (f64, f64)) -> bool {
         let Some(board) = self.board else { return false };
-        if board.hole_diameter < PIN_BELOW || self.addon.stacked() {
+        if self.addon.stacked() {
             return false;
+        }
+        if board.hole_diameter < PIN_BELOW {
+            // a locating pin: nothing over it; the thinnest standoff under it must keep clear
+            // of the row's plastic (headers down) or its pins' tails (headers up)
+            let spec = self.with(&field::HOLE_DIAMETER, board.hole_diameter);
+            let inset = if self.pins == Pins::Down { 0.0 } else { PIN_INSET };
+            let under = spec.least_standoff_diameter() / 2.0 + PIN_AIR;
+            return self.rows().iter().any(|z| {
+                let dx = (z.x0 + inset - x).max(x - z.x1 + inset).max(0.0);
+                let dy = (z.y0 + inset - y).max(y - z.y1 + inset).max(0.0);
+                (dx * dx + dy * dy).sqrt() < under - 1e-9
+            });
         }
         let screw = if board.screws_that_fit().contains(&self.screw) { self.screw } else { board.screw() };
         let reach = screw.sizes().column / 2.0 + PIN_AIR;
@@ -1280,6 +1310,49 @@ impl CaseSpec {
     /// decided before anything is built: each field's range in the dialog's order, then the
     /// rules that tie fields together. The layout is decided later, with the openings.
     pub fn settled(&self) -> Result<CaseSpec, Refusal> {
+        let refusal = match self.settled_as_given() {
+            Ok(spec) => return Ok(spec),
+            Err(refusal) => refusal,
+        };
+        // a board of the catalogue sets its fields, which the dialog greys: a refusal of one of
+        // them is told as the clearance or the screw that would do (the review of 2026-12-05, S2)
+        let Some(board) = self.board else { return Err(refusal) };
+        let set = [
+            field::BOARD_LENGTH.key, field::BOARD_WIDTH.key, field::OVERHANG.key, field::HOLE_DIAMETER.key, field::HOLES_KEY, field::HOLE_LIST_KEY,
+            field::HOLE_SPACING_ALONG.key, field::HOLE_SPACING_ACROSS.key, field::HOLE_OFFSET_ALONG.key, field::HOLE_OFFSET_ACROSS.key,
+        ];
+        let thickness_set = refusal.field == field::BOARD_THICKNESS.key && board.thickness.is_some();
+        if !set.contains(&refusal.field) && !thickness_set {
+            return Err(refusal);
+        }
+        let why = refusal.message.split(": use ").next().unwrap_or(&refusal.message).to_string();
+        let mut why_lower = why.clone();
+        if let Some(first) = why_lower.get(0..1) {
+            why_lower = first.to_lowercase() + &why_lower[1..];
+        }
+        let c = field::CLEARANCE;
+        let works = |h: i64| self.with(&c, h as f64 / 100.0).settled_as_given().is_ok();
+        let top = hundredths(c.max);
+        if hundredths(self.clearance()) < top && works(top) {
+            // the least clearance that does, above the one asked
+            let (mut bad, mut good) = (hundredths(self.clearance()), top);
+            while good - bad > 1 {
+                let mid = (bad + good) / 2;
+                if works(mid) { good = mid } else { bad = mid }
+            }
+            return Err(c.refuse(self.clearance(), &format!("too small for the holes of the {} ({why_lower})", board.name), &range_text(good as f64 / 100.0, c.max)));
+        }
+        let smaller: Vec<&str> = board.screws_that_fit().into_iter().filter(|s| s.nominal() < self.screw.nominal() && CaseSpec { screw: *s, sizes: None, ..*self }.settled_as_given().is_ok()).map(|s| s.name()).collect();
+        if !smaller.is_empty() {
+            return Err(Refusal {
+                field: field::BOARD_SCREW_KEY,
+                message: format!("{} {} is too large for the holes of the {} ({why_lower}): use {}.", field::BOARD_SCREW_TITLE, self.screw.name(), board.name, smaller.join(" or ")),
+            });
+        }
+        Err(Refusal { field: refusal.field, message: format!("{why}: the {} cannot be held this way; choose {} to change its numbers.", board.name, board.custom_from()) })
+    }
+
+    fn settled_as_given(&self) -> Result<CaseSpec, Refusal> {
         let mut spec = CaseSpec { layout: Layout::default(), ..self.board_applied().rounded() };
         for field in &FIELDS {
             if let Err(refusal) = field.check(spec.value(field)) {

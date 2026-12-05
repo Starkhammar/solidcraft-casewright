@@ -50,7 +50,9 @@ fn case(rng: &mut Rng, kind: HoleKind) -> CaseSpec {
         set("hole_spacing_across", width - oc - rng.between(2.0, 9.0));
         set("standoff_height", rng.between(3.0, 10.0));
         set("room_above", rng.between(8.0, 30.0));
-        set("clearance", rng.between(0.5, 3.0));
+        // now and then a large clearance (round small boards on pins too: the review of
+        // 2026-12-05, F3b)
+        set("clearance", if rng.chance(15) { rng.between(3.0, 10.0) } else { rng.between(0.5, 3.0) });
         set("wall", rng.between(1.8, 4.0));
         set("floor", rng.between(1.4, 3.0));
         set("top", rng.between(1.2, 3.0));

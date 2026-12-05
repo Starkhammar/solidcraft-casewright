@@ -715,14 +715,16 @@ impl CaseSpec {
         if self.addon.stacked() {
             let screw = self.screw.name();
             let through = self.floor() + self.standoff_height() + self.board_thickness() + self.stack() + crate::case::FOOT_GAP;
+            let column = self.columns().into_iter().find(|c| c.hole.is_some());
+            let pilot = column.map_or(0.0, |c| self.pilot_of(&c));
+            let need = crate::screws::ScrewNeed::new(1, self.screw, true, through, pilot);
             notes.push(format!(
-                "The {} stands on spacers {} mm long at the board's holes (print them or buy {screw} spacers); the screws from below go through floor, standoff, both boards and a spacer ({} mm) and then up to {} mm into the column: use {screw} screws {} to {} mm long.",
+                "The {} stands on spacers {} mm long at the board's holes (print them or buy {screw} spacers); the screws from below go through floor, standoff, both boards and a spacer ({} mm) and then up to {} mm into the column: use {screw} screws {}.",
                 self.addon.name(),
                 shown(self.addon_spacing()),
                 shown(through),
-                shown(self.holes().iter().filter_map(|h| match h.fix { Fix::Column(_) => Some(h.number), _ => None }).next().and_then(|n| self.columns().into_iter().find(|c| c.hole == Some(n))).map_or(0.0, |c| self.pilot_of(&c))),
-                shown((through + 3.0).ceil()),
-                shown((through + 6.0).ceil().min(through + 10.0)),
+                shown(pilot),
+                need.lengths(),
             ));
         }
         notes

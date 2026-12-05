@@ -1,0 +1,94 @@
+{
+  "description": "A tiny board on one locating pin with a large clearance (the review of 2026-12-05, F3b): the reply's volumes are the built ones.",
+  "entry": "create",
+  "params": {
+    "board_length": 11.31,
+    "board_width": 12.35,
+    "board_screw": "M2.5",
+    "holes": "list",
+    "hole_list": "1.56, 1.91",
+    "hole_diameter": 1.99,
+    "clearance": 10
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
+          "x": 12.0,
+          "y": 17.95,
+          "z": 7.0
+        },
+        "case": "c1",
+        "component": "c1 Case 35.31 x 42.3 x 26.6",
+        "cover": "c1 Cover",
+        "holes": [
+          {
+            "across": 1.91,
+            "along": 1.56,
+            "held_by": "locating pin",
+            "hole": 1
+          }
+        ],
+        "notes": [
+          "The board's holes are under 2 mm: each standoff carries a locating pin 1.79 mm thick instead of a screw.",
+          "The cover is held by columns in the case's front left and front right corners, with M2.5 screws from below through the base's corners, since the board's holes give no two columns 5.66 mm or more apart along it. For them, the case is 5.95 mm larger at the Front wall.",
+          "The board is held by fewer than two screws: it rests on 2 ledges and is held down by 2 pressers that come to 0.2 mm above it, on the Left wall at 6.18 mm across and on the Right wall at 6.18 mm across from the board's corner."
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 35.31,
+          "width": 42.3
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 6164.707137,
+          "cover": 9529.876235
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 6164.707137,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -6.775594109508478e-15
+            ],
+            "max": [
+              35.31,
+              42.3,
+              10.100000000000001
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 9529.876235,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              35.31,
+              42.3,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

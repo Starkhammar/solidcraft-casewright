@@ -635,6 +635,14 @@ impl CaseSpec {
         nearest.0
     }
 
+    /// Whether an opening is the one Create Case made for a connector of the case's board.
+    pub fn is_connector_opening(&self, o: &Opening) -> bool {
+        let Some(board) = self.board else { return false };
+        board.openings(self.board_thickness()).iter().any(|c| {
+            c.wall == o.wall && hundredths(c.position) == hundredths(o.position) && hundredths(c.width) == hundredths(o.width) && hundredths(c.above) == hundredths(o.above)
+        })
+    }
+
     /// Whether an opening as it is has a place on its wall, on its own (`wall_places`).
     pub fn wall_fits(&self, o: &Opening, openings: &[Opening]) -> bool {
         !self.wall_places(o, openings).is_empty()
@@ -851,7 +859,11 @@ impl CaseSpec {
                     .iter()
                     .map(|o| if group.numbers.contains(&o.number) && hundredths(o.above) < hundredths(top) { Opening { above: top, ..*o } } else { *o })
                     .collect();
+                // not for a group with a board's own connector opening: raising it would leave
+                // the connector behind the wall (the review of 2026-12-05, F4)
+                let has_connector = openings.iter().any(|o| group.numbers.contains(&o.number) && self.is_connector_opening(o));
                 let lower = match self.checked_plan(&raised) {
+                    _ if has_connector => String::new(),
                     Some(Err(_)) => String::new(),
                     _ if one.is_some() => format!(", or a lower edge of {} mm or more above the board", shown(top)),
                     _ => format!(", or a lower edge of {} mm or more above the board for each of them", shown(top)),
