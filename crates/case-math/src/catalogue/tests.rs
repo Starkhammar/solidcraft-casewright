@@ -42,7 +42,7 @@ fn every_board_has_its_numbers_and_a_quality_in_its_choice() {
     let pi4 = Board::find("raspberry-pi-4b").unwrap();
     assert_eq!(pi4.choice(), "Raspberry Pi 4 Model B (complete)");
     let count = |q: Quality| BOARDS.iter().filter(|b| b.quality == q).count();
-    assert_eq!((count(Quality::Complete), count(Quality::SizeAndHoles), count(Quality::Typical)), (12, 30, 2));
+    assert_eq!((count(Quality::Complete), count(Quality::SizeAndHoles), count(Quality::Typical)), (11, 31, 2));
 }
 
 #[test]
@@ -306,4 +306,27 @@ fn the_reviewed_values_are_the_makers() {
     let i2c = connector("lolin-d1-mini", "I2C socket");
     assert_eq!((i2c.wall, i2c.centre), (Wall::Front, 3.7));
     assert_eq!(d1.corner_radius, 1.0);
+}
+
+/// The review of 2026-12-05, S2: the clearance a catalogue board's refusal suggests builds with
+/// the board's own openings (the Pico without headers at 0.2: 0.85, not 0.75).
+#[test]
+fn a_suggested_clearance_builds_with_the_board_s_openings() {
+    let mut checked = 0;
+    for board in BOARDS {
+        for pins in board.pins_offered() {
+            let spec = CaseSpec { board: Some(board), pins, ..CaseSpec::default() }.with(&crate::field::CLEARANCE, 0.2);
+            let Err(refusal) = spec.settled() else { continue };
+            if refusal.field != crate::field::CLEARANCE.key {
+                continue;
+            }
+            let least: f64 = refusal.message.rsplit_once(": use ").unwrap().1.split(" to ").next().unwrap().parse().unwrap();
+            let settled = spec.with(&crate::field::CLEARANCE, least).settled().unwrap();
+            assert!(settled.layout(&board.openings(settled.board_thickness())).is_ok(), "{} {pins:?}: {}", board.id, refusal.message);
+            checked += 1;
+        }
+    }
+    assert!(checked > 0);
+    let pico = CaseSpec { board: Board::find("raspberry-pi-pico"), pins: Pins::None, ..CaseSpec::default() }.with(&crate::field::CLEARANCE, 0.2);
+    assert!(pico.settled().unwrap_err().message.ends_with("use 0.85 to 10 mm."), "{}", pico.settled().unwrap_err().message);
 }

@@ -1,0 +1,115 @@
+{
+  "description": "A D1 mini with 6 mm of extra room at the Left and Back: the corner column stands in it, no wall grows, and Add Opening opens the reset button by name (the review of 2026-12-05).",
+  "entry": "opening",
+  "design": "d1-mini-extra-room.sc",
+  "params": {
+    "connector": "Reset button"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
+          "x": 9.0,
+          "y": 3.0,
+          "z": 7.0
+        },
+        "case": "c1",
+        "component": "c1 Case 46.3 x 37.4 x 26.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "The cover is held by a column in the case's front left corner, with M2 screws from below through the base's corners, since the board's holes give no two columns 17.15 mm or more apart along it. It stands in the extra room at the Left wall."
+        ],
+        "opening": 3,
+        "openings": [
+          {
+            "above": -1.9,
+            "height": 7.0,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 12.7,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Left",
+            "width": 12.5
+          },
+          {
+            "above": -1.0,
+            "height": 4.95,
+            "made": "notch in base and cover",
+            "number": 2,
+            "position": 3.7,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Front",
+            "width": 6.25
+          },
+          {
+            "above": -1.7,
+            "height": 5.0,
+            "made": "notch in base and cover",
+            "number": 3,
+            "position": 3.65,
+            "rounding": 2.5,
+            "shape": "round",
+            "wall": "Back",
+            "width": 5.0
+          }
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 46.3,
+          "width": 37.4
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 5919.081939,
+          "cover": 9547.186266
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 5919.081939,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              -5.551115123125783e-17,
+              -1.6744347256641704e-15
+            ],
+            "max": [
+              46.3,
+              37.4,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 9547.186266,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              -5.551115123125783e-17,
+              8.6
+            ],
+            "max": [
+              46.3,
+              37.4,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

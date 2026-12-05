@@ -29,7 +29,7 @@
         },
         "volume_mm3": {
           "base": 18945.157548,
-          "cover": 34048.367143
+          "cover": 38463.655777
         }
       }
     },
@@ -56,7 +56,7 @@
         {
           "name": "c1 Cover",
           "closed": true,
-          "volume_mm3": 34048.367143,
+          "volume_mm3": 38463.655777,
           "bbox": {
             "min": [
               0.0,

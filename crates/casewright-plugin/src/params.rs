@@ -23,6 +23,25 @@ pub fn read_case(raw: &Value) -> Result<CaseSpec, Refusal> {
     read_case_over(raw, &start_of(raw))
 }
 
+/// Edit Case's fields over a stored case. Another board (the review of 2026-12-05, N7) starts
+/// from what it sets, over the case's own walls, floor, top, place and room: a board of the
+/// catalogue sets its fields as in Create Case; "Custom (from <board>)" starts from the board's
+/// values; Custom and No board keep the case's values. Headers and add-on go back to the
+/// defaults unless given.
+pub fn read_edit(raw: &Value, stored: &CaseSpec) -> Result<CaseSpec, Refusal> {
+    let asked = read_case_over(raw, stored)?;
+    let changed = (asked.board.map(|b| b.id), asked.from.map(|b| b.id), asked.no_board) != (stored.board.map(|b| b.id), stored.from.map(|b| b.id), stored.no_board);
+    if !changed {
+        return Ok(asked);
+    }
+    let mut base = CaseSpec { board: asked.board, from: asked.from, no_board: asked.no_board, pins: Pins::default(), addon: Addon::None, ..*stored };
+    if let Some(board) = asked.from {
+        let start = CaseSpec { board: Some(board), ..base }.board_applied();
+        base = CaseSpec { board: None, from: Some(board), ..start };
+    }
+    read_case_over(raw, &base)
+}
+
 /// What Create Case starts from: the defaults, or for "Custom (from <board>)" the board's own
 /// values (outline, holes, thickness, screw), each then the person's to change (the review of
 /// 2026-12-05, N2: a script that named it got the defaults).

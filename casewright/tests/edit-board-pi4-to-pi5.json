@@ -1,0 +1,205 @@
+{
+  "description": "Edit Case gives a Pi 4 case the Raspberry Pi 5: the Pi 4s connector openings give way to the Pi 5s, the opening of the persons own in the top stays (the review of 2026-12-05, N7).",
+  "entry": "edit",
+  "design": "catalogue-pi4.sc",
+  "params": {
+    "board": "Raspberry Pi 5 (complete)"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 28.53",
+        "cover": "c1 Cover",
+        "merged": [
+          {
+            "openings": [
+              10,
+              11,
+              12
+            ],
+            "wall": "Front"
+          },
+          {
+            "openings": [
+              16,
+              17
+            ],
+            "wall": "Left"
+          },
+          {
+            "openings": [
+              13,
+              14,
+              15
+            ],
+            "wall": "Right"
+          }
+        ],
+        "notes": [
+          "The case's board is now Raspberry Pi 5 (complete). Openings 1, 2, 3, 4, 5, 6, 7 and 8 (the old board's connectors) are gone. Openings 10, 11, 12, 13, 14, 15, 16 and 17 are the new board's connectors.",
+          "Openings 10, 11 and 12 on the Front wall are cut as one notch 40.75 mm wide: the legs of wall between them would be under 4 mm.",
+          "A screw column stands 1.75 mm behind openings 10, 11 and 12 on the Front wall, from 4.95 to 6.25 mm along it: what passes through there must clear it.",
+          "Openings 16 and 17 on the Left wall are cut as one notch 19.67 mm wide: the legs of wall between them would be under 4 mm.",
+          "Openings 13, 14 and 15 on the Right wall are cut as one notch 53.77 mm wide: the legs of wall between them would be under 4 mm.",
+          "The notch of openings 13, 14 and 15 leaves only the corner legs of the Right wall beside it: the wall over it hangs from the strip under the top.",
+          "Room above the board raised from 18 to 18.19 mm for the Raspberry Pi 5's parts and its openings: the case is 28.53 mm high outside."
+        ],
+        "openings": [
+          {
+            "across": 28.0,
+            "height": 10.0,
+            "made": "hole in the top",
+            "number": 9,
+            "position": 40.0,
+            "rounding": 5.0,
+            "shape": "round",
+            "wall": "Top",
+            "width": 10.0
+          },
+          {
+            "above": -1.9,
+            "height": 7.0,
+            "made": "notch in base and cover",
+            "number": 10,
+            "position": 11.2,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Front",
+            "width": 12.5
+          },
+          {
+            "above": -2.3,
+            "height": 8.0,
+            "made": "notch in base and cover",
+            "number": 11,
+            "position": 25.8,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Front",
+            "width": 13.0
+          },
+          {
+            "above": -2.3,
+            "height": 8.0,
+            "made": "notch in base and cover",
+            "number": 12,
+            "position": 39.2,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Front",
+            "width": 13.0
+          },
+          {
+            "above": -0.5,
+            "height": 14.9,
+            "made": "notch in base and cover",
+            "number": 13,
+            "position": 10.2,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 17.43
+          },
+          {
+            "above": -0.5,
+            "height": 17.19,
+            "made": "notch in base and cover",
+            "number": 14,
+            "position": 29.1,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 16.5
+          },
+          {
+            "above": -0.5,
+            "height": 17.03,
+            "made": "notch in base and cover",
+            "number": 15,
+            "position": 47.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 16.5
+          },
+          {
+            "above": -1.08,
+            "height": 5.0,
+            "made": "notch in base and cover",
+            "number": 16,
+            "position": 18.4,
+            "rounding": 0.0,
+            "shape": "round",
+            "wall": "Left",
+            "width": 5.0
+          },
+          {
+            "above": -5.34,
+            "height": 4.0,
+            "made": "notch in base and cover",
+            "number": 17,
+            "position": 28.09,
+            "rounding": 0.0,
+            "shape": "rectangle",
+            "wall": "Left",
+            "width": 14.95
+          }
+        ],
+        "outside": {
+          "height": 28.53,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15124.530935,
+          "cover": 21519.428432
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15124.530935,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              -5.551115123125783e-17,
+              -4.693117523512557e-15
+            ],
+            "max": [
+              91.0,
+              62.0,
+              9.840000000000002
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 21519.428432,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              -5.551115123125783e-17,
+              8.34
+            ],
+            "max": [
+              91.0,
+              62.0,
+              28.53
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

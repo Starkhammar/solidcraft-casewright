@@ -1,0 +1,96 @@
+{
+  "description": "ESP32 DevKit V1 without headers on ledges, 25.26 mm of extra room at the Left: the reply s base volume is the one built (the review of 2026-12-05, N5).",
+  "entry": "create",
+  "params": {
+    "board": "ESP32 DevKit V1, 30 pins (typical)",
+    "headers": "none",
+    "extra_left": 25.26
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board": "ESP32 DevKit V1, 30 pins (typical)",
+        "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
+          "x": 28.26,
+          "y": 8.95,
+          "z": 7.0
+        },
+        "case": "c1",
+        "component": "c1 Case 79.26 x 37.95 x 26.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "The maker of the ESP32 DevKit V1, 30 pins gives no board thickness: the case takes 1.6 mm; measure yours and edit the case if it differs.",
+          "The cover is held by columns in the case's front left and front right corners, with M2.5 screws from below through the base's corners, since the board has no holes. For them, the case is 5.95 mm larger at the Front wall. They stand in the extra room at the Left wall.",
+          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 3.5 and 22.5 mm across and on the Right wall at 3.5 and 22.5 mm across from the board's corner."
+        ],
+        "openings": [
+          {
+            "above": -2.4,
+            "height": 7.5,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 13.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Left",
+            "width": 11.0
+          }
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 79.26,
+          "width": 37.95
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 11665.582103,
+          "cover": 16323.940643
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 11665.582103,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              -3.4988193572167532e-15
+            ],
+            "max": [
+              79.26,
+              37.95,
+              10.100000000000001
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 16323.940643,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              8.6
+            ],
+            "max": [
+              79.26,
+              37.95,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

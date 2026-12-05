@@ -2,7 +2,7 @@
 
 use crate::build::{self, Built};
 use crate::host::{Host, HostError};
-use crate::params::{fields_of, opening_json, read_case, read_case_over, read_opening, read_pick, read_wall, ticked, tidy, Pick};
+use crate::params::{fields_of, opening_json, read_case, read_edit, read_opening, read_pick, read_wall, ticked, tidy, Pick};
 use crate::placement::Design;
 use crate::store::{Store, StoredCase};
 use case_math::field::{POS_X, POS_Y};
@@ -425,13 +425,34 @@ fn edit(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     let mut store = Store::load(host)?;
     let (id, old, _) = find_case(&store, raw)?;
     // an edited case takes this version's screw sizes (Add and Remove Opening keep the stored)
-    let mut asked = read_case_over(raw, &old.spec)?;
+    let mut asked = read_edit(raw, &old.spec)?;
     let older = asked.sizes.take().filter(|sizes| *sizes != asked.screw.sizes());
     let spec = asked.settled()?;
-    let (spec, plan) = spec.layout(&old.openings).map_err(|r| edit_refusal(&r, &old.openings))?;
+    // another board: the old board's connector openings give way to the new one's; the
+    // person's own openings stay where they are (the review of 2026-12-05, N7)
+    let (openings, next, swapped) = board_openings(&old, &spec);
+    let (spec, plan) = spec.layout(&openings).map_err(|r| match &swapped {
+        Some((_, _, own)) if !own.is_empty() && spec.layout(&openings.iter().filter(|o| !own.contains(&o.number)).copied().collect::<Vec<_>>()).is_ok() => {
+            board_refusal(&r, &spec, own)
+        }
+        _ => edit_refusal(&r, &openings),
+    })?;
     let spec = spec.growth_kept();
     let list = host.run("component.list", json!({}))?;
-    let mut reply = rebuild_and_store(host, &mut store, &id, &old, spec, old.openings.clone(), old.next_opening, &plan, raw, &list)?;
+    let mut reply = rebuild_and_store(host, &mut store, &id, &old, spec, openings, next, &plan, raw, &list)?;
+    if let Some((gone, came, _)) = swapped {
+        let mut note = format!("The case's board is now {}.", spec.board_choice());
+        if !gone.is_empty() {
+            note += &format!(" Openings {} (the old board's connectors) are gone.", sentence(&gone));
+        }
+        if !came.is_empty() {
+            note += &format!(" Openings {} are the new board's connectors.", sentence(&came));
+        }
+        match reply["notes"].as_array_mut() {
+            Some(notes) => notes.insert(0, json!(note)),
+            None => reply["notes"] = json!([note]),
+        }
+    }
     if let Some(older) = older {
         let now = spec.screw_sizes();
         let changed: Vec<String> = [("countersink", now.countersink, older.countersink), ("clearance hole", now.clearance, older.clearance), ("pilot hole", now.pilot, older.pilot)]
@@ -471,6 +492,44 @@ fn edit(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
         }
     }
     Ok(reply)
+}
+
+/// The openings after Edit Case, with the next number, and when the board changed: the numbers
+/// of the old board's connector openings taken away, of the new board's added, and of the
+/// person's own kept.
+/// The openings taken away and added (as numbers shown) and the person's own kept.
+type Swapped = (Vec<String>, Vec<String>, Vec<u32>);
+
+fn board_openings(old: &StoredCase, spec: &CaseSpec) -> (Vec<Opening>, u32, Option<Swapped>) {
+    let same = (old.spec.board.map(|b| b.id), old.spec.from.map(|b| b.id), old.spec.no_board) == (spec.board.map(|b| b.id), spec.from.map(|b| b.id), spec.no_board);
+    if same {
+        return (old.openings.clone(), old.next_opening, None);
+    }
+    let (theirs, own): (Vec<Opening>, Vec<Opening>) = old.openings.iter().partition(|o| old.spec.is_connector_opening(o));
+    let mut next = old.next_opening;
+    let mut openings = own.clone();
+    let mut came = Vec::new();
+    if let Some(board) = spec.board {
+        for o in board.openings(spec.board_thickness()) {
+            openings.push(Opening { number: next, ..o });
+            came.push(next.to_string());
+            next += 1;
+        }
+    }
+    let gone = theirs.iter().map(|o| o.number.to_string()).collect();
+    (openings, next, Some((gone, came, own.iter().map(|o| o.number).collect())))
+}
+
+/// A refusal after another board was chosen, when the case has openings of the person's own:
+/// those are what may no longer fit.
+fn board_refusal(refusal: &Refusal, spec: &CaseSpec, own: &[u32]) -> EntryError {
+    let numbers: Vec<String> = own.iter().map(u32::to_string).collect();
+    let which = if own.len() == 1 { format!("opening {} (your own)", numbers[0]) } else { format!("openings {} (your own)", sentence(&numbers)) };
+    let head = refusal.message.split(": use ").next().unwrap_or(&refusal.message).trim_end_matches('.');
+    EntryError::Refused(Refusal {
+        field: case_math::catalogue::BOARD_KEY,
+        message: format!("With the {} the case keeps {which}, and they do not fit: {head}. Remove them first with Remove Opening, or keep the board.", spec.board_choice()),
+    })
 }
 
 /// An opening's refusal as Edit Case gives it: Edit has no opening fields, so what it asks for
@@ -674,6 +733,41 @@ fn list(host: &mut dyn Host) -> Result<Value, EntryError> {
 mod tests {
     use super::*;
     use crate::host::FakeHost;
+
+    /// The review of 2026-12-05, N7: Edit Case's Board. Another board of the catalogue replaces
+    /// the old board's connector openings with its own and keeps the person's; one of the
+    /// person's that no longer fits is named.
+    #[test]
+    fn edit_case_changes_the_board() {
+        let mut host = FakeHost::default();
+        execute(&mut host, "create", &json!({"board": "raspberry-pi-4b"})).unwrap();
+        execute(&mut host, "opening", &json!({"case": "c1", "wall": "Top", "shape": "round", "width": 10, "position": 40, "across": 28})).unwrap();
+        let reply = execute(&mut host, "edit", &json!({"case": "c1", "board": "Raspberry Pi 5 (complete)"})).unwrap();
+        let notes = reply["notes"].as_array().unwrap();
+        assert!(notes[0].as_str().unwrap().starts_with("The case's board is now Raspberry Pi 5 (complete). Openings 1, 2, 3, 4, 5, 6, 7 and 8 (the old board's connectors) are gone. Openings 10, 11"), "{}", notes[0]);
+        let numbers: Vec<u64> = reply["openings"].as_array().unwrap().iter().map(|o| o["number"].as_u64().unwrap()).collect();
+        assert_eq!(numbers[0], 9, "the person's own opening stays");
+        assert_eq!(numbers.len(), 1 + case_math::catalogue::Board::find("raspberry-pi-5").unwrap().connectors.len());
+        // the same board again changes nothing of the openings
+        let again = execute(&mut host, "edit", &json!({"case": "c1", "board": "Raspberry Pi 5 (complete)", "wall": 2.5})).unwrap();
+        assert_eq!(again["openings"].as_array().unwrap().len(), numbers.len());
+        // to Custom (from the Pi 4): its connectors go, its values are the board's
+        let reply = execute(&mut host, "edit", &json!({"case": "c1", "board": "Custom (from Raspberry Pi 4 Model B)"})).unwrap();
+        assert_eq!(reply["openings"].as_array().unwrap().len(), 1);
+        // a person's opening the new board leaves no place for is named
+        let mut host = FakeHost::default();
+        execute(&mut host, "create", &json!({})).unwrap();
+        execute(&mut host, "opening", &json!({"case": "c1", "wall": "Front", "position": 75, "width": 10, "above": 5, "height": 5})).unwrap();
+        let refusal = execute(&mut host, "edit", &json!({"case": "c1", "board": "Raspberry Pi Pico, Pico W, Pico 2 (complete)"})).unwrap_err();
+        let EntryError::Refused(r) = refusal else { panic!() };
+        assert_eq!(r.field, "board");
+        assert!(r.message.starts_with("With the Raspberry Pi Pico, Pico W, Pico 2 (complete) the case keeps opening 1 (your own), and they do not fit"), "{}", r.message);
+        // a Custom (from) case with the board's holes as a pattern: the spacing's message
+        let mut host = FakeHost::default();
+        execute(&mut host, "create", &json!({"board": "Custom (from Raspberry Pi 4 Model B)", "holes": "rectangular pattern"})).unwrap();
+        let EntryError::Refused(r) = execute(&mut host, "edit", &json!({"case": "c1", "board_length": 60})).unwrap_err() else { panic!() };
+        assert_eq!(r.field, "hole_spacing_along");
+    }
 
     fn created(host: &mut FakeHost, params: Value) -> Value {
         execute(host, "create", &params).unwrap()
@@ -1097,7 +1191,7 @@ mod tests {
                         "standoff_height": 9.0_f64.max(board.least_standoff(case_math::catalogue::Pins::Down, 1.6)), "addon_spacing": 16});
                     let mut host = FakeHost::default();
                     let reply = execute(&mut host, "create", &params).unwrap_or_else(|e| panic!("{params}: {e:?}"));
-                    assert_eq!(reply["openings"].as_array().map_or(0, Vec::len), board.connectors.len(), "{}", board.id);
+                    assert_eq!(reply["openings"].as_array().map_or(0, Vec::len), board.connectors.len() - board.on_request.len(), "{}", board.id);
                     if host.calls.len() > heaviest.0 {
                         heaviest = (host.calls.len(), format!("{} {headers} {addon}", board.id));
                     }

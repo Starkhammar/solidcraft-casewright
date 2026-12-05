@@ -591,12 +591,15 @@ impl CaseSpec {
             if grow <= 0.0 {
                 continue;
             }
-            // the strip, and the wall's straight part along it within the board's edge
+            // the strip, and the wall's straight part along it within the board's edge; the stop
+            // stands STOP_SHY off the wall, so that an opening's cut (which reaches just past the
+            // wall's inside) never takes a sliver of it (the review of 2026-12-05, N5)
+            let shy = STOP_SHY;
             let (strip, lo, hi, along_x) = match wall {
-                FRONT => (Rect { x0: inside.x0, x1: inside.x1, y0: inside.y0, y1: inside.y0 + grow }, bx, bx + length, true),
-                BACK => (Rect { x0: inside.x0, x1: inside.x1, y0: inside.y1 - grow, y1: inside.y1 }, bx, bx + length, true),
-                LEFT => (Rect { x0: inside.x0, x1: inside.x0 + grow, y0: inside.y0, y1: inside.y1 }, by, by + width, false),
-                _ => (Rect { x0: inside.x1 - grow, x1: inside.x1, y0: inside.y0, y1: inside.y1 }, by, by + width, false),
+                FRONT => (Rect { x0: inside.x0, x1: inside.x1, y0: inside.y0 + shy, y1: inside.y0 + grow }, bx, bx + length, true),
+                BACK => (Rect { x0: inside.x0, x1: inside.x1, y0: inside.y1 - grow, y1: inside.y1 - shy }, bx, bx + length, true),
+                LEFT => (Rect { x0: inside.x0 + shy, x1: inside.x0 + grow, y0: inside.y0, y1: inside.y1 }, by, by + width, false),
+                _ => (Rect { x0: inside.x1 - grow, x1: inside.x1 - shy, y0: inside.y0, y1: inside.y1 }, by, by + width, false),
             };
             let (w0, w1) = if along_x { (inside.x0, inside.x1) } else { (inside.y0, inside.y1) };
             let half = (STOP_LENGTH / 2.0).min((hi - lo) / 2.0);
@@ -720,15 +723,22 @@ impl CaseSpec {
 
     /// The board's holes, each with how it is held.
     pub fn holes(&self) -> Vec<Hole> {
+        let mut no_extra = *self;
+        for f in [&field::EXTRA_FRONT, &field::EXTRA_BACK, &field::EXTRA_LEFT, &field::EXTRA_RIGHT] {
+            no_extra.values[f.index] = 0.0;
+        }
         self.hole_points()
             .into_iter()
             .enumerate()
             .map(|(i, (x, y))| {
                 let corner = self.corner_of(x, y);
+                // how a column is held is chosen as without extra room: a block or web then
+                // reaches across the strip, and the board's openings, laid out for that, still
+                // fit (the review of 2026-12-05, N4)
                 let fix = if self.pins() {
                     Fix::Pin
                 } else {
-                    match self.hold(&corner) {
+                    match self.hold(&no_extra.corner_of(x, y)) {
                         Some(hold) => Fix::Column(hold),
                         None => Fix::FromAbove,
                     }
@@ -1369,18 +1379,35 @@ impl CaseSpec {
             why_lower = first.to_lowercase() + &why_lower[1..];
         }
         let c = field::CLEARANCE;
-        let works = |h: i64| self.with(&c, h as f64 / 100.0).settled_as_given().is_ok();
+        // what does is what builds: settled, and laid out with the board's own openings (the
+        // review of 2026-12-05, S2: the least clearance settled was refused at the Pico's USB)
+        let builds = |spec: CaseSpec| spec.settled_as_given().is_ok_and(|s| s.layout(&board.openings(s.board_thickness())).is_ok());
+        let settles = |h: i64| self.with(&c, h as f64 / 100.0).settled_as_given().is_ok();
+        let works = |h: i64| builds(self.with(&c, h as f64 / 100.0));
         let top = hundredths(c.max);
-        if hundredths(self.clearance()) < top && works(top) {
-            // the least clearance that does, above the one asked
+        if hundredths(self.clearance()) < top && settles(top) {
+            // the least clearance that settles, above the one asked
             let (mut bad, mut good) = (hundredths(self.clearance()), top);
             while good - bad > 1 {
                 let mid = (bad + good) / 2;
-                if works(mid) { good = mid } else { bad = mid }
+                if settles(mid) { good = mid } else { bad = mid }
             }
-            return Err(c.refuse(self.clearance(), &format!("too small for the holes of the {} ({why_lower})", board.name), &range_text(good as f64 / 100.0, c.max)));
+            // then the least from there on that builds with the board's openings: in steps of
+            // 0.05, then to the hundredth
+            let mut at = good;
+            while at <= top && !works(at) {
+                at += 5;
+            }
+            if at <= top {
+                let (mut bad, mut good) = ((at - 5).max(good - 1), at);
+                while good - bad > 1 {
+                    let mid = (bad + good) / 2;
+                    if works(mid) { good = mid } else { bad = mid }
+                }
+                return Err(c.refuse(self.clearance(), &format!("too small for the holes of the {} ({why_lower})", board.name), &range_text(good as f64 / 100.0, c.max)));
+            }
         }
-        let smaller: Vec<&str> = board.screws_that_fit().into_iter().filter(|s| s.nominal() < self.screw.nominal() && CaseSpec { screw: *s, sizes: None, ..*self }.settled_as_given().is_ok()).map(|s| s.name()).collect();
+        let smaller: Vec<&str> = board.screws_that_fit().into_iter().filter(|s| s.nominal() < self.screw.nominal() && builds(CaseSpec { screw: *s, sizes: None, ..*self })).map(|s| s.name()).collect();
         if !smaller.is_empty() {
             return Err(Refusal {
                 field: field::BOARD_SCREW_KEY,
@@ -1689,6 +1716,8 @@ impl CaseSpec {
 
 /// How wide a presser and its ledge are along their wall.
 pub const SUPPORT_WIDTH: f64 = 3.0;
+/// How far a stop stands off its wall's inside (more than an opening's cut reaches past it).
+pub const STOP_SHY: f64 = 0.1;
 /// How far a presser and a ledge reach over and under the board when it has slid the clearance
 /// away from them.
 pub const SUPPORT_HOLD: f64 = 1.0;

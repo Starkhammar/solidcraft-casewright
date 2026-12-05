@@ -160,6 +160,18 @@ A radius whose round inside corners would touch a board with square corners is r
 - **No board** (`CaseSpec::no_board`, the Board choice `No board (inside size only)`): `board_applied` sets clearance, thickness and overhang to 0, no holes, headers or add-on, and the checks of those fields are skipped; the cover is held by corner columns as for a board without holes, with no ledges, pressers or stops.
 - **Fuel.** In the wasm build every `Field` value built in a hot getter costs fuel: `extra(wall)` first built an array of four `Field`s on each call (it is called in every `margin`), which made the layout about 1.7 times dearer (DevKitC edit 6.6 million fuel before Task 9, 8.5 after, 6.7 with an index table). Keep getters to indexes. The hook's place trials for vents are cheap (one `wall_places` and one plan of the person's openings per place); `vents-pi4-back`'s hook needs under 3 million fuel, its run about 6.9 million (twelve slots and the Pi 4's openings in one plan), left to `plugin test` at 10 million.
 
+## The review of 2026-12-05 (Task 8 and 9)
+
+- **N1.** Add Opening's hook offered a wall after `support_filter` tried every quarter millimetre of it against the pressers; on a board without holes at clearance 10 that ran out of the 10 million fuel. `wall_fits` now answers on the first place clear of the pressers as they stand (`support_any`) and moves them only when no place is clear; native test `a_wall_fits_as_its_places_say`, plugin cases `opening-*-no-holes-clearance-10`, pinned in `just hook-check`.
+- **N2.** "Custom (from <board>)" from a script starts from the board's fields (`params::start_of`), then what the script gives.
+- **N3.** Add Opening offers a connector only when the case lays out with its opening; the others are named in the hint with the reason.
+- **N4.** How a column is held (block, web to the end or the side wall) is chosen as without extra room, so a block or web reaches across the strip and the board's openings still fit (`extra_room_never_breaks_a_board_s_own_openings`: every board, each header choice, 1 to 60 mm at each side and above).
+- **N5.** A stop stands `STOP_SHY` (0.1 mm) off its wall: an opening's cut reaches 0.05 past the wall's inside and took a sliver of it, 0.72 mm³ the reply did not count.
+- **N6.** In Create Case a wall the case would grow at is offered for vents when the case then grows elsewhere and builds.
+- **N7.** Edit Case has the Board field. Another board replaces the openings of the old board's connectors (`is_connector_opening`) with the new board's; the person's own stay, and if they no longer fit the refusal names them.
+- **S2.** The clearance a catalogue board's refusal suggests is the least that builds with the board's own openings.
+- **D1 mini.** Its reset button is a connector on request (`Board::on_request`): Create Case leaves it closed, Add Opening offers it when it builds. Extra room at a wall of at least the corner columns' growth holds them (`extra_holds_columns`): that wall does not grow and may take openings. With 6 mm at the Left and Back the button opens (`d1-mini-reset-button`).
+
 ## What SolidCraft does that is easy to get wrong
 
 To find out what a command does inside a plugin run (which is not always what it does in `solidcraft-cli run`), build the plugin with `--features probe`: its entry `probe` runs the commands given as `{"steps": [{"command", "params"}]}` and replies with their results and the parameters it got. It needs a manifest of its own that lists the entry and the commands; it is never part of a release.

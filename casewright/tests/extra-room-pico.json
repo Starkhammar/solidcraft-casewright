@@ -1,0 +1,99 @@
+{
+  "description": "Pico with headers up, 30 mm of extra room at the Left (N5).",
+  "entry": "create",
+  "params": {
+    "board": "Raspberry Pi Pico, Pico W, Pico 2 (complete)",
+    "headers": "up",
+    "extra_left": 30
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board": "Raspberry Pi Pico, Pico W, Pico 2 (complete)",
+        "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
+          "x": 33.0,
+          "y": 8.5,
+          "z": 7.0
+        },
+        "case": "c1",
+        "component": "c1 Case 87 x 32.5 x 26",
+        "cover": "c1 Cover",
+        "notes": [
+          "Board screw M2.5 does not pass the 2.1 mm holes of the Raspberry Pi Pico, Pico W, Pico 2: M2 taken.",
+          "The Raspberry Pi Pico, Pico W, Pico 2's hole 1 and 2 and 3 and 4 has no screw: its column would come down on the header row beside it.",
+          "The cover is held by columns in the case's front left and front right corners, with M2 screws from below through the base's corners, since the board has no holes. For them, the case is 5.5 mm larger at the Front wall. They stand in the extra room at the Left wall.",
+          "The board is held by fewer than two screws: it rests on 2 ledges and is held down by 2 pressers that come to 0.2 mm above it, on the Right wall at 4.59 and 16.41 mm across from the board's corner.",
+          "Pressers and ledges were moved from their places (3.5 mm from the board's corners on the end walls) to keep clear of openings, columns or standoffs: 4.59 mm on the Right wall and 16.41 mm on the Right wall.",
+          "The board's Left end is held by a pad from the cover's top that ends 0.2 mm above the part at 2, 10.5 mm on the board (2.73 mm high), and a post under the board at 9 mm along: the pin rows along its long edges leave no room for pressers there."
+        ],
+        "openings": [
+          {
+            "above": -2.38,
+            "height": 7.5,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 10.5,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Left",
+            "width": 11.0
+          }
+        ],
+        "outside": {
+          "height": 26.0,
+          "length": 87.0,
+          "width": 32.5
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 10287.616109,
+          "cover": 13450.573186
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 10287.616109,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              -5.35819112212534e-14
+            ],
+            "max": [
+              87.0,
+              32.5,
+              9.5
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 13450.573186,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              8.0
+            ],
+            "max": [
+              87.0,
+              32.5,
+              26.0
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

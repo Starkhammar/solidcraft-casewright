@@ -17,19 +17,19 @@
         "board_corner": {
           "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
           "x": 2.0,
-          "y": 17.95,
+          "y": 12.0,
           "z": 7.0
         },
         "case": "c1",
-        "component": "c1 Case 84 x 69.95 x 34",
+        "component": "c1 Case 84 x 64 x 34",
         "cover": "c1 Cover",
         "notes": [
-          "The cover is held by columns in the case's front left and front right corners, with M2.5 screws from below through the base's corners, since the case has no board. For them, the case is 5.95 mm larger at the Front wall."
+          "The cover is held by columns in the case's front left and front right corners, with M2.5 screws from below through the base's corners, since the case has no board. They stand in the extra room at the Front wall."
         ],
         "outside": {
           "height": 34.0,
           "length": 84.0,
-          "width": 69.95
+          "width": 64.0
         },
         "position": {
           "x": 0.0,
@@ -43,8 +43,8 @@
           "slots": 12
         },
         "volume_mm3": {
-          "base": 15332.179078,
-          "cover": 25765.443648
+          "base": 14197.514078,
+          "cover": 24194.405648
         }
       }
     },
@@ -54,7 +54,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 15332.179078,
+          "volume_mm3": 14197.514078,
           "bbox": {
             "min": [
               0.0,
@@ -63,7 +63,7 @@
             ],
             "max": [
               84.0,
-              69.95,
+              64.0,
               8.5
             ]
           }
@@ -71,7 +71,7 @@
         {
           "name": "c1 Cover",
           "closed": true,
-          "volume_mm3": 25765.443648,
+          "volume_mm3": 24194.405648,
           "bbox": {
             "min": [
               0.0,
@@ -80,7 +80,7 @@
             ],
             "max": [
               84.0,
-              69.95,
+              64.0,
               34.0
             ]
           }

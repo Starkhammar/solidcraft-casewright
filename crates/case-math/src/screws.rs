@@ -51,7 +51,8 @@ impl ScrewNeed {
     pub fn lengths(&self) -> String {
         let sold: Vec<String> = self.standards().iter().map(|l| shown(*l)).collect();
         match sold.len() {
-            0 if self.shortest <= self.longest => format!("{} to {} mm (no length sold between: shorten a longer one)", shown(self.shortest), shown(self.longest)),
+            0 if self.shortest == self.longest => format!("{} mm (not a length sold: shorten a longer one)", shown(self.shortest)),
+            0 if self.shortest < self.longest => format!("{} to {} mm (no length sold between: shorten a longer one)", shown(self.shortest), shown(self.longest)),
             0 => format!("at most {} mm (the column is too short for 3 mm of thread: raise Room above the board)", shown(self.longest)),
             _ => format!("{} mm", sold.join(" or ")),
         }
@@ -123,7 +124,7 @@ mod tests {
         assert_eq!((need.shortest, need.longest, need.standards()), (25.0, 25.0, vec![25.0]));
         let need = ScrewNeed::new(1, Screw::M3, true, 23.5, 4.6);
         assert_eq!((need.shortest, need.longest), (27.0, 27.0));
-        assert_eq!(need.lengths(), "27 to 27 mm (no length sold between: shorten a longer one)");
+        assert_eq!(need.lengths(), "27 mm (not a length sold: shorten a longer one)");
         let need = ScrewNeed::new(1, Screw::M3, true, 23.5, 3.0);
         assert!(need.lengths().starts_with("at most 26 mm"));
     }

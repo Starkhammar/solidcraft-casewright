@@ -4,7 +4,7 @@
 //! here would fail a script's whole run.
 
 use crate::entries::find_case;
-use crate::params::{case_params, read_case, read_case_over};
+use crate::params::{case_params, read_case, read_edit};
 use crate::store::Store;
 use case_math::catalogue::{connector_choices, Addon, Board, Pins, BOARD_KEY, CONNECTOR_KEY, OWN};
 use case_math::opening::{ABOVE, HEIGHT, NO_VENTS, POSITION, ROUNDING, VENTS_KEY, WIDTH};
@@ -58,7 +58,7 @@ pub fn update_fields(entry: &str, values: &Value, storage: &Value) -> Value {
         reply.insert("case".into(), json!({"hint": format!("Case {id}: {size} outside, {openings}.")}));
         if entry == "edit" {
             if let Value::Object(stored) = case_params(spec) {
-                for (key, value) in stored.into_iter().filter(|(k, _)| k != BOARD_KEY) {
+                for (key, value) in stored {
                     reply.insert(key, json!({"default": value}));
                 }
             }
@@ -66,7 +66,16 @@ pub fn update_fields(entry: &str, values: &Value, storage: &Value) -> Value {
     }
     let asked = match (entry, &found) {
         ("create", _) if values.is_object() => read_case(values).ok().map(|spec| (spec, Vec::new())),
-        ("edit", Some((_, case, _))) => read_case_over(values, &case.spec).ok().map(|spec| (spec, case.openings.clone())),
+        ("edit", Some((_, case, _))) => read_edit(values, &case.spec).ok().map(|spec| {
+            // another board brings its own connector openings, as Edit Case's run does
+            let mut openings: Vec<Opening> = case.openings.iter().filter(|o| spec.board.map(|b| b.id) == case.spec.board.map(|b| b.id) || !case.spec.is_connector_opening(o)).copied().collect();
+            if spec.board.map(|b| b.id) != case.spec.board.map(|b| b.id) {
+                if let Some(b) = spec.board {
+                    openings.extend(b.openings(spec.board_thickness()).into_iter().enumerate().map(|(i, o)| Opening { number: case.next_opening + i as u32, ..o }));
+                }
+            }
+            (spec, openings)
+        }),
         _ => None,
     };
     if let (Some((_, case, _)), "opening") = (&found, entry) {
@@ -107,7 +116,7 @@ fn opening_patches(reply: &mut Map<String, Value>, values: &Value, case: &Stored
                 with.push(Opening { number: case.next_opening, ..o });
                 match kept.layout(&with) {
                     Ok(_) => offered.push(name),
-                    Err(r) => refused.push(format!("{name}: {}", first_sentence(&r.message))),
+                    Err(r) => refused.push(format!("{name}: {}", first_sentence(&r.message).trim_end_matches('.'))),
                 }
             }
             let mut hint = format!("The connectors of the {}", b.name);
@@ -238,7 +247,16 @@ fn live_line(reply: &mut Map<String, Value>, spec: &CaseSpec, openings: &[case_m
     };
     if let Some(laid) = for_vents {
         let own: Vec<Opening> = if openings.is_empty() { laid.board.map(|b| b.openings(laid.board_thickness())).unwrap_or_default() } else { openings.to_vec() };
-        let offered = laid.vents_offered(&own);
+        let mut offered = laid.vents_offered(&own);
+        // a wall the case grew at, while the growth is not yet kept (Create Case): vents there
+        // make it grow elsewhere, which may build (the review of 2026-12-05, N6)
+        if spec.grow_at.is_none() {
+            for (i, wall) in [Wall::Front, Wall::Back, Wall::Left, Wall::Right].into_iter().enumerate() {
+                if laid.layout.grow[i] > 0.0 && laid_out(&CaseSpec { vents: Some(wall), ..*spec }, openings, true).is_ok() {
+                    offered.push(wall);
+                }
+            }
+        }
         let mut choices = vec![NO_VENTS.to_string()];
         let mut left = Vec::new();
         for place in VENT_PLACES {
@@ -260,7 +278,7 @@ fn live_line(reply: &mut Map<String, Value>, spec: &CaseSpec, openings: &[case_m
         }
         Err(refusal) => {
             patch(reply, line, json!({"hint": cut(&refusal.message)}));
-            if is_case_field(refusal.field) && !(edit && refusal.field == BOARD_KEY) {
+            if is_case_field(refusal.field) {
                 patch(reply, refusal.field, json!({"hint": cut(&refusal.message)}));
             }
         }
@@ -279,9 +297,7 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
         patch(reply, field::BOARD_WIDTH.key, json!({"hint": "No board: the inside width."}));
         patch(reply, field::STANDOFF_HEIGHT.key, json!({"hint": "No board: the height of the base's rim above its floor."}));
         patch(reply, field::ROOM_ABOVE.key, json!({"hint": "No board: the inside height above the base's rim."}));
-        if !edit {
-            patch(reply, BOARD_KEY, json!({"choices": Board::choices_shown(None)}));
-        }
+        patch(reply, BOARD_KEY, json!({"choices": Board::choices_shown(None)}));
         let _ = live_line(reply, asked, openings, edit);
         return;
     }
@@ -309,7 +325,7 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
     // pressers and ledges depend on where the headers are: a layout tells
     let on_pressers = applied.board_screws() < 2;
     if let Some(b) = board {
-        let why = if edit { format!("Set by the case's board, {}.", b.choice()) } else { format!("Set by the board, {}: choose {} to change it.", b.choice(), b.custom_from()) };
+        let why = format!("Set by the board, {}: choose {} to change it.", b.choice(), b.custom_from());
         let lock = |reply: &mut Map<String, Value>, key: &str, value: Value| {
             patch(reply, key, json!({"value": value, "default": value, "enabled": false, "hint": why}))
         };
@@ -361,9 +377,7 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
             from(reply, field::BOARD_THICKNESS.key, json!(start.board_thickness()));
         }
     }
-    if !edit {
-        patch(reply, BOARD_KEY, json!({"choices": Board::choices_shown(board.or(spec.from))}));
-    }
+    patch(reply, BOARD_KEY, json!({"choices": Board::choices_shown(board.or(spec.from))}));
     // the headers that work
     let mut offered = Vec::new();
     let mut reasons = Vec::new();
@@ -479,12 +493,13 @@ mod tests {
             (&json!({"default": 3.0}), &json!({"default": "M3"}), &json!({"default": 100.0}))
         );
         assert_eq!(reply["case"], json!({"hint": "Case c2: 93 x 64 x 26.6 mm outside, no openings."}));
-        // every field of the dialog has its default (the case's board is no field of Edit Case),
-        // the add-on's fields are greyed while it has none, and nothing else is patched
-        assert_eq!(reply.as_object().unwrap().len(), case_math::FIELDS.len() + 9);
+        // every field of the dialog has its default (the board too), the add-on's fields are
+        // greyed while it has none, and nothing else is patched
+        assert_eq!(reply.as_object().unwrap().len(), case_math::FIELDS.len() + 10);
+        assert_eq!(reply["board"]["default"], "Custom");
         // the live line under the fields: the outside and the screws
         assert_eq!(reply["rebuild_anyway"], json!({"hint": "Outside 93 x 64 x 26.6 mm; screws: 4 M3 countersunk screws from below, 12 or 14 mm."}));
-        assert!(reply.get("board").is_none());
+        assert_eq!(reply["board"]["choices"].as_array().unwrap().len(), 2 + case_math::catalogue::BOARDS.len());
         assert_eq!(reply["addon_spacing"], json!({"default": 8.0, "enabled": false, "hint": "No add-on chosen."}));
         assert_eq!(reply["headers"], json!({"default": "up"}));
         // by a picked body
@@ -536,7 +551,7 @@ mod tests {
             }
             if let Some(choices) = p.get("choices").and_then(Value::as_array) {
                 let options = properties[key]["enum"].as_array().unwrap();
-                let places: Vec<usize> = choices.iter().map(|c| options.iter().position(|o| o == c).expect("an option")).collect();
+                let places: Vec<usize> = choices.iter().map(|c| options.iter().position(|o| o == c).unwrap_or_else(|| panic!("{key}: {c} is no option"))).collect();
                 assert!(places.windows(2).all(|w| w[0] < w[1]), "{key}: {choices:?}");
                 assert!(!choices.is_empty());
                 if let Some(default) = p.get("default") {
@@ -619,6 +634,24 @@ mod tests {
         assert!(reply["vents"]["hint"].as_str().unwrap().starts_with("Not offered: Front, Back, Left, Right"));
     }
 
+    /// The review of 2026-12-05, N6: in Create Case a wall the case would grow at is offered
+    /// for vents when the case then grows elsewhere and builds; each place offered builds, each
+    /// left out does not.
+    #[test]
+    fn vents_are_offered_exactly_where_they_build() {
+        for given in [json!({"holes": "none"}), json!({"holes": "none", "board_length": 30, "board_width": 20}), json!({"board": "LOLIN D1 mini V4 (size and holes)"})] {
+            let reply = update_fields("create", &given, &json!(null));
+            let offered = reply["vents"]["choices"].as_array().unwrap();
+            for place in ["Top", "Front", "Back", "Left", "Right"] {
+                let mut with = given.clone();
+                with["vents"] = json!(place);
+                let spec = read_case(&with).unwrap();
+                let builds = laid_out(&spec, &[], true).is_ok();
+                assert_eq!(offered.contains(&json!(place)), builds, "{given} {place}");
+            }
+        }
+    }
+
     #[test]
     fn custom_from_a_board_starts_from_its_values_and_leaves_them_free() {
         let reply = update_fields("create", &json!({"board": "Raspberry Pi 4 Model B (complete)"}), &json!(null));
@@ -694,6 +727,25 @@ mod tests {
                 assert!(reply["connector"]["hint"].as_str().unwrap().contains("not offered: "), "{}", reply["connector"]);
             }
         }
+    }
+
+    /// The review of 2026-12-05, D1 mini: its reset button is not opened by Create Case and is
+    /// offered by name when it builds; extra room at the Back of at least the columns' growth
+    /// holds the corner columns there, so the button builds.
+    #[test]
+    fn the_d1_mini_s_reset_button_is_offered_when_it_builds() {
+        let mut host = FakeHost::default();
+        let reply = crate::entries::execute(&mut host, "create", &json!({"board": "LOLIN D1 mini V4 (size and holes)"})).unwrap();
+        assert_eq!(reply["openings"].as_array().unwrap().len(), 2);
+        let offer = update_fields("opening", &json!({}), &storage(&mut host));
+        assert!(!offer["connector"]["choices"].as_array().unwrap().contains(&json!("Reset button")), "{}", offer["connector"]);
+        assert!(offer["connector"]["hint"].as_str().unwrap().contains("Reset button: "), "{}", offer["connector"]);
+        let mut host = FakeHost::default();
+        let made = crate::entries::execute(&mut host, "create", &json!({"board": "LOLIN D1 mini V4 (size and holes)", "extra_left": 6, "extra_back": 6})).unwrap();
+        let offer = update_fields("opening", &json!({}), &storage(&mut host));
+        assert!(offer["connector"]["choices"].as_array().unwrap().contains(&json!("Reset button")), "{} {made}", offer["connector"]);
+        let reply = crate::entries::execute(&mut host, "opening", &json!({"connector": "Reset button"})).unwrap();
+        assert_eq!(reply["openings"].as_array().unwrap().len(), 3);
     }
 
     #[test]

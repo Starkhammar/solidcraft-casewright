@@ -175,10 +175,12 @@ fn edit_case_shows_every_field_of_create_case() {
     let schema = &entry(&manifest, "edit")["input_schema"];
     assert_eq!(schema["x-solidcraft-field-order"], "declared");
     let properties = schema["properties"].as_object().unwrap();
-    assert_eq!(properties.len(), FIELDS.len() + 10, "body, case, the fields, the board screw, the holes, the hole list, the headers, the add-on, the vents, grow at, rebuild anyway");
-    // the board is the case's: another board is another case
-    assert!(properties.get(BOARD_KEY).is_none());
-    let mut keys = vec!["body", "case"];
+    assert_eq!(properties.len(), FIELDS.len() + 11, "body, case, the board, the fields, the board screw, the holes, the hole list, the headers, the add-on, the vents, grow at, rebuild anyway");
+    // the board: Create Case's choices, without a default (the review of 2026-12-05, N7)
+    let create_board = &entry(&manifest, "create")["input_schema"]["properties"][BOARD_KEY];
+    assert_eq!(properties[BOARD_KEY]["enum"], create_board["enum"]);
+    assert!(properties[BOARD_KEY].get("default").is_none());
+    let mut keys = vec!["body", "case", BOARD_KEY];
     keys.extend(FIELDS.iter().map(|f| f.key));
     keys.push("vents");
     keys.push("grow_at");

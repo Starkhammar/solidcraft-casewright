@@ -2,13 +2,13 @@
   "description": "BBC micro:bit V2, chosen from the catalogue (complete numbers): its outline, holes and thickness set by the board, and an opening for each of its 3 connectors made in the same run.",
   "entry": "create",
   "params": {
-    "board": "BBC micro:bit V2 (complete)"
+    "board": "BBC micro:bit V2 (size and holes)"
   },
   "expect": {
     "reply": {
       "result": {
         "base": "c1 Base",
-        "board": "BBC micro:bit V2 (complete)",
+        "board": "BBC micro:bit V2 (size and holes)",
         "case": "c1",
         "component": "c1 Case 57.6 x 48 x 28.6",
         "cover": "c1 Cover",

@@ -766,7 +766,7 @@ impl CaseSpec {
     /// Whether an opening is the one Create Case made for a connector of the case's board.
     pub fn is_connector_opening(&self, o: &Opening) -> bool {
         let Some(board) = self.board else { return false };
-        board.openings(self.board_thickness()).iter().any(|c| {
+        board.all_openings(self.board_thickness()).iter().any(|c| {
             c.wall == o.wall && hundredths(c.position) == hundredths(o.position) && hundredths(c.width) == hundredths(o.width) && hundredths(c.above) == hundredths(o.above)
         })
     }

@@ -94,6 +94,11 @@ FIXTURES = {
                                                run("opening", {"wall": "Left", "position": 30, "width": 8, "above": 4, "height": 4})]),
     # the review of 2026-12-05 (N3): a case started from the Pi 4, none of its connectors open
     "custom-from-pi4.sc": (None, [run("create", {"board": "Custom (from Raspberry Pi 4 Model B)"})]),
+    # the review of 2026-12-05 (N7, D1 mini): a Pi 4 of the catalogue with an opening of the
+    # person's own in its top; a D1 mini with extra room at the Left and Back
+    "catalogue-pi4.sc": (None, [run("create", {"board": "Raspberry Pi 4 Model B (complete)"}),
+                                run("opening", {"wall": "Top", "shape": "round", "width": 10, "position": 40, "across": 28})]),
+    "d1-mini-extra-room.sc": (None, [run("create", {"board": "LOLIN D1 mini V4 (size and holes)", "extra_left": 6, "extra_back": 6})]),
     # a default case whose base and cover the person removed (solid.remove), its component kept
     "bodies-removed.sc": (None, [run("create"), {"command": "solid.remove", "params": {"bodies": ["c1 Base", "c1 Cover"]}}]),
     # a default case tilted 30 degrees about X, and grounded there

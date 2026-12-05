@@ -239,6 +239,8 @@ pub struct Board {
     /// How far a module's antenna stands past the board's far end; it is part of the length.
     pub overhang: f64,
     pub connectors: &'static [Connector],
+    /// Connectors Create Case leaves closed, which Add Opening offers by name.
+    pub on_request: &'static [&'static str],
     pub headers: Headers,
     pub rows: &'static [Zone],
     pub tallest_above: Option<f64>,
@@ -323,7 +325,17 @@ impl Board {
     ///
     /// An opening that would reach past the board's edge (a plug's room at a connector near a
     /// corner) is narrowed to the edge, but never to less than the connector's body and 1 mm.
+    /// The openings Create Case makes: every connector's but those on request, numbered from 1.
     pub fn openings(&self, thickness: f64) -> Vec<Opening> {
+        let mut made: Vec<Opening> = self.all_openings(thickness).into_iter().zip(self.connectors).filter(|(_, c)| !self.on_request.contains(&c.name)).map(|(o, _)| o).collect();
+        for (i, o) in made.iter_mut().enumerate() {
+            o.number = i as u32 + 1;
+        }
+        made
+    }
+
+    /// Every connector's opening, those on request too, numbered from 1 in the catalogue's order.
+    pub fn all_openings(&self, thickness: f64) -> Vec<Opening> {
         self.connectors
             .iter()
             .enumerate()
@@ -344,7 +356,7 @@ impl Board {
     /// The opening for the connector named `name`, numbered `number`, as Create Case makes it.
     pub fn opening_of(&self, name: &str, number: u32, thickness: f64) -> Option<Opening> {
         let at = self.connectors.iter().position(|c| c.name == name)?;
-        Some(Opening { number, ..self.openings(thickness)[at] })
+        Some(Opening { number, ..self.all_openings(thickness)[at] })
     }
 
     /// How the headers may point: up only for headers the maker solders on the top.
