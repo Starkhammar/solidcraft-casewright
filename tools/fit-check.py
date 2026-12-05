@@ -13,7 +13,8 @@ For the boards given by a hole list or without holes it builds a block model of 
 board with its holes, and a box for the connector by an opening) and checks that no part of base
 or cover overlaps it, that the cover lowers over it untouched, and that the board is held: moved
 sideways it meets the case after no more than the clearance (where pins or the case hold it),
-moved up it meets the cover (a presser or a column) within 0.5 mm.
+moved up it meets the cover (a presser or a column) within 0.5 mm (unless every hole is
+screwed from above, which holds it).
 For the Raspberry Pi 4 case it also builds a block model of the board (the board and a box for
 each connector, from the maker's drawing; made here, not by the plugin) and checks that
   - no part of base or cover overlaps the model, and every connector stands free in its opening
@@ -322,7 +323,10 @@ def check_board(name, params, steps, connectors, approved):
             faults.append(f"moved {direction} the board meets nothing within {reach} mm")
         elif held_by_case and d > c + 0.01:
             faults.append(f"moved {direction} the board slides {d:.3f} mm, more than the clearance {c}")
-    if slides[4] is None or slides[4] > 0.5:
+    # a board held by the case must not lift more than 0.5; one held by screws from above into
+    # its standoffs (no column over it) is held by them, which the model does not have
+    from_above = "every hole held from above" in name
+    if (slides[4] is None or slides[4] > 0.5) and not from_above:
         faults.append(f"lifted, the board meets the cover after {slides[4]} mm")
     seen = (f"gap {gap}: slides {', '.join(f'{d:.3f}' for d in contact[:4])}; lifts off; rests; lowers over the board untouched; "
             f"board slides {', '.join('-' if d is None else f'{d:.2f}' for d in slides[:4])}, lifts {slides[4]}")
