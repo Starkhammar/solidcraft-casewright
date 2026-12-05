@@ -267,6 +267,14 @@ pub(crate) fn room_notes(given: &CaseSpec, spec: &CaseSpec) -> Vec<String> {
                 spec.screw.name()
             ));
         }
+        let left: Vec<String> = board.holes.iter().enumerate().filter(|(_, h)| spec.hole_by_a_header(**h)).map(|(k, _)| (k + 1).to_string()).collect();
+        if !left.is_empty() {
+            notes.push(format!(
+                "The {}'s hole {} has no screw: its column would come down on the header row beside it.",
+                board.name,
+                left.join(" and ")
+            ));
+        }
         if board.thickness.is_none() {
             notes.push(format!(
                 "The maker of the {} gives no board thickness: the case takes {} mm; measure yours and edit the case if it differs.",
@@ -951,6 +959,35 @@ mod tests {
             }
         }
         assert_eq!(heaviest, (58, "raspberry-pi-3a-plus \"up\" \"none\"".to_string()));
+        // the heaviest run of a board: its openings and more to twenty, then an edit, for each
+        // board with headers up and down and a stacked add-on where it takes one
+        let mut heaviest = (0, String::new());
+        for board in case_math::catalogue::BOARDS {
+            for (headers, addon) in [("up", "none"), ("down", "none"), ("up", "own board on spacers"), ("up", "HAT"), ("up", "shield")] {
+                let params = json!({"board": board.id, "headers": headers, "addon": addon});
+                let mut host = FakeHost::default();
+                if execute(&mut host, "create", &params).is_err() {
+                    continue;
+                }
+                let mut tries = 0;
+                while host.document["cases"]["c1"]["openings"].as_array().map_or(0, Vec::len) < 20 && tries < 300 {
+                    tries += 1;
+                    let wall = ["Front", "Back", "Left", "Right", "Top"][tries % 5];
+                    let span = if ["Left", "Right"].contains(&wall) { board.width } else { board.length };
+                    let position = span * ((tries * 37) % 100) as f64 / 100.0;
+                    let _ = execute(&mut host, "opening", &json!({"wall": wall, "position": position, "across": board.width * ((tries * 53) % 100) as f64 / 100.0, "width": 2, "above": 6, "height": 2}));
+                }
+                let before = host.calls.len();
+                if execute(&mut host, "edit", &json!({"wall": 2.5})).is_ok() {
+                    let n = host.calls.len() - before;
+                    if n > heaviest.0 {
+                        let count = host.document["cases"]["c1"]["openings"].as_array().map_or(0, Vec::len);
+                        heaviest = (n, format!("{} {headers} {addon}, {count} openings", board.id));
+                    }
+                }
+            }
+        }
+        assert_eq!(heaviest, (73, "raspberry-pi-3a-plus up none, 20 openings".to_string()));
     }
 
     /// The coordinator's decision (2026-12-05): an old case keeps its stored screw sizes

@@ -103,6 +103,121 @@ BOARDS = {
 for name, (params, steps, _) in BOARDS.items():
     WITH_OPENINGS[name] = (params, steps, "board")
 
+# Boards of the catalogue (crates/case-math/src/catalogue/boards.rs), as Create Case makes them
+# with their openings, checked against a block model from the same numbers: the board with its
+# holes, a box for each connector (as deep as typical: the catalogue gives no depth), the pin
+# headers (8.5 high on the side they point to, 2.5 of pin tails on the other), and an add-on
+# on spacers with its parts.
+import re  # noqa: E402
+
+BOARDS_RS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "crates", "case-math", "src", "catalogue", "boards.rs")
+NUM = r"(-?[0-9.]+)"
+
+
+def catalogue():
+    boards = {}
+    for block in open(BOARDS_RS).read().split("    Board {")[1:]:
+        get = lambda key: re.search(rf'\b{key}: ("[^"]*"|[^,\n]+),', block).group(1)
+        board = {"id": get("id").strip('"'), "name": get("name").strip('"'), "length": float(get("length")), "width": float(get("width")),
+                 "thickness": None if get("thickness") == "None" else float(get("thickness")[5:-1]),
+                 "holes": [(float(a), float(b)) for a, b in re.findall(rf"\({NUM}, {NUM}\)", re.search(r"holes: &\[(.*?)\]", block).group(1))],
+                 "hole_diameter": float(get("hole_diameter")), "headers": get("headers").split("::")[1],
+                 "quality": {"Complete": "complete", "SizeAndHoles": "size and holes", "Typical": "typical"}[get("quality").split("::")[1]],
+                 "connectors": [], "rows": []}
+        for c in re.findall(r"Connector \{(.*?)\}", block):
+            field = lambda key: re.search(rf'\b{key}: ("[^"]*"|[^,]+)', c).group(1).strip()
+            board["connectors"].append({"name": field("name").strip('"'), "wall": field("wall").split("::")[1], "plug": field("plug").split("::")[1],
+                                        "centre": float(field("centre")), "width": float(field("width")), "height": float(field("height")),
+                                        "bottom": float(field("bottom")), "under": field("under") == "true", "out": float(field("out"))})
+        for z in re.findall(rf"Zone \{{ x0: {NUM}, x1: {NUM}, y0: {NUM}, y1: {NUM} \}}", block):
+            board["rows"].append(tuple(float(v) for v in z))
+        board["choice"] = f"{board['name']} ({board['quality']})"
+        boards[board["id"]] = board
+    return boards
+
+
+CATALOGUE = catalogue()
+DEPTH = {"UsbA": 17.5, "Ethernet": 21.0}
+# parts the catalogue holds as a press, not as a connector: the DevKitC's module on its shield
+EXTRA = {"esp32-devkitc-v4": [("Module", [28.8, 4.94, 0], [54.3, 22.94, 3.1])]}
+
+
+def catalogue_model(board, params):
+    """The block model of a board of the catalogue, in the world, from the case's reply."""
+    def made(reply):
+        t = params.get("board_thickness", board["thickness"] or 1.6)
+        # the reply gives the board's corner when the case grew; else it is inside wall and
+        # clearance, on the standoffs (raised for what hangs under the board, as the notes say)
+        standoff = params.get("standoff_height", 5)
+        for note in reply.get("notes", []):
+            if note.startswith("Standoff height raised from"):
+                standoff = float(note.split(" to ")[1].split(" mm")[0])
+        inset = params.get("wall", 2) + params.get("clearance", 1)
+        at = reply.get("board_corner") or {"x": params.get("pos_x", 0) + inset, "y": params.get("pos_y", 0) + inset}
+        x0, y0, z0 = at["x"], at["y"], params.get("floor", 2) + standoff + t
+        L, W = board["length"], board["width"]
+        boxes = []
+        for k, c in enumerate(board["connectors"]):
+            depth = DEPTH.get(c["plug"], 6.0)
+            lo_z, hi_z = (-t - c["height"], -t) if c["under"] else (c["bottom"], c["bottom"] + c["height"])
+            a, b = c["centre"] - c["width"] / 2, c["centre"] + c["width"] / 2
+            span = {"Front": ([a, -c["out"]], [b, depth - c["out"]]), "Back": ([a, W + c["out"] - depth], [b, W + c["out"]]),
+                    "Left": ([-c["out"], a], [depth - c["out"], b]), "Right": ([L + c["out"] - depth, a], [L + c["out"], b])}[c["wall"]]
+            boxes.append((f"Part {k + 1} {c['name']}", span[0] + [lo_z], span[1] + [hi_z]))
+        pins = params.get("headers", "up")
+        if board["headers"] != "None" and pins != "none":
+            # the plastic and pins on the side they point to (8.5 high), the pins' tails on the
+            # other (2.5), 0.95 inside the row's outline (the outer pins at 2.54 pitch)
+            i = 0.95
+            for k, (a, b, c, d) in enumerate(board["rows"]):
+                if pins == "up":
+                    boxes.append((f"Header {k + 1}", [a, c, 0], [b, d, 8.5]))
+                    boxes.append((f"Header {k + 1} Tails", [a + i, c + i, -t - 2.5], [b - i, d - i, -t]))
+                else:
+                    boxes.append((f"Header {k + 1}", [a, c, -t - 2.5], [b, d, -t]))
+                    boxes.append((f"Header {k + 1} Pins", [a + i, c + i, -t - 8.5], [b - i, d - i, -t - 2.5]))
+                    boxes.append((f"Header {k + 1} Tails", [a + i, c + i, 0], [b - i, d - i, 2.5]))
+        boxes += EXTRA.get(board["id"], [])
+        steps = [{"command": "solid.box", "params": {"corner": [x0, y0, z0 - t], "length": L, "width": W, "height": t, "name": "Board", "body_name": "Board"}}]
+        for k, (x, y) in enumerate(board["holes"]):
+            steps.append({"command": "solid.hole", "params": {"position": [x0 + x, y0 + y, z0], "diameter": board["hole_diameter"],
+                                                              "depth": t, "targets": ["Board"], "name": f"Board Hole {k + 1}"}})
+        addon = params.get("addon", "none")
+        if addon in ("HAT", "shield"):
+            # the add-on on spacers at the board's holes, as long as the board, with its parts
+            # over all of it but 7 at its edges (the HAT's keep-out round its holes)
+            gap, high = params.get("addon_spacing", 11), params.get("addon_height", 5)
+            length = 65.0 if addon == "HAT" else L
+            for k, (x, y) in enumerate(board["holes"]):
+                boxes.append((f"Spacer {k + 1}", [x - 2, y - 2, 0], [x + 2, y + 2, gap]))
+            boxes.append(("Add-on", [0, 0, gap], [length, W, gap + 1.6]))
+            boxes.append(("Add-on Parts", [7, 7, gap + 1.6], [length - 7, W - 7, gap + 1.6 + high]))
+        for name, lo, hi in boxes:
+            steps.append({"command": "solid.box", "params": {
+                "corner": [x0 + lo[0], y0 + lo[1], z0 + lo[2]], "length": hi[0] - lo[0], "width": hi[1] - lo[1],
+                "height": hi[2] - lo[2], "name": name, "body_name": name, "operation": "join", "targets": ["Board"]}})
+        held_by_case = not board["holes"] or board["hole_diameter"] < 2
+        return steps, held_by_case
+    return made
+
+
+CATALOGUE_CASES = {
+    "catalogue: Pi 4, its header up": ("raspberry-pi-4b", {}),
+    "catalogue: Pi 5, its header up": ("raspberry-pi-5", {}),
+    "catalogue: Uno R3, its headers up": ("uno-r3", {}),
+    "catalogue: Pico, headers up": ("raspberry-pi-pico", {"headers": "up"}),
+    "catalogue: Pico, headers down": ("raspberry-pi-pico", {"headers": "down"}),
+    "catalogue: DevKitC, headers up, held by a pad on the module": ("esp32-devkitc-v4", {"headers": "up"}),
+    "catalogue: DevKitC, headers down": ("esp32-devkitc-v4", {"headers": "down"}),
+    "catalogue: DevKitC, no headers": ("esp32-devkitc-v4", {"headers": "none"}),
+    "catalogue: Nano, held by a pad on its USB": ("nano-classic", {}),
+    "catalogue: Pi 4 with a HAT, parts 12 high": ("raspberry-pi-4b", {"addon": "HAT", "addon_spacing": 11, "addon_height": 12}),
+    "catalogue: Uno R3 with a shield": ("uno-r3", {"addon": "shield", "addon_spacing": 11, "addon_height": 8}),
+}
+for name, (board, extra) in CATALOGUE_CASES.items():
+    WITH_OPENINGS[name] = (dict(extra, board=CATALOGUE[board]["choice"]), [], "catalogue")
+
+
 # Commands run before Create Case, for a case made in a design that is not empty.
 BEFORE = {
     # the review's case: a sub-component moved by 30, 20, 5 and active (the case is made in the
@@ -247,8 +362,10 @@ def board_steps(params, corner, connectors):
     return steps
 
 
-def check_board(name, params, steps, connectors, approved):
-    """A case for a board by a hole list or without holes, checked against a block model of it."""
+def check_board(name, params, steps, connectors, approved, model=None):
+    """A case for a board by a hole list or without holes, checked against a block model of it.
+    `model`, for a board of the catalogue: the reply -> (its block model's steps, whether the
+    case holds it sideways)."""
     gap, c = params.get("joint_gap", 0.2), params.get("clearance", 1)
     run = lambda entry, p: {"command": "plugin.run", "params": {
         "path": PLUGIN, "approval": approved, "entry": entry, "preview": False, "params": p}}
@@ -270,10 +387,15 @@ def check_board(name, params, steps, connectors, approved):
     if at:
         x, y = at["x"], at["y"]
     corner = (x, y, z)
+    held_by_case = params.get("holes") == "none" or params.get("hole_diameter", 3.2) < 2
+    if model:
+        made, held_by_case = model(reply)
+    else:
+        made = board_steps(params, corner, connectors)
     sideways = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]
     script = [{"command": "inspect.measure", "params": {}},
               {"command": "inspect.clearance", "params": {"bodies": ["c1 Base"], "against": ["c1 Cover"]}}]
-    script += board_steps(params, corner, connectors)
+    script += made
     script += [{"command": "inspect.clearance", "params": {"bodies": ["Board"], "against": ["c1 Base", "c1 Cover"]}},
                {"command": "component.from_bodies", "params": {"bodies": ["c1 Cover"]}},
                {"command": "component.from_bodies", "params": {"bodies": ["Board"]}}]
@@ -312,12 +434,12 @@ def check_board(name, params, steps, connectors, approved):
     if contact[5] is None or contact[5] > FOUND_WITHIN:
         faults.append(f"the cover does not rest on the base: pushed down it meets it after {contact[5]} mm")
     if board["overlaps"]:
-        faults.append(f"the case overlaps the board model: {json.dumps(board['overlaps'])[:300]}")
+        faults.append("the case overlaps the board model: " + "; ".join(
+            f"{o['b']} {o['volume_mm3']:.2f} mm3 in {[round(v, 2) for v in o['bbox']['min']]} to {[round(v, 2) for v in o['bbox']['max']]}" for o in board["overlaps"])[:1500])
     touching = [(p["b"], p["first_contact"], p["overlap_intervals"]) for p in lowered["pairs"]
                 if p["first_contact"] is not None or p["overlap_intervals"]]
     if touching:
         faults.append(f"the cover does not lower straight over the board: {touching}")
-    held_by_case = params.get("holes") == "none" or params.get("hole_diameter", 3.2) < 2
     for direction, d in zip(("+X", "-X", "+Y", "-Y"), slides[:4]):
         if d is None:
             faults.append(f"moved {direction} the board meets nothing within {reach} mm")
@@ -330,12 +452,21 @@ def check_board(name, params, steps, connectors, approved):
         faults.append(f"lifted, the board meets the cover after {slides[4]} mm")
     seen = (f"gap {gap}: slides {', '.join(f'{d:.3f}' for d in contact[:4])}; lifts off; rests; lowers over the board untouched; "
             f"board slides {', '.join('-' if d is None else f'{d:.2f}' for d in slides[:4])}, lifts {slides[4]}")
+    pads = [n for n in reply.get("notes", []) if "held by a pad" in n]
+    for note in pads:
+        end = note.split("'s ")[1].split(" end")[0]
+        seen += f"; {end} end held by a pad and a post"
+    if model:
+        seen += f"; {len(reply.get('openings', []))} openings"
     return name, faults, seen
 
 
 def check(name, params, steps, with_model, approved):
     if with_model == "board":
         return check_board(name, params, steps, BOARDS[name][2], approved)
+    if with_model == "catalogue":
+        board = CATALOGUE[CATALOGUE_CASES[name][0]]
+        return check_board(name, params, steps, [], approved, catalogue_model(board, params))
     gap = params.get("joint_gap", 0.2)
     sweep = lambda direction, to, against, step: {"command": "inspect.sweep_clearance", "params": {
         "occurrence": "c1 Cover", "direction": direction, "against": against,

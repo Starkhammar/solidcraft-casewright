@@ -13,6 +13,7 @@ A plugin for the SolidCraft CAD app that makes 3D-printable cases for electronic
 
 | Field | Default | Range |
 |---|---|---|
+| Board | Custom | Custom, or one of 44 boards of the catalogue (below) |
 | Board length, Board width | 85, 56 mm | 10 to 400 mm |
 | Board thickness | 1.6 mm | 0.4 to 5 mm |
 | Holes | rectangular pattern | rectangular pattern, list, none |
@@ -22,8 +23,12 @@ A plugin for the SolidCraft CAD app that makes 3D-printable cases for electronic
 | Board hole diameter | 3.2 mm | 1 to 6 mm; under 2 mm the holes take locating pins |
 | Overhang at the far end | 0 mm | 0 to 30 mm, at most half the board's length less 2 |
 | Board screw | M2.5 | M2, M2.5, M3 |
-| Standoff height | 5 mm | 1 to 50 mm |
-| Room above the board | 16 mm | 5 to 300 mm |
+| Headers | up | none, up, down: the board's pin headers (a board whose maker solders them on its top: up only) |
+| Standoff height | 5 mm | 1 to 50 mm; raised to what hangs under the board, 9 mm for headers down |
+| Room above the board | 16 mm | 5 to 300 mm; raised to the board's tallest part and its openings, and the add-on |
+| Add-on | none | none, HAT, HAT+ over the Active Cooler, Active Cooler, shield, FeatherWing, own board on spacers, fan or heatsink: those that fit the board |
+| Add-on spacing | 8 mm | 0 to 100 mm between the boards; at least 8 for a HAT, 15 over the Active Cooler, 8.5 for a shield |
+| Add-on height | 5 mm | 0 to 200 mm: the add-on's tallest part over it |
 | Clearance round the board | 1 mm | 0.2 to 10 mm |
 | Wall | 2 mm | 1.7 to 10 mm |
 | Floor, Top | 2 mm | 0.8 to 10 mm |
@@ -37,6 +42,10 @@ A plugin for the SolidCraft CAD app that makes 3D-printable cases for electronic
 - The cover must be held by columns at least half the board's length apart. When the holes do not give that (a D1 mini's two holes at one end, or no holes), a column stands in one or two of the case's corners, fused into the corner, with a screw from below through the base's corner; the case grows by the column's size at a wall that has no opening, as little as it can.
 - A board held by fewer than two screws (pins or no holes: ESP32 DevKits, XIAO and the like) rests on ledges at its two ends and is held down by pressers, ribs from the cover's end walls that come to 0.2 mm above it. They move aside for an opening in their wall; when an end wall has no room left, that end is held from the Front and Back walls. **Overhang at the far end** keeps pressers off a part nothing may press on, such as an ESP32 module's antenna past the board's Right end (give the board's length with it). An opening that leaves the pressers no room, or a Top opening over one, is refused with the positions that fit.
 The reply and List Cases say how each hole is held, which corner columns were added and where the pressers are.
+
+**Boards of the catalogue.** Choose a board and the case takes its outline, holes, hole size and (where its maker gives it) thickness, with an opening for each of its connectors made in the same run, sized for the plug's moulding (USB-C 12.5 x 7, micro-USB 11 x 7.5, USB-A and Ethernet as for the Pi 4). The dialog greys what the board sets and offers only the screws its holes pass, the headers and add-ons that work with it, naming the others with the reason. Each board's choice says how good its numbers are: **complete** (13 boards: outline, holes and connectors from the maker's drawing: Raspberry Pi 3 B+, 4 B, 5 and Pico, Arduino Uno R4 Minima and WiFi, Nano, Nano ESP32 and Due, Teensy 4.0 and 4.1, BBC micro:bit V2, STM32 Black Pill), **size and holes** (29: outline and holes from the maker, connectors where found, typical sizes filled in), **typical** (2). Custom keeps every field free.
+- **Pin headers** are kept clear: no presser or ledge comes down on a header row, and with headers down the standoff clears the pins. A board whose rows leave an end no room (an ESP32-DevKitC) is held there by a pad from the cover onto a part (the module's shield, or the connector at that end) and a post under the board.
+- **Add-ons** raise the cover. A HAT, shield, FeatherWing or a board of your own stands on spacers at the board's holes: the columns end on it, and the reply gives the spacer and screw lengths. The Active Cooler and a fan or heatsink only need the room.
 
 The outside is the board, the clearance and the walls: 91 x 62 x 26.6 mm with the defaults. The case stands with its outside corner at Position X, Y and its underside on z = 0, the board's length along X. The bodies are named `c1 Base` and `c1 Cover` (then `c2 ...`), in a component named like `c1 Case 91 x 62 x 26.6`; each has the face it is printed on marked (the base's underside, the cover's top). If another case already stands at the place asked for, the new one is moved along X to the first free place, 10 mm clear, and the reply says so.
 

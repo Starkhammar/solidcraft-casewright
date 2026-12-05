@@ -199,7 +199,7 @@ fn base(host: &mut dyn Host, id: &str, spec: &CaseSpec) -> Result<String, HostEr
         host.run(
             "solid.cylinder",
             json!({
-                "base": point(x, y, spec.floor()), "diameter": mm(spec.standoff_diameter()), "height": mm(spec.standoff_height()),
+                "base": point(x, y, spec.floor()), "diameter": mm(spec.standoff_diameter_of(hole)), "height": mm(spec.standoff_height()),
                 "operation": "join", "targets": [body], "name": format!("{part} Standoff {n}")
             }),
         )?;

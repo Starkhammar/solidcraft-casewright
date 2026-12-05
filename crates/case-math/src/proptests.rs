@@ -109,6 +109,30 @@ pub(crate) fn random_case(rng: &mut Rng) -> CaseSpec {
     spec
 }
 
+/// A random case with, half the time, a board of the catalogue, and any headers and add-on
+/// (offered or not), its spacing and height usual, near or far off.
+pub(crate) fn with_catalogue(rng: &mut Rng, spec: CaseSpec) -> CaseSpec {
+    use crate::catalogue::{Addon, Pins, BOARDS};
+    let board = if rng.chance(50) { Some(&BOARDS[(rng.next() % BOARDS.len() as u64) as usize]) } else { None };
+    let mut spec = CaseSpec { board, pins: rng.pick(&Pins::ALL), addon: rng.pick(&Addon::ALL), ..spec };
+    if let Some(b) = board {
+        if rng.chance(70) {
+            spec.screw = b.screw();
+        }
+    }
+    let spacing = match rng.next() % 3 {
+        0 => spec.addon.spacing(),
+        1 => rng.hundredths(0.0, 20.0),
+        _ => rng.hundredths(0.0, 100.0),
+    };
+    let height = match rng.next() % 3 {
+        0 => spec.addon.parts(),
+        1 => rng.hundredths(0.0, 30.0),
+        _ => rng.hundredths(0.0, 200.0),
+    };
+    spec.with(&crate::field::ADDON_SPACING, spacing).with(&crate::field::ADDON_HEIGHT, height)
+}
+
 /// The numbers in a text, in order ("1e308" read too).
 fn numbers(text: &str) -> Vec<f64> {
     let mut found = Vec::new();
@@ -251,6 +275,69 @@ mod tests {
             }
         }
         assert!(refusals > 10_000 && checked > 50_000, "{refusals} refusals, {checked} values");
+    }
+
+    /// The property above with boards of the catalogue, headers and add-ons: every value a
+    /// refusal suggests is not refused for its field again, every header or add-on a refusal
+    /// names is taken, and a far-out add-on spacing or height is told a range that is taken.
+    #[test]
+    fn every_suggestion_is_accepted_with_boards_headers_and_add_ons() {
+        use crate::catalogue::{Addon, Pins};
+        let mut rng = Rng::new(6122026);
+        let (mut refusals, mut checked, mut named, mut taken) = (0, 0, 0, 0);
+        for _ in 0..20_000 {
+            let base = random_case(&mut rng);
+            let spec = with_catalogue(&mut rng, base);
+            let refusal = match spec.settled() {
+                Ok(settled) => {
+                    taken += 1;
+                    // far-out add-on values
+                    for f in [&crate::field::ADDON_SPACING, &crate::field::ADDON_HEIGHT] {
+                        for far in [f.min - 1000.0, f.max + 1000.0] {
+                            let refusal = spec.with(f, far).settled().expect_err("far out of range");
+                            assert_eq!(refusal.field, f.key, "{far}: {}", refusal.message);
+                            for value in tries(&mut rng, &suggested(&refusal.message).expect("a range")) {
+                                checked += 1;
+                                if let Err(again) = spec.with(f, value).settled() {
+                                    assert_ne!(again.field, f.key, "{}\n  {value} gives: {}", refusal.message, again.message);
+                                }
+                            }
+                        }
+                    }
+                    let _ = settled;
+                    continue;
+                }
+                Err(refusal) => refusal,
+            };
+            refusals += 1;
+            assert_eq!(upside_down(&refusal.message), None, "{}", refusal.message);
+            if refusal.field == Pins::KEY || refusal.field == Addon::KEY {
+                let (_, list) = refusal.message.rsplit_once(": use ").expect("what to use");
+                let pins = refusal.field == Pins::KEY;
+                // headers as "none or up", add-ons as "none, fan or heatsink" (a name with "or")
+                for name in list.trim_end_matches('.').split(", ").flat_map(|n| if pins { n.split(" or ").collect::<Vec<_>>() } else { vec![n] }) {
+                    named += 1;
+                    let again = if refusal.field == Pins::KEY {
+                        CaseSpec { pins: Pins::from_name(name).expect(name), ..spec }.settled()
+                    } else {
+                        CaseSpec { addon: Addon::from_name(name).expect(name), ..spec }.settled()
+                    };
+                    if let Err(again) = again {
+                        assert_ne!(again.field, refusal.field, "{}\n  {name} gives: {}", refusal.message, again.message);
+                    }
+                }
+                continue;
+            }
+            let Some(ranges) = suggested(&refusal.message) else { continue };
+            let Some(refused) = field(refusal.field) else { continue };
+            for value in tries(&mut rng, &ranges) {
+                checked += 1;
+                if let Err(again) = spec.with(refused, value).settled() {
+                    assert_ne!(again.field, refusal.field, "{}\n  {value} gives: {}\n  case: {spec:?}", refusal.message, again.message);
+                }
+            }
+        }
+        assert!(refusals > 3_000 && named > 500 && taken > 1_500 && checked > 20_000, "{refusals} refusals, {named} names, {taken} taken, {checked} values");
     }
 
     /// The review (N1): a value far outside a field's own range was told that range, though the

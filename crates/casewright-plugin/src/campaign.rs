@@ -166,3 +166,82 @@ fn campaign() {
     }
     std::fs::write(out, serde_json::to_string_pretty(&cases).unwrap()).unwrap();
 }
+
+/// Boards of the catalogue with random headers and add-ons among those the dialog offers,
+/// random walls, clearance, corners and place, and none to three openings more (the board's
+/// own come with Create Case). `CAMPAIGN_OUT=file CAMPAIGN_N=100 CAMPAIGN_SEED=1 cargo test -p
+/// casewright-plugin catalogue_campaign -- --ignored` writes them; each case's `case` holds
+/// only what Create Case is given, the board by its choice text.
+#[test]
+#[ignore]
+fn catalogue_campaign() {
+    use case_math::catalogue::BOARDS;
+    let out = std::env::var("CAMPAIGN_OUT").expect("CAMPAIGN_OUT");
+    let n: usize = std::env::var("CAMPAIGN_N").ok().and_then(|v| v.parse().ok()).unwrap_or(100);
+    let seed: u64 = std::env::var("CAMPAIGN_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+    let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut cases: Vec<Value> = Vec::new();
+    let pick = |rng: &mut Rng, reply: &Value, key: &str, all: &[&str]| -> String {
+        let offered: Vec<String> = match reply[key]["choices"].as_array() {
+            Some(c) => c.iter().map(|v| v.as_str().unwrap().to_string()).collect(),
+            None => all.iter().map(|s| s.to_string()).collect(),
+        };
+        offered[(rng.next() % offered.len() as u64) as usize].clone()
+    };
+    while cases.len() < n {
+        let board = &BOARDS[(rng.next() % BOARDS.len() as u64) as usize];
+        let mut given = json!({"board": board.choice()});
+        let reply = crate::dialog::update_fields("create", &given, &Value::Null);
+        given["headers"] = json!(pick(&mut rng, &reply, "headers", &["none", "up", "down"]));
+        let reply = crate::dialog::update_fields("create", &given, &Value::Null);
+        let addons: Vec<&str> = case_math::catalogue::Addon::ALL.iter().map(|a| a.name()).collect();
+        let addon = pick(&mut rng, &reply, "addon", &addons);
+        given["addon"] = json!(addon);
+        let chosen = case_math::catalogue::Addon::from_name(&addon).unwrap();
+        if chosen.stacked() {
+            given["addon_spacing"] = json!(rng.between(chosen.least_spacing(), chosen.least_spacing() + 8.0));
+        }
+        if chosen != case_math::catalogue::Addon::None {
+            given["addon_height"] = json!(rng.between(0.0, 25.0));
+        }
+        if let Some(screws) = reply["board_screw"]["choices"].as_array() {
+            given["board_screw"] = screws[(rng.next() % screws.len() as u64) as usize].clone();
+        }
+        for (key, lo, hi) in [("wall", 1.8, 4.0), ("clearance", 0.5, 3.0), ("floor", 1.4, 3.0), ("top", 1.2, 3.0), ("pos_x", -60.0, 60.0), ("pos_y", -60.0, 60.0)] {
+            if rng.chance(60) {
+                given[key] = json!(rng.between(lo, hi));
+            }
+        }
+        if rng.chance(50) {
+            given["corner_radius"] = json!(if rng.chance(30) { 0.0 } else { rng.between(1.0, 8.0) });
+        }
+        if rng.chance(30) {
+            given["standoff_height"] = json!(rng.between(3.0, 12.0));
+        }
+        if rng.chance(30) {
+            given["room_above"] = json!(rng.between(8.0, 40.0));
+        }
+        let Ok(asked) = crate::params::read_case(&given) else { continue };
+        let Ok(spec) = asked.settled() else { continue };
+        let mut openings = board.openings(spec.board_thickness());
+        let Ok((spec, _)) = spec.layout(&openings) else { continue };
+        let mut extra = Vec::new();
+        let want = rng.next() % 4;
+        for _ in 0..30 {
+            if extra.len() as u64 >= want {
+                break;
+            }
+            let Ok(o) = opening(&mut rng, &spec, openings.len() as u32 + 1).settled() else { continue };
+            let mut with = openings.clone();
+            with.push(o);
+            if spec.layout(&with).is_ok() {
+                openings = with;
+                let mut p = opening_json(&o);
+                p.as_object_mut().unwrap().remove("number");
+                extra.push(p);
+            }
+        }
+        cases.push(json!({"case": given, "openings": extra}));
+    }
+    std::fs::write(out, serde_json::to_string_pretty(&cases).unwrap()).unwrap();
+}

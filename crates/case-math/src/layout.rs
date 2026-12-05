@@ -324,7 +324,7 @@ impl CaseSpec {
         }
         for hole in self.holes() {
             let (x, y) = self.hole_centre(&hole);
-            parts.push(Rect::round(x, y, self.standoff_diameter()));
+            parts.push(Rect::round(x, y, self.standoff_diameter_of(&hole)));
         }
         // the pin-header rows: no presser over them, no ledge under them
         for z in self.rows() {

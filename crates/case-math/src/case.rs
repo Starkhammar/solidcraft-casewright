@@ -59,6 +59,11 @@ pub const PIN_BELOW: f64 = 2.0;
 pub const PIN_PLAY: f64 = 0.2;
 /// The wall of plastic round a locating pin's hole that its standoff has (on each side).
 pub const PIN_STANDOFF_WALL: f64 = 1.1;
+/// How far a header row's outer pins' tails lie inside its outline: half the 2.54 mm pitch less
+/// half a 0.64 mm square pin.
+pub const PIN_INSET: f64 = 0.95;
+/// The air a standoff keeps from a header pin's tail.
+pub const PIN_AIR: f64 = 0.2;
 /// The most mounting holes a list takes.
 pub const MOST_HOLES: usize = 8;
 /// Two holes' standoffs, columns and what holds them stay this far apart, so that each is a
@@ -576,6 +581,27 @@ impl CaseSpec {
         }
     }
 
+    /// The standoff under one hole: narrowed to keep 0.2 mm clear of the pins of a header row
+    /// beside it (under the board: the rows less 0.95 mm at each side, the outer pins' 0.64 mm
+    /// square tails at 2.54 mm pitch; headers down: the rows, their plastic under the board), but
+    /// no thinner than its hole and 1.1 mm of wall.
+    pub fn standoff_diameter_of(&self, hole: &Hole) -> f64 {
+        let full = self.standoff_diameter();
+        let inset = if self.pins == Pins::Down { 0.0 } else { PIN_INSET };
+        let least = if self.pins() { full } else { self.screw_sizes().clearance + 2.0 * PIN_STANDOFF_WALL };
+        let mut d = full;
+        for z in self.rows() {
+            let (x0, x1, y0, y1) = (z.x0 + inset, z.x1 - inset, z.y0 + inset, z.y1 - inset);
+            let dx = (x0 - hole.x).max(hole.x - x1).max(0.0);
+            let dy = (y0 - hole.y).max(hole.y - y1).max(0.0);
+            let room = 2.0 * ((dx * dx + dy * dy).sqrt() - PIN_AIR);
+            if room < d {
+                d = (room * 100.0).floor() / 100.0;
+            }
+        }
+        d.max(least)
+    }
+
     /// A place on the board in the frame of the corner it is nearest (the near one when it is
     /// half way).
     pub fn corner_of(&self, x: f64, y: f64) -> Corner {
@@ -814,7 +840,7 @@ impl CaseSpec {
             + (outside - inside) * (self.standoff_height() + self.board_thickness())
             + self.band_area(self.lip_width()) * LIP_HEIGHT;
         for hole in self.holes() {
-            volume += circle(self.standoff_diameter()) * self.standoff_height();
+            volume += circle(self.standoff_diameter_of(&hole)) * self.standoff_height();
             volume += match hole.fix {
                 Fix::Column(_) => -circle(screw.clearance) * (self.floor() + self.standoff_height()) - self.cone(),
                 Fix::FromAbove => -circle(screw.pilot) * self.standoff_pilot_depth(),
@@ -1029,10 +1055,35 @@ impl CaseSpec {
             spec.list = HoleList::default();
         } else {
             spec.kind = HoleKind::List;
-            spec.list = HoleList::new(board.holes).expect("a catalogue board has at most eight holes");
             spec.values[field::HOLE_DIAMETER.index] = board.hole_diameter;
+            let used: Vec<(f64, f64)> = board.holes.iter().copied().filter(|&h| !spec.hole_by_a_header(h)).collect();
+            if used.is_empty() {
+                spec.kind = HoleKind::None;
+                spec.list = HoleList::default();
+            } else {
+                spec.list = HoleList::new(&used).expect("a catalogue board has at most eight holes");
+            }
         }
         spec
+    }
+
+    /// Whether the column over a board's hole (or the head of a screw from above) would come
+    /// down on a header row beside it: its circle and 0.2 mm of air reach the row's plastic
+    /// (headers up) or its pins' tails (headers down). Such a hole is left without a screw; the
+    /// reply says so. Not with a board stacked over the board: the columns end on that.
+    pub fn hole_by_a_header(&self, (x, y): (f64, f64)) -> bool {
+        let Some(board) = self.board else { return false };
+        if board.hole_diameter < PIN_BELOW || self.addon.stacked() {
+            return false;
+        }
+        let screw = if board.screws_that_fit().contains(&self.screw) { self.screw } else { board.screw() };
+        let reach = screw.sizes().column / 2.0 + PIN_AIR;
+        let inset = if self.pins == Pins::Down { PIN_INSET } else { 0.0 };
+        self.rows().iter().any(|z| {
+            let dx = (z.x0 + inset - x).max(x - z.x1 + inset).max(0.0);
+            let dy = (z.y0 + inset - y).max(y - z.y1 + inset).max(0.0);
+            (dx * dx + dy * dy).sqrt() < reach
+        })
     }
 
     /// Whether the board has pin rows that stand where pressers, ledges and posts may not.
