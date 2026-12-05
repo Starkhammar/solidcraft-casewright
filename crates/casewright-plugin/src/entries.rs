@@ -8,7 +8,7 @@ use crate::store::{Store, StoredCase};
 use case_math::field::{POS_X, POS_Y};
 use case_math::opening::{Opening, Plan};
 use case_math::place::{free_place, Footprint, BETWEEN};
-use case_math::catalogue::Addon;
+use case_math::catalogue::{connector_choices, Addon, CONNECTOR_KEY, CONNECTOR_TITLE, OWN};
 use case_math::{CaseSpec, Fix, Refusal, Wall};
 use serde_json::{json, Value};
 
@@ -491,9 +491,10 @@ fn opening(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     fields_of(raw, "Add Opening")?;
     let mut store = Store::load(host)?;
     let (id, old, pick) = find_case(&store, raw)?;
+    let connector = read_connector(raw, &old.spec)?;
     // the wall named, else the one the picked face is on
     let mut listed = None;
-    let wall = match (read_wall(raw)?, pick.and_then(|p| p.point)) {
+    let wall = match (connector.map(|o| Some(o.wall)).unwrap_or(read_wall(raw)?), pick.and_then(|p| p.point)) {
         (Some(wall), _) => wall,
         (None, Some(point)) => {
             let list = listed.insert(host.run("component.list", json!({}))?);
@@ -517,7 +518,10 @@ fn opening(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
             ));
         }
     };
-    let new = read_opening(raw, old.next_opening, wall)?.settled()?;
+    let new = match connector {
+        Some(o) => Opening { number: old.next_opening, ..o }.settled()?,
+        None => read_opening(raw, old.next_opening, wall)?.settled()?,
+    };
     let mut openings = old.openings.clone();
     openings.push(new);
     // an opening never moves the growth: a case stored before it was kept keeps the one its
@@ -534,9 +538,32 @@ fn opening(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     Ok(reply)
 }
 
+/// The opening of the connector Add Opening names, if it names one: the case's board (or the
+/// board a Custom case started from) must have it.
+fn read_connector(raw: &Value, spec: &CaseSpec) -> Result<Option<Opening>, EntryError> {
+    let choices = connector_choices();
+    let name = match raw.get(CONNECTOR_KEY) {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::String(name)) if name == OWN => return Ok(None),
+        Some(Value::String(name)) if choices.contains(&name.as_str()) => name.as_str(),
+        Some(given) => {
+            let given: String = given.as_str().map(str::to_string).unwrap_or_else(|| given.to_string()).chars().take(40).collect();
+            return Err(refused(CONNECTOR_KEY, format!("{CONNECTOR_TITLE} {given} is not a connector of the catalogue: use {OWN} or a connector of the case's board.")));
+        }
+    };
+    let Some(board) = spec.board.or(spec.from) else {
+        return Err(refused(CONNECTOR_KEY, format!("The case is for a board of your own, whose connectors are not known: use {CONNECTOR_TITLE} {OWN} and give the opening's place and size.")));
+    };
+    let opening = board.opening_of(name, 1, spec.board_thickness()).ok_or_else(|| {
+        let names: Vec<String> = board.connectors.iter().map(|c| c.name.to_string()).collect();
+        refused(CONNECTOR_KEY, format!("The {} has no {name}: use {OWN} or one of its connectors ({}).", board.name, sentence(&names).replace(" and ", " or ")))
+    })?;
+    Ok(Some(opening))
+}
+
 /// A stored case with its growth kept: as stored, or for a case stored before Grow at, the
 /// walls its openings made it grow at.
-fn kept_growth(spec: &CaseSpec, openings: &[Opening]) -> CaseSpec {
+pub(crate) fn kept_growth(spec: &CaseSpec, openings: &[Opening]) -> CaseSpec {
     if spec.grow_at.is_some() {
         return *spec;
     }

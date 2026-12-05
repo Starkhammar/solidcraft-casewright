@@ -635,6 +635,11 @@ impl CaseSpec {
         nearest.0
     }
 
+    /// Whether an opening as it is has a place on its wall, on its own (`wall_places`).
+    pub fn wall_fits(&self, o: &Opening, openings: &[Opening]) -> bool {
+        !self.wall_places(o, openings).is_empty()
+    }
+
     /// What the openings come to: the cuts, the merged groups and the notes, or the refusal of
     /// the first opening that does not fit. The openings are settled ones (`Opening::settled`).
     pub fn openings_plan(&self, openings: &[Opening]) -> Result<Plan, Refusal> {

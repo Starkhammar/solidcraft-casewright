@@ -247,6 +247,20 @@ pub struct Board {
     pub family: Family,
 }
 
+/// Add Opening's connector choice for an opening of one's own size and place.
+pub const OWN: &str = "my own";
+pub const CONNECTOR_KEY: &str = "connector";
+pub const CONNECTOR_TITLE: &str = "Connector";
+
+/// Add Opening's connector choices: one's own, then every connector name of the catalogue, in
+/// the order of their names (a board's own are offered among them in that order).
+pub fn connector_choices() -> Vec<&'static str> {
+    let mut names: Vec<&'static str> = BOARDS.iter().flat_map(|b| b.connectors.iter().map(|c| c.name)).collect();
+    names.sort_unstable();
+    names.dedup();
+    std::iter::once(OWN).chain(names).collect()
+}
+
 /// The board choice that leaves every field free.
 pub const CUSTOM: &str = "Custom";
 pub const BOARD_KEY: &str = "board";
@@ -319,6 +333,12 @@ impl Board {
                 o
             })
             .collect()
+    }
+
+    /// The opening for the connector named `name`, numbered `number`, as Create Case makes it.
+    pub fn opening_of(&self, name: &str, number: u32, thickness: f64) -> Option<Opening> {
+        let at = self.connectors.iter().position(|c| c.name == name)?;
+        Some(Opening { number, ..self.openings(thickness)[at] })
     }
 
     /// How the headers may point: up only for headers the maker solders on the top.

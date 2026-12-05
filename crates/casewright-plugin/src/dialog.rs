@@ -6,7 +6,12 @@
 use crate::entries::find_case;
 use crate::params::{case_params, read_case, read_case_over};
 use crate::store::Store;
-use case_math::catalogue::{Addon, Board, Pins, BOARD_KEY};
+use case_math::catalogue::{connector_choices, Addon, Board, Pins, BOARD_KEY, CONNECTOR_KEY, OWN};
+use case_math::opening::{ABOVE, HEIGHT, POSITION, ROUNDING, WIDTH};
+use case_math::{Opening, Wall};
+use crate::params::read_opening;
+use crate::entries::kept_growth;
+use crate::store::StoredCase;
 use case_math::field::{self, BOARD_SCREW_KEY, HOLES_KEY, HOLE_LIST_KEY};
 use case_math::layout::{grow_name, GROW_AUTOMATIC, GROW_KEY};
 use case_math::{shown, CaseSpec, Refusal, Screw};
@@ -63,6 +68,9 @@ pub fn update_fields(entry: &str, values: &Value, storage: &Value) -> Value {
         ("edit", Some((_, case, _))) => read_case_over(values, &case.spec).ok().map(|spec| (spec, case.openings.clone())),
         _ => None,
     };
+    if let (Some((_, case, _)), "opening") = (&found, entry) {
+        opening_patches(&mut reply, values, case);
+    }
     if let Some((spec, openings)) = asked {
         catalogue_patches(&mut reply, &spec, &openings, entry == "edit");
         if entry == "edit" {
@@ -70,6 +78,69 @@ pub fn update_fields(entry: &str, values: &Value, storage: &Value) -> Value {
         }
     }
     Value::Object(reply)
+}
+
+/// Add Opening: the connectors of the case's board not yet open, a chosen one's opening in the
+/// fields (greyed); else the walls where an opening of the size asked has a place, those the
+/// case grew at left out with the reason.
+fn opening_patches(reply: &mut Map<String, Value>, values: &Value, case: &StoredCase) {
+    let spec = &case.spec;
+    let thickness = spec.board_thickness();
+    let mut chosen = None;
+    match spec.board.or(spec.from) {
+        None => patch(reply, CONNECTOR_KEY, json!({"choices": [OWN], "enabled": false, "hint": "The case is for a board of your own: its connectors are not known."})),
+        Some(b) => {
+            let mut offered = vec![OWN];
+            let mut open = Vec::new();
+            for name in connector_choices().into_iter().skip(1) {
+                let Some(o) = b.opening_of(name, 0, thickness) else { continue };
+                let same = |h: &&Opening| h.wall == o.wall && (h.position - o.position).abs() < 0.01 && (h.width - o.width).abs() < 0.01 && (h.above - o.above).abs() < 0.01;
+                match case.openings.iter().find(same) {
+                    Some(have) => open.push(format!("{name} (opening {})", have.number)),
+                    None => offered.push(name),
+                }
+            }
+            let hint = if open.is_empty() { format!("The connectors of the {}.", b.name) } else { format!("The connectors of the {}; already open: {}.", b.name, open.join(", ")) };
+            let mut connector = json!({"choices": offered, "hint": cut(&hint)});
+            let asked = values.get(CONNECTOR_KEY).and_then(Value::as_str);
+            if asked.is_some_and(|a| !offered.contains(&a)) {
+                connector["default"] = json!(OWN);
+            }
+            patch(reply, CONNECTOR_KEY, connector);
+            if let Some(name) = asked.filter(|a| *a != OWN && offered.contains(a)) {
+                chosen = b.opening_of(name, case.next_opening, thickness).map(|o| (name, o));
+            }
+        }
+    }
+    if let Some((name, o)) = chosen {
+        let why = format!("Set by the connector, {name}: choose {OWN} to change it.");
+        let mut lock = |key: &str, value: Value| patch(reply, key, json!({"value": value, "default": value, "enabled": false, "hint": why}));
+        lock("wall", json!(o.wall.name()));
+        lock("shape", json!(o.shape.name()));
+        lock(WIDTH.key, json!(o.width));
+        lock(HEIGHT.key, json!(o.height));
+        lock(POSITION.key, json!(o.position));
+        lock(ABOVE.key, json!(o.above));
+        lock(ROUNDING.key, json!(o.rounding));
+        return;
+    }
+    let Ok((laid, _)) = kept_growth(spec, &case.openings).layout(&case.openings) else { return };
+    let mut offered = Vec::new();
+    let mut reasons = Vec::new();
+    for wall in Wall::ALL {
+        let grown = [Wall::Front, Wall::Back, Wall::Left, Wall::Right].iter().position(|w| *w == wall).is_some_and(|i| laid.layout.grow[i] > 0.0);
+        if grown {
+            reasons.push(format!("{}: the case grew at it for the columns in its corners, so the board stands back from it", wall.name()));
+            continue;
+        }
+        match read_opening(values, case.next_opening, wall).and_then(|o| o.settled()) {
+            Ok(o) if !laid.wall_fits(&o, &case.openings) => reasons.push(format!("{}: no place for an opening {} mm wide", wall.name(), shown(o.width))),
+            _ => offered.push(wall.name()),
+        }
+    }
+    if !reasons.is_empty() && !offered.is_empty() {
+        patch(reply, "wall", json!({"choices": offered, "hint": cut(&format!("Not offered: {}.", reasons.join(" · ")))}));
+    }
 }
 
 /// Edit Case's Grow at: the walls that work with the case's openings, the others left out; greyed
@@ -509,5 +580,54 @@ mod tests {
                 assert!(!reply["room_above"]["hint"].as_str().unwrap().contains("use"), "{} {addon}: {}", board.id, reply["room_above"]);
             }
         }
+    }
+
+    #[test]
+    fn add_opening_offers_the_board_s_connectors_not_yet_open() {
+        let mut host = FakeHost::default();
+        crate::entries::execute(&mut host, "create", &json!({"board": "raspberry-pi-4b"})).unwrap();
+        let reply = update_fields("opening", &json!({}), &storage(&mut host));
+        assert_eq!(reply["connector"]["choices"], json!(["my own"]));
+        assert!(reply["connector"]["hint"].as_str().unwrap().contains("already open: 3.5 mm audio/video jack (opening 4)"), "{}", reply["connector"]);
+        crate::entries::execute(&mut host, "remove-opening", &json!({"opening": 2})).unwrap();
+        let stored = storage(&mut host);
+        let reply = update_fields("opening", &json!({}), &stored);
+        assert_eq!(reply["connector"]["choices"], json!(["my own", "micro-HDMI 0"]));
+        // chosen: its opening in the fields, greyed
+        let reply = update_fields("opening", &json!({"connector": "micro-HDMI 0"}), &stored);
+        let why = "Set by the connector, micro-HDMI 0: choose my own to change it.";
+        assert_eq!(reply["wall"], json!({"value": "Front", "default": "Front", "enabled": false, "hint": why}));
+        assert_eq!(reply["position"]["value"], 26.0);
+        assert_eq!(reply["width"]["value"], 13.0);
+        // and the run makes it as Create Case did
+        let made = crate::entries::execute(&mut host, "opening", &json!({"connector": "micro-HDMI 0"})).unwrap();
+        assert_eq!(made["opening"], 9);
+        let o = made["openings"].as_array().unwrap().iter().find(|o| o["number"] == 9).unwrap().clone();
+        assert_eq!((&o["wall"], &o["position"], &o["width"]), (&json!("Front"), &json!(26.0), &json!(13.0)));
+        // a connector the board does not have; a case of one's own board
+        let refused = crate::entries::execute(&mut host, "opening", &json!({"connector": "USB-B"}));
+        assert!(format!("{refused:?}").contains("The Raspberry Pi 4 Model B has no USB-B: use my own or one of its connectors"), "{refused:?}");
+        let mut own = FakeHost::default();
+        crate::entries::execute(&mut own, "create", &json!({})).unwrap();
+        let reply = update_fields("opening", &json!({}), &storage(&mut own));
+        assert_eq!(reply["connector"], json!({"choices": ["my own"], "enabled": false, "hint": "The case is for a board of your own: its connectors are not known."}));
+        assert!(reply.get("wall").is_none(), "every wall takes a 12 mm opening: {}", reply["wall"]);
+    }
+
+    #[test]
+    fn add_opening_offers_only_walls_an_opening_has_a_place_on() {
+        // the D1 mini grows at a wall for its corner columns
+        let mut host = FakeHost::default();
+        let made = crate::entries::execute(&mut host, "create", &json!({"board": "lolin-d1-mini"})).unwrap();
+        let notes = made["notes"].to_string();
+        let storage = storage(&mut host);
+        let reply = update_fields("opening", &json!({"width": 12}), &storage);
+        let hint = reply["wall"]["hint"].as_str().unwrap_or_else(|| panic!("{reply} {notes}"));
+        assert!(hint.contains("the case grew at it for the columns in its corners"), "{hint} {notes}");
+        let choices = reply["wall"]["choices"].as_array().unwrap();
+        assert!(!choices.is_empty() && choices.len() < 5);
+        // an opening wider than any wall: only the Top is left, if anything
+        let reply = update_fields("opening", &json!({"width": 60}), &storage);
+        assert!(reply["wall"]["hint"].as_str().unwrap().contains("no place for an opening 60 mm wide"), "{}", reply["wall"]);
     }
 }
