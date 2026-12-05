@@ -1,5 +1,5 @@
 {
-  "description": "Create Case for a Nano 33 IoT with a fan, extra room Front and Left and vents Front: the tenth review's sweep of the hook's work (budget_sweep in dialog.rs) found it among the dearest.",
+  "description": "Create Case for a Nano 33 IoT with a fan, extra room Front and Left and vents Front: the tenth review's sweep of the hook's work (budget_sweep in dialog.rs) found it among the dearest. Since 0.1.1 the dialog hook's defaults fill the fields a script leaves out (the standoff height of 9 mm for headers down), so the run raises nothing and says nothing of it.",
   "entry": "create",
   "params": {
     "board": "Arduino Nano 33 IoT (size and holes)",
@@ -26,7 +26,6 @@
         "component": "c1 Case 81.16 x 62.82 x 30.6",
         "cover": "c1 Cover",
         "notes": [
-          "Standoff height raised from 5 to 9 mm for the pins of headers that point down.",
           "The Arduino Nano 33 IoT's hole 1 and 2 and 3 and 4 has no screw: its column would come down on the header row beside it.",
           "The maker of the Arduino Nano 33 IoT gives no board thickness: the case takes 1.6 mm; measure yours and edit the case if it differs.",
           "The cover is held by columns in the case's back left and back right corners, with M2.5 screws from below through the base's corners, since the board has no holes. For them, the case is 5.95 mm larger at the Back wall. They stand in the extra room at the Left wall.",

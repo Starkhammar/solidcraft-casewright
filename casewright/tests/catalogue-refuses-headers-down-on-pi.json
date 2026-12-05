@@ -1,5 +1,5 @@
 {
-  "description": "A Raspberry Pi's header is soldered on its top: headers down refused.",
+  "description": "A Raspberry Pi's header is soldered on its top: headers down refused. Since 0.1.1 SolidCraft takes the dialog hook's reply, which does not offer headers down on a Pi: a script's run is refused by SolidCraft itself before the plugin runs (the dialog greys it with the reason); the plugin's own refusal stays for a reply SolidCraft does not take.",
   "entry": "create",
   "params": {
     "board": "Raspberry Pi 4 Model B (complete)",
@@ -8,6 +8,6 @@
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Headers down is not offered for the Raspberry Pi 4 Model B: its headers are soldered on its top by its maker: use up."
+    "message": "`headers` is outside the dialog hook's available choices"
   }
 }

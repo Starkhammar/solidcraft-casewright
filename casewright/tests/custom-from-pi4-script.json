@@ -1,5 +1,5 @@
 {
-  "description": "A script that names Custom (from Raspberry Pi 4 Model B) and a longer board: the case starts from the Pi 4s holes, thickness and hole size, 90 long (the review of 2026-12-05, N2).",
+  "description": "A script that names Custom (from Raspberry Pi 4 Model B) and a longer board: the case starts from the Pi 4s holes, thickness and hole size, 90 long (the review of 2026-12-05, N2). Since 0.1.1 the dialog hook's defaults fill the fields a script leaves out (the Pi 4's hole size, Holes list and its hole list, so the note naming the values it read as the board's is gone), so the run raises nothing and says nothing of it.",
   "entry": "create",
   "params": {
     "board": "Custom (from Raspberry Pi 4 Model B)",
@@ -14,8 +14,7 @@
         "component": "c1 Case 96 x 62 x 26.6",
         "cover": "c1 Cover",
         "notes": [
-          "Custom (from Raspberry Pi 4 Model B): the board's fields are yours, and the case has no ready-made openings, header rows or parts of the Raspberry Pi 4 Model B; Add Opening offers its connectors by name, placed as on the Raspberry Pi 4 Model B.",
-          "Custom (from Raspberry Pi 4 Model B): read Board hole diameter 3.2 mm as the board's 2.7 mm, Holes \"rectangular pattern\" as the board's \"list\" and Hole list empty as the board's \"3.5, 3.5; 61.5, 3.5; 3.5, 52.5; 61.5, 52.5\", since a script's run brings every field it leaves out at Create Case's own default (SolidCraft fills them in); to build with those defaults, choose Custom instead."
+          "Custom (from Raspberry Pi 4 Model B): the board's fields are yours, and the case has no ready-made openings, header rows or parts of the Raspberry Pi 4 Model B; Add Opening offers its connectors by name, placed as on the Raspberry Pi 4 Model B."
         ],
         "outside": {
           "height": 26.6,

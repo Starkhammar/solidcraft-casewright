@@ -1,5 +1,5 @@
 {
-  "description": "Create Case for a Feather with a fan, extra room Front and Left and vents Left: the tenth review's sweep of the hook's work (budget_sweep in dialog.rs) found it among the dearest.",
+  "description": "Create Case for a Feather with a fan, extra room Front and Left and vents Left: the tenth review's sweep of the hook's work (budget_sweep in dialog.rs) found it among the dearest. Since 0.1.1 SolidCraft takes the dialog hook's reply, which does not offer vents Left there: a script's run is refused by SolidCraft itself before the plugin runs (the dialog greys it with the reason); the plugin's own refusal stays for a reply SolidCraft does not take.",
   "entry": "create",
   "params": {
     "addon": "fan or heatsink",
@@ -13,6 +13,6 @@
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Vents on the Left wall have room for fewer than 3 slots (2 mm wide, 2 mm apart) clear of the columns, webs, pressers and openings there: put them on the Top, the Front wall, the Back wall or the Right wall, or choose none."
+    "message": "`vents` is outside the dialog hook's available choices"
   }
 }

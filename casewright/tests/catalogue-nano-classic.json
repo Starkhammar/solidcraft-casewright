@@ -1,5 +1,5 @@
 {
-  "description": "Arduino Nano, chosen from the catalogue (complete numbers): its outline, holes and thickness set by the board, and an opening for each of its 1 connectors made in the same run.",
+  "description": "Arduino Nano, chosen from the catalogue (complete numbers): its outline, holes and thickness set by the board, and an opening for each of its 1 connectors made in the same run. Since 0.1.1 the dialog hook's defaults fill the fields a script leaves out (the standoff height of 8.9 mm the board needs), so the run raises nothing and says nothing of it.",
   "entry": "create",
   "params": {
     "board": "Arduino Nano (complete)"
@@ -45,7 +45,6 @@
           }
         ],
         "notes": [
-          "Standoff height raised from 5 to 8.9 mm for what hangs under the Arduino Nano.",
           "The board's holes are under 2 mm: each standoff carries a locating pin 1.6 mm thick instead of a screw.",
           "The cover is held by columns in the case's front left and front right corners, with M2.5 screws from below through the base's corners, since the board's holes give no two columns 21.59 mm or more apart along it. For them, the case is 5.95 mm larger at the Front wall.",
           "The board is held by fewer than two screws: it rests on 2 ledges and is held down by 2 pressers that come to 0.2 mm above it, on the Right wall at 4.98 and 12.8 mm across from the board's corner.",

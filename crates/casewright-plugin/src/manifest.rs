@@ -42,6 +42,16 @@ fn declared(name: &str, keys: &[&str]) -> bool {
     places.windows(2).all(|pair| pair[0] < pair[1])
 }
 
+/// The values of a choice field: its `oneOf` options' consts. SolidCraft narrows a field's
+/// choices from the dialog hook only when they are declared so; a hook reply that narrows a field
+/// declared with `enum` is thrown away whole (0.1.0 on SolidCraft 0.56.0: "hook choices need
+/// schema oneOf consts").
+fn choices(property: &Value) -> Value {
+    assert!(property.get("enum").is_none(), "a choice field declared with enum: {property}");
+    let options = property["oneOf"].as_array().unwrap_or_else(|| panic!("no oneOf: {property}"));
+    Value::Array(options.iter().map(|o| o["const"].clone()).collect())
+}
+
 #[test]
 fn the_plugin_is_casewright_at_the_crates_version() {
     let manifest = manifest();
@@ -139,7 +149,7 @@ fn create_case_shows_case_math_s_fields_in_order() {
     assert!(declared("create", &keys), "the fields are not in case-math's order");
     let properties = schema["properties"].as_object().unwrap();
     assert_eq!(properties.len(), FIELDS.len() + 7, "the number fields, the board, the board screw, the holes, the hole list, the headers, the add-on, the vents");
-    assert_eq!(properties["vents"]["enum"], json!(crate::params::vent_choices()));
+    assert_eq!(choices(&properties["vents"]), json!(crate::params::vent_choices()));
     assert_eq!(properties["vents"]["default"], "none");
     for field in &FIELDS {
         number_field("create", &properties[field.key], field, true);
@@ -147,12 +157,12 @@ fn create_case_shows_case_math_s_fields_in_order() {
     // the board screw is a choice, after the hole fields and before the standoff height
     let screw = &properties[BOARD_SCREW_KEY];
     assert_eq!((&screw["type"], &screw["title"]), (&json!("string"), &json!(BOARD_SCREW_TITLE)));
-    assert_eq!(screw["enum"], json!(Screw::ALL.map(|s| s.name())));
+    assert_eq!(choices(screw), json!(Screw::ALL.map(|s| s.name())));
     assert_eq!(screw["default"], Screw::DEFAULT.name());
     assert!(declared("create", &["board_thickness", HOLES_KEY, "hole_spacing_along", "hole_offset_across", HOLE_LIST_KEY, "hole_diameter", BOARD_SCREW_KEY, "standoff_height"]));
     let holes = &properties[HOLES_KEY];
     assert_eq!((&holes["type"], &holes["title"]), (&json!("string"), &json!(HOLES_TITLE)));
-    assert_eq!(holes["enum"], json!(HoleKind::ALL.map(|k| k.name())));
+    assert_eq!(choices(holes), json!(HoleKind::ALL.map(|k| k.name())));
     assert_eq!(holes["default"], HoleKind::Pattern.name());
     let list = &properties[HOLE_LIST_KEY];
     assert_eq!((&list["type"], &list["title"], &list["default"]), (&json!("string"), &json!(HOLE_LIST_TITLE), &json!("")));
@@ -160,13 +170,13 @@ fn create_case_shows_case_math_s_fields_in_order() {
     // the board first, the headers before the standoff, the add-on after the room above
     let board = &properties[BOARD_KEY];
     assert_eq!((&board["type"], &board["title"], &board["default"]), (&json!("string"), &json!(BOARD_TITLE), &json!(CUSTOM)));
-    assert_eq!(board["enum"], json!(Board::choices()));
+    assert_eq!(choices(board), json!(Board::choices()));
     assert!(declared("create", &[BOARD_KEY, "board_length"]));
     assert!(declared("create", &["overhang", Pins::KEY, "standoff_height", "room_above", Addon::KEY, "addon_spacing", "addon_height", "clearance"]));
     let headers = &properties[Pins::KEY];
-    assert_eq!((&headers["title"], &headers["enum"], &headers["default"]), (&json!(Pins::TITLE), &json!(Pins::ALL.map(|p| p.name())), &json!("up")));
+    assert_eq!((&headers["title"], &choices(headers), &headers["default"]), (&json!(Pins::TITLE), &json!(Pins::ALL.map(|p| p.name())), &json!("up")));
     let addon = &properties[Addon::KEY];
-    assert_eq!((&addon["title"], &addon["enum"], &addon["default"]), (&json!(Addon::TITLE), &json!(Addon::ALL.map(|a| a.name())), &json!("none")));
+    assert_eq!((&addon["title"], &choices(addon), &addon["default"]), (&json!(Addon::TITLE), &json!(Addon::ALL.map(|a| a.name())), &json!("none")));
 }
 
 /// Edit Case: the case, then every field of Create Case without a default (the hook fills in
@@ -180,7 +190,7 @@ fn edit_case_shows_every_field_of_create_case() {
     assert_eq!(properties.len(), FIELDS.len() + 11, "body, case, the board, the fields, the board screw, the holes, the hole list, the headers, the add-on, the vents, grow at, rebuild anyway");
     // the board: Create Case's choices, without a default (the review of 2026-12-05, N7)
     let create_board = &entry(&manifest, "create")["input_schema"]["properties"][BOARD_KEY];
-    assert_eq!(properties[BOARD_KEY]["enum"], create_board["enum"]);
+    assert_eq!(properties[BOARD_KEY]["oneOf"], create_board["oneOf"]);
     assert!(properties[BOARD_KEY].get("default").is_none());
     let mut keys = vec!["body", "case", BOARD_KEY];
     keys.extend(FIELDS.iter().map(|f| f.key));
@@ -190,7 +200,7 @@ fn edit_case_shows_every_field_of_create_case() {
     assert!(declared("edit", &keys));
     // Grow at: Edit Case's own (the review of 2026-12-05, F2), every set of walls
     let grow = &properties["grow_at"];
-    assert_eq!((&grow["title"], &grow["enum"]), (&json!(case_math::layout::GROW_TITLE), &json!(case_math::layout::grow_choices())));
+    assert_eq!((&grow["title"], &choices(grow)), (&json!(case_math::layout::GROW_TITLE), &json!(case_math::layout::grow_choices())));
     assert!(grow.get("default").is_none());
     for field in &FIELDS {
         number_field("edit", &properties[field.key], field, false);
@@ -219,11 +229,11 @@ fn add_opening_shows_the_opening_s_fields() {
     for field in &OPENING_FIELDS {
         number_field("opening", &properties[field.key], field, true);
     }
-    assert_eq!(properties["connector"]["enum"], json!(case_math::catalogue::connector_choices()));
+    assert_eq!(choices(&properties["connector"]), json!(case_math::catalogue::connector_choices()));
     assert_eq!(properties["connector"]["default"], case_math::catalogue::OWN);
-    assert_eq!(properties["wall"]["enum"], json!(Wall::ALL.map(|w| w.name())));
+    assert_eq!(choices(&properties["wall"]), json!(Wall::ALL.map(|w| w.name())));
     assert!(properties["wall"].get("default").is_none(), "the wall is chosen or read from the pick");
-    assert_eq!(properties["shape"]["enum"], json!(Shape::ALL.map(|s| s.name())));
+    assert_eq!(choices(&properties["shape"]), json!(Shape::ALL.map(|s| s.name())));
     assert_eq!(properties["shape"]["default"], Shape::Rounded.name());
     assert_eq!(properties["face"]["x-solidcraft-selection"], json!({"version": 1, "accept": ["face"]}));
     assert_eq!(properties["across"]["x-solidcraft-visible-when"], json!({"field": "wall", "eq": "Top"}));
@@ -298,4 +308,41 @@ fn every_entry_has_an_icon_of_the_apps_palette() {
     grouped.sort();
     names.sort();
     assert_eq!(grouped, names);
+}
+
+/// Every choice field of every entry is declared with `oneOf`, each option `{"const", "title"}`,
+/// the values unique; no field uses `enum`. The title is the value itself, as `enum` showed it,
+/// except the manual's topics, which have words of their own. SolidCraft takes a hook's narrowed
+/// choices only for a field declared so.
+#[test]
+fn every_choice_field_is_declared_with_one_of() {
+    let manifest = manifest();
+    let mut fields = Vec::new();
+    for e in manifest["runtime"]["entries"].as_array().unwrap() {
+        let name = e["name"].as_str().unwrap();
+        for (key, property) in e["input_schema"]["properties"].as_object().into_iter().flatten() {
+            assert!(property.get("enum").is_none(), "{name} {key} is declared with enum");
+            let Some(options) = property.get("oneOf") else { continue };
+            fields.push(format!("{name} {key}"));
+            assert_eq!(property["type"], "string", "{name} {key}");
+            let mut seen = BTreeSet::new();
+            for o in options.as_array().unwrap() {
+                let value = o["const"].as_str().unwrap_or_else(|| panic!("{name} {key}: {o}"));
+                let title = if name == "manual" { o["title"].clone() } else { json!(value) };
+                assert_eq!(o, &json!({"const": value, "title": title}), "{name} {key}");
+                assert!(seen.insert(value), "{name} {key}: {value} twice");
+            }
+            if let Some(default) = property.get("default") {
+                assert!(seen.contains(default.as_str().unwrap()), "{name} {key}: default {default}");
+            }
+        }
+    }
+    // Create Case 6, Edit Case 7, Add Opening 3, the manual's topic
+    assert_eq!(fields.len(), 17, "{fields:?}");
+}
+
+/// SolidCraft refuses a manifest over 64 KiB; `oneOf` takes more room than `enum` did.
+#[test]
+fn the_manifest_is_within_64_kib() {
+    assert!(TEXT.len() <= 64 * 1024, "{} bytes", TEXT.len());
 }

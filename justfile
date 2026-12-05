@@ -37,6 +37,9 @@ test: build
 # Since the tenth review the hook runs within a budget of work (dialog::HOOK_BUDGET, at most about
 # 5.9 million fuel; docs/development.md): hook-* and edit-to-due-hook are the dearest inputs its sweep
 # (budget_sweep in dialog.rs) found, and the two campaign cases (seed 31) that went over 10 million.
+# Then tools/hook-run.py: real plugin.run calls through Create Case, Edit Case and Add Opening on a
+# Raspberry Pi 4, which pass only when SolidCraft took the hook's reply (0.1.0's `enum` fields had
+# every reply thrown away, unseen headless; the review of the 0.1.0 release).
 hook-check: build
     #!/bin/sh
     set -e
@@ -44,7 +47,7 @@ hook-check: build
     rm -rf target/hook-check
     mkdir -p $pkg/tests
     cp casewright/casewright.wasm $pkg/
-    jq '.runtime.limits.fuel = 6666666' casewright/plugin.json > $pkg/plugin.json
+    jq -c '.runtime.limits.fuel = 6666666' casewright/plugin.json > $pkg/plugin.json
     for case in mega-2560 catalogue-pi4-hat edit-own-feature-refused own-feature-refused pi4-remove-opening opening-no-holes-clearance-10 opening-narrow-no-holes-clearance-10 custom-from-pi4-connector edit-no-board-to-pi4 edit-to-custom-from-pico-hook edit-to-custom-from-nano-every-hook edit-to-nano-every-hook hook-feather-fan-extra-room-vents-left hook-pico-clearance-0.68 hook-nano-33-ble-vents-front hook-nano-every-vents-left hook-nano-33-iot-fan-extra-room edit-to-due-hook hook-campaign-custom-nine-openings hook-campaign-custom-vents-back manual-close-with-no-page; do
         cp casewright/tests/$case.json $pkg/tests/
         design=$(jq -r '.design // empty' casewright/tests/$case.json)
@@ -52,6 +55,8 @@ hook-check: build
     done
     echo "hook-check: the hook's heaviest cases with fuel 6666666 (the hook's 10 million times 2 / 3)"
     solidcraft-cli plugin test $pkg
+    echo "hook-check: SolidCraft takes the hook's reply (narrowed choices refused, its defaults filled in)"
+    python3 tools/hook-run.py
 
 # Base and cover of built cases against each other, headless: one body each, no overlap, the
 # cover slides the joint gap sideways, lifts off and rests on the base; with openings too, and

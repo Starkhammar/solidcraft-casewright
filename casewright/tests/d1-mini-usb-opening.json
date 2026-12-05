@@ -1,5 +1,5 @@
 {
-  "description": "The D1 mini's USB-C at its Left end (12.7 across), added after Create Case: the case grew at the Left wall for its corner columns and keeps that growth (an opening never moves the board), so the opening is refused naming it and Edit Case's Grow at. (Until 2026-12-05 the growth moved to the Front or Back; a D1 mini chosen from the catalogue gets its USB opening at Create Case.)",
+  "description": "The D1 mini's USB-C at its Left end (12.7 across), added after Create Case: the case grew at the Left wall for its corner columns and keeps that growth (an opening never moves the board), so the opening is refused naming it and Edit Case's Grow at. (Until 2026-12-05 the growth moved to the Front or Back; a D1 mini chosen from the catalogue gets its USB opening at Create Case.) Since 0.1.1 SolidCraft takes the dialog hook's reply, which does not offer the Left wall the case grew at: a script's run is refused by SolidCraft itself before the plugin runs (the dialog greys it with the reason); the plugin's own refusal stays for a reply SolidCraft does not take.",
   "entry": "opening",
   "params": {
     "wall": "Left",
@@ -11,6 +11,6 @@
   "design": "d1-mini.sc",
   "expect": {
     "error": "invalid_input",
-    "message": "Opening 1 on the Left wall is on a wall the case grew at for the columns in its corners (the Left wall): put it on another wall, or choose other walls with Edit Case's Grow at."
+    "message": "`wall` is outside the dialog hook's available choices"
   }
 }

@@ -1,5 +1,5 @@
 {
-  "description": "Create Case for a Nano Every with vents Left: the tenth review found the hook over 10 million fuel for every Nano at clearance 0.3 and 0.6, with any vents. (There the run itself, which searches without a budget for the clearance that would do, takes more than this check's fuel, about 14 million at 0.3; the hook's work at those clearances is pinned by budget_sweep in dialog.rs.)",
+  "description": "Create Case for a Nano Every with vents Left: the tenth review found the hook over 10 million fuel for every Nano at clearance 0.3 and 0.6, with any vents. (There the run itself, which searches without a budget for the clearance that would do, takes more than this check's fuel, about 14 million at 0.3; the hook's work at those clearances is pinned by budget_sweep in dialog.rs.) Since 0.1.1 SolidCraft takes the dialog hook's reply, which does not offer vents Left there: a script's run is refused by SolidCraft itself before the plugin runs (the dialog greys it with the reason); the plugin's own refusal stays for a reply SolidCraft does not take.",
   "entry": "create",
   "params": {
     "board": "Arduino Nano Every (size and holes)",
@@ -8,6 +8,6 @@
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Vents on the Left wall have room for fewer than 3 slots (2 mm wide, 2 mm apart) clear of the columns, webs, pressers and openings there: put them on the Top or the Back wall, or choose none."
+    "message": "`vents` is outside the dialog hook's available choices"
   }
 }

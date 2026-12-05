@@ -1,5 +1,5 @@
 {
-  "description": "The XIAO with its USB-C opening, grown at the Front wall for its corner columns: a Front opening is refused naming the growth (an opening never moves it), before the pressers are asked.",
+  "description": "The XIAO with its USB-C opening, grown at the Front wall for its corner columns: a Front opening is refused naming the growth (an opening never moves it), before the pressers are asked. Since 0.1.1 SolidCraft takes the dialog hook's reply, which does not offer the Front wall the case grew at: a script's run is refused by SolidCraft itself before the plugin runs (the dialog greys it with the reason); the plugin's own refusal stays for a reply SolidCraft does not take.",
   "entry": "opening",
   "design": "xiao-usb-c.sc",
   "params": {
@@ -11,6 +11,6 @@
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Opening 2 on the Front wall is on a wall the case grew at for the columns in its corners (the Front wall): put it on another wall."
+    "message": "`wall` is outside the dialog hook's available choices"
   }
 }

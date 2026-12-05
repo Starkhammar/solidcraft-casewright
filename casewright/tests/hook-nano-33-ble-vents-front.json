@@ -1,5 +1,5 @@
 {
-  "description": "Create Case for a Nano 33 BLE with vents Front: the tenth review's sweep of the hook's work (budget_sweep in dialog.rs) found it among the dearest.",
+  "description": "Create Case for a Nano 33 BLE with vents Front: the tenth review's sweep of the hook's work (budget_sweep in dialog.rs) found it among the dearest. Since 0.1.1 SolidCraft takes the dialog hook's reply, which does not offer headers none there (the hook, whose fuel this case pins, still runs): a script's run is refused by SolidCraft itself before the plugin runs (the dialog greys it with the reason); the plugin's own refusal stays for a reply SolidCraft does not take.",
   "entry": "create",
   "params": {
     "board": "Arduino Nano 33 BLE (size and holes)",
@@ -9,6 +9,6 @@
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Opening 1 on the Left wall leaves no wall for the case to grow at for the columns in its corners, which hold the cover where the board's holes do not (the case never grows at a wall with openings): remove an opening from another wall first."
+    "message": "`headers` is outside the dialog hook's available choices"
   }
 }

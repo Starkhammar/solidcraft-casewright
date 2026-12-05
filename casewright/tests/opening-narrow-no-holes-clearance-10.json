@@ -1,5 +1,5 @@
 {
-  "description": "A narrow board without holes at clearance 10 with a Left opening: Add Opening on the Front wall, which the case grew at, is refused with the reason, within the hook's fuel (the review of 2026-12-05, N1).",
+  "description": "A narrow board without holes at clearance 10 with a Left opening: Add Opening on the Front wall, which the case grew at, is refused with the reason, within the hook's fuel (the review of 2026-12-05, N1). Since 0.1.1 SolidCraft takes the dialog hook's reply, which does not offer the Front wall the case grew at: a script's run is refused by SolidCraft itself before the plugin runs (the dialog greys it with the reason); the plugin's own refusal stays for a reply SolidCraft does not take.",
   "entry": "opening",
   "design": "narrow-no-holes-clearance-10.sc",
   "params": {
@@ -11,6 +11,6 @@
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Opening 2 on the Front wall is on a wall the case grew at for the columns in its corners (the Front wall): put it on another wall, or choose other walls with Edit Case's Grow at."
+    "message": "`wall` is outside the dialog hook's available choices"
   }
 }

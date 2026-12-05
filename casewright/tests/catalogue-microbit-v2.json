@@ -1,5 +1,5 @@
 {
-  "description": "BBC micro:bit V2, chosen from the catalogue (complete numbers): its outline, holes and thickness set by the board, and an opening for each of its 3 connectors made in the same run.",
+  "description": "BBC micro:bit V2, chosen from the catalogue (complete numbers): its outline, holes and thickness set by the board, and an opening for each of its 3 connectors made in the same run. Since 0.1.1 the dialog hook's defaults fill the fields a script leaves out (the standoff height of 7 mm the board needs), so the run raises nothing and says nothing of it.",
   "entry": "create",
   "params": {
     "board": "BBC micro:bit V2 (size and holes)"
@@ -12,9 +12,6 @@
         "case": "c1",
         "component": "c1 Case 57.6 x 48 x 28.6",
         "cover": "c1 Cover",
-        "notes": [
-          "Standoff height raised from 5 to 7 mm for what hangs under the BBC micro:bit V2."
-        ],
         "openings": [
           {
             "above": -6.7,

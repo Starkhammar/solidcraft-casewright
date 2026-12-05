@@ -1,5 +1,5 @@
 {
-  "description": "A HAT is not offered for an Arduino Uno R3: refused with the add-ons that fit.",
+  "description": "A HAT is not offered for an Arduino Uno R3: refused with the add-ons that fit. Since 0.1.1 SolidCraft takes the dialog hook's reply, which does not offer a HAT on an Uno: a script's run is refused by SolidCraft itself before the plugin runs (the dialog greys it with the reason); the plugin's own refusal stays for a reply SolidCraft does not take.",
   "entry": "create",
   "params": {
     "board": "Arduino Uno R3 (size and holes)",
@@ -7,6 +7,6 @@
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Add-on HAT is not offered for the Arduino Uno R3 (HAT: a HAT fits a Raspberry Pi with the 40-pin header and the HAT's holes (3 B+, 3 A+, 4 B, 5)): use none, shield, own board on spacers, fan or heatsink."
+    "message": "`addon` is outside the dialog hook's available choices"
   }
 }

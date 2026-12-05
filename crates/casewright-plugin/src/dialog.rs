@@ -627,22 +627,30 @@ mod tests {
     }
 
     /// The patches a reply may hold, as SolidCraft takes them: a hint of one line within 1024
-    /// bytes, choices that are among the field's options in their order, a default among them.
-    fn check_reply(reply: &Value) {
+    /// bytes, choices that are among the field's `oneOf` options in their order (SolidCraft
+    /// narrows no field declared otherwise, and throws the whole reply away), a default among them.
+    fn check_reply(entry: &str, reply: &Value) {
         let manifest: Value = serde_json::from_str(include_str!("../../../casewright/plugin.json")).unwrap();
-        let create = manifest["runtime"]["entries"].as_array().unwrap().iter().find(|e| e["name"] == "create").unwrap();
-        let properties = &create["input_schema"]["properties"];
+        let schema = manifest["runtime"]["entries"].as_array().unwrap().iter().find(|e| e["name"] == entry).unwrap();
+        let properties = &schema["input_schema"]["properties"];
         for (key, p) in reply.as_object().unwrap() {
-            if key == "case" {
+            if key == "case" && entry == "create" {
                 continue;
             }
-            assert!(properties.get(key).is_some(), "{key} is no field");
+            assert!(properties.get(key).is_some(), "{entry}: {key} is no field");
             if let Some(hint) = p.get("hint").and_then(Value::as_str) {
                 assert!(hint.len() <= 1024 && !hint.contains('\n') && !hint.contains('\t'), "{key}: {hint}");
             }
             if let Some(choices) = p.get("choices").and_then(Value::as_array) {
-                let options = properties[key]["enum"].as_array().unwrap();
-                let places: Vec<usize> = choices.iter().map(|c| options.iter().position(|o| o == c).unwrap_or_else(|| panic!("{key}: {c} is no option"))).collect();
+                let declared = &properties[key];
+                assert!(declared.get("enum").is_none(), "{entry}: the hook narrows {key}, declared with enum: SolidCraft ignores the reply");
+                let options: Vec<&Value> = declared["oneOf"]
+                    .as_array()
+                    .unwrap_or_else(|| panic!("{entry}: the hook narrows {key}, which has no oneOf"))
+                    .iter()
+                    .map(|o| &o["const"])
+                    .collect();
+                let places: Vec<usize> = choices.iter().map(|c| options.iter().position(|o| *o == c).unwrap_or_else(|| panic!("{key}: {c} is no option"))).collect();
                 assert!(places.windows(2).all(|w| w[0] < w[1]), "{key}: {choices:?}");
                 assert!(!choices.is_empty());
                 if let Some(default) = p.get("default") {
@@ -652,10 +660,64 @@ mod tests {
         }
     }
 
+    /// The review of the 0.1.0 release: a Raspberry Pi 4 with a HAT, the reply SolidCraft now
+    /// takes (`tools/hook-run.py` sees its choices and defaults applied headless; the hints, this
+    /// live line among them, only show in the app).
+    #[test]
+    fn a_pi_4_with_a_hat_gets_its_screws_in_the_live_line() {
+        let reply = update_fields("create", &json!({"board": "Raspberry Pi 4 Model B (complete)", "addon": "HAT"}), &json!(null));
+        check_reply("create", &reply);
+        assert_eq!(reply["board_screw"]["choices"], json!(["M2", "M2.5"]));
+        assert_eq!(reply["headers"]["choices"], json!(["up"]));
+        assert_eq!(reply["addon_spacing"]["default"], 11.0);
+        assert_eq!(reply["board_length"]["enabled"], false);
+        assert_eq!(reply[LINE_CREATE]["hint"], "Outside 91 x 62 x 28.6 mm; screws: 4 M2.5 countersunk screws from below, 22 or 25 mm.");
+    }
+
+    /// Every field the hook narrows, in each entry with a hook, is one SolidCraft lets it narrow
+    /// (declared with `oneOf`), and the hook's replies are ones it takes. The review of the 0.1.0
+    /// release: its fields were declared with `enum`, so SolidCraft 0.56.0 threw every reply of
+    /// the hook away ("hook choices need schema oneOf consts"), and this list is what it narrows.
+    #[test]
+    fn every_field_the_hook_narrows_is_declared_with_one_of() {
+        use std::collections::BTreeSet;
+        let mut narrowed = BTreeSet::new();
+        let mut see = |entry: &str, reply: Value| {
+            check_reply(entry, &reply);
+            for (key, p) in reply.as_object().unwrap() {
+                if p.get("choices").is_some() {
+                    narrowed.insert(format!("{entry} {key}"));
+                }
+            }
+        };
+        // Create Case: every board; a cover too low for vents in the walls
+        for board in case_math::catalogue::BOARDS {
+            see("create", update_fields("create", &json!({"board": board.id}), &json!(null)));
+        }
+        see("create", update_fields("create", &json!({"room_above": 6}), &json!(null)));
+        // Edit Case and Add Opening on a case of the catalogue, one started from a board, a board
+        // that grows at a wall for its columns, a board of one's own
+        for given in [json!({"board": "raspberry-pi-4b"}), json!({"board": "Custom (from Raspberry Pi 4 Model B)"}), json!({"board": "lolin-d1-mini"}), json!({})] {
+            let mut host = FakeHost::default();
+            crate::entries::execute(&mut host, "create", &given).unwrap();
+            let stored = storage(&mut host);
+            see("edit", update_fields("edit", &json!({"case": "c1"}), &stored));
+            see("edit", update_fields("edit", &json!({"case": "c1", "room_above": 6}), &stored));
+            see("opening", update_fields("opening", &json!({}), &stored));
+            see("opening", update_fields("opening", &json!({"width": 12}), &stored));
+        }
+        let expected = [
+            "create addon", "create board", "create board_screw", "create headers", "create vents",
+            "edit addon", "edit board", "edit board_screw", "edit grow_at", "edit headers", "edit vents",
+            "opening connector", "opening wall",
+        ];
+        assert_eq!(narrowed.iter().map(String::as_str).collect::<Vec<_>>(), expected);
+    }
+
     #[test]
     fn a_board_from_the_catalogue_greys_what_it_sets() {
         let reply = update_fields("create", &json!({"board": "Raspberry Pi 4 Model B (complete)"}), &json!(null));
-        check_reply(&reply);
+        check_reply("create", &reply);
         let why = "Set by the board, Raspberry Pi 4 Model B (complete): choose Custom (from Raspberry Pi 4 Model B) to change it.";
         assert_eq!(reply["board_length"], json!({"value": 85.0, "default": 85.0, "enabled": false, "hint": why}));
         assert_eq!(reply["hole_list"]["value"], "3.5, 3.5; 61.5, 3.5; 3.5, 52.5; 61.5, 52.5");
@@ -672,12 +734,12 @@ mod tests {
         assert!(reply["board"]["hint"].as_str().unwrap().starts_with("Raspberry Pi 4 Model B (complete): openings for USB-C power, micro-HDMI 0"));
         // a HAT: its spacing and parts
         let reply = update_fields("create", &json!({"board": "raspberry-pi-4b", "addon": "HAT"}), &json!(null));
-        check_reply(&reply);
+        check_reply("create", &reply);
         assert_eq!(reply["addon_spacing"], json!({"hint": "The HAT needs at least 8 mm.", "default": 11.0}));
         assert_eq!(reply["addon_height"], json!({"default": 5.0}));
         // Custom: every field free, the add-ons that need a board of their kind left out
         let reply = update_fields("create", &json!({"board": "Custom"}), &json!(null));
-        check_reply(&reply);
+        check_reply("create", &reply);
         assert!(reply.get("board_length").is_none() && reply.get("headers").is_none());
         assert_eq!(reply["addon"]["choices"], json!(["none", "own board on spacers", "fan or heatsink"]));
         // the board choices: Custom and the boards, each "Custom (from ...)" only for the board chosen
@@ -687,10 +749,10 @@ mod tests {
     #[test]
     fn the_live_line_gives_the_outside_and_the_screws_and_a_range_message_shows_at_its_field() {
         let reply = update_fields("create", &json!({}), &json!(null));
-        check_reply(&reply);
+        check_reply("create", &reply);
         assert_eq!(reply["extra_above"], json!({"hint": "Outside 91 x 62 x 26.6 mm; screws: 4 M2.5 countersunk screws from below, 12 or 14 mm."}));
         let reply = update_fields("create", &json!({"wall": 30}), &json!(null));
-        check_reply(&reply);
+        check_reply("create", &reply);
         let message = reply["wall"]["hint"].as_str().unwrap();
         assert!(message.starts_with("Wall 30 mm is too large: use "), "{message}");
         assert_eq!(reply["extra_above"]["hint"], message);
@@ -702,7 +764,7 @@ mod tests {
     #[test]
     fn no_board_greys_what_belongs_to_a_board() {
         let reply = update_fields("create", &json!({"board": "No board (inside size only)"}), &json!(null));
-        check_reply(&reply);
+        check_reply("create", &reply);
         for key in ["clearance", "board_thickness", "holes", "headers", "addon"] {
             assert_eq!(reply[key]["enabled"], false, "{key}");
         }
@@ -716,7 +778,7 @@ mod tests {
         assert_eq!(reply["vents"], json!({"choices": ["none", "Top", "Front", "Back", "Left", "Right"]}));
         // a low cover: the Top only
         let reply = update_fields("create", &json!({"room_above": 6, "vents": "Front"}), &json!(null));
-        check_reply(&reply);
+        check_reply("create", &reply);
         assert_eq!(reply["vents"]["choices"], json!(["none", "Top"]));
         assert_eq!(reply["vents"]["default"], "none");
         // the refusal of the place asked shows at the field
@@ -751,7 +813,7 @@ mod tests {
         let at = choices.iter().position(|c| c == "Raspberry Pi 4 Model B (complete)").unwrap();
         assert_eq!(choices[at + 1], "Custom (from Raspberry Pi 4 Model B)");
         let reply = update_fields("create", &json!({"board": "Custom (from Raspberry Pi 4 Model B)", "board_length": 90}), &json!(null));
-        check_reply(&reply);
+        check_reply("create", &reply);
         assert_eq!(reply["board_length"], json!({"default": 85.0, "hint": "From the Raspberry Pi 4 Model B: yours to change."}));
         assert_eq!(reply["hole_list"]["default"], "3.5, 3.5; 61.5, 3.5; 3.5, 52.5; 61.5, 52.5");
         assert_eq!(reply["holes"]["default"], "list");
@@ -764,13 +826,13 @@ mod tests {
     fn only_what_holds_the_board_is_offered() {
         // the ItsyBitsy's pin rows leave no end to hold with headers
         let reply = update_fields("create", &json!({"board": "adafruit-itsybitsy"}), &json!(null));
-        check_reply(&reply);
+        check_reply("create", &reply);
         assert_eq!(reply["headers"]["choices"], json!(["none"]));
         assert_eq!(reply["headers"]["default"], "none");
         assert!(reply["headers"]["hint"].as_str().unwrap().starts_with("Not offered: up: The board's holes and the corner columns leave no room"));
         // a board on pressers takes no board over it
         let reply = update_fields("create", &json!({"board": "esp32-devkitc-v4"}), &json!(null));
-        check_reply(&reply);
+        check_reply("create", &reply);
         assert_eq!(reply["addon"]["choices"], json!(["none", "fan or heatsink"]));
         assert!(reply.get("headers").is_none(), "{}", reply["headers"]);
         // headers down: the standoff the pins need
@@ -778,7 +840,7 @@ mod tests {
         assert_eq!(reply["standoff_height"], json!({"value": 9.0, "hint": "At least 9 mm for what hangs under the board.", "default": 9.0}));
         // the D1 mini's 2 mm holes take M2 only
         let reply = update_fields("create", &json!({"board": "lolin-d1-mini"}), &json!(null));
-        check_reply(&reply);
+        check_reply("create", &reply);
         assert_eq!(reply["board_screw"]["choices"], json!(["M2"]));
         assert_eq!(reply["board_screw"]["default"], "M2");
     }
@@ -789,11 +851,11 @@ mod tests {
     fn every_board_s_reply_is_taken() {
         for board in case_math::catalogue::BOARDS {
             let reply = update_fields("create", &json!({"board": board.id}), &json!(null));
-            check_reply(&reply);
+            check_reply("create", &reply);
             let addons = reply["addon"]["choices"].as_array().cloned().unwrap_or_else(|| vec![json!("none")]);
             for addon in addons {
                 let reply = update_fields("create", &json!({"board": board.id, "addon": addon}), &json!(null));
-                check_reply(&reply);
+                check_reply("create", &reply);
                 assert!(!reply["room_above"]["hint"].as_str().unwrap().contains("use"), "{} {addon}: {}", board.id, reply["room_above"]);
             }
         }
@@ -1002,3 +1064,4 @@ mod budget_sweep {
         report("opening", found);
     }
 }
+

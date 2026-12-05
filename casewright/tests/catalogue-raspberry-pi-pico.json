@@ -1,5 +1,5 @@
 {
-  "description": "Raspberry Pi Pico, Pico W, Pico 2, chosen from the catalogue (complete numbers): its outline, holes and thickness set by the board, and an opening for each of its 1 connectors made in the same run.",
+  "description": "Raspberry Pi Pico, Pico W, Pico 2, chosen from the catalogue (complete numbers): its outline, holes and thickness set by the board, and an opening for each of its 1 connectors made in the same run. Since 0.1.1 the dialog hook's defaults fill the fields a script leaves out (M2, the screw its holes pass), so the run raises nothing and says nothing of it.",
   "entry": "create",
   "params": {
     "board": "Raspberry Pi Pico, Pico W, Pico 2 (complete)"
@@ -19,7 +19,6 @@
         "component": "c1 Case 57 x 32.5 x 26",
         "cover": "c1 Cover",
         "notes": [
-          "Board screw M2.5 does not pass the 2.1 mm holes of the Raspberry Pi Pico, Pico W, Pico 2: M2 taken.",
           "The Raspberry Pi Pico, Pico W, Pico 2's hole 1 and 2 and 3 and 4 has no screw: its column would come down on the header row beside it.",
           "The cover is held by columns in the case's front left and front right corners, with M2 screws from below through the base's corners, since the board has no holes. For them, the case is 5.5 mm larger at the Front wall.",
           "The board is held by fewer than two screws: it rests on 2 ledges and is held down by 2 pressers that come to 0.2 mm above it, on the Right wall at 4.59 and 16.41 mm across from the board's corner.",
