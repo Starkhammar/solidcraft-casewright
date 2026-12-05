@@ -119,30 +119,49 @@ class Scene:
         p = lambda q: (cx + raw(*q)[0] * s, cy + raw(*q)[1] * s)
         d = lambda pts: "M" + "L".join(f"{a:.2f} {b:.2f}" for a, b in map(p, pts))
         out = []
+        paths = []
         for kind, pts, fill, width, *more in self.shapes:
             if kind == "ring":
                 n = more[0]
                 path, extra = f"{d(pts[:n])}Z{d(pts[n:])}Z", ' fill-rule="evenodd"'
             else:
                 path, extra = d(pts) + ("" if kind == "open" else "Z"), ""
+            paths.append(path)
             out.append(f'  <path d="{path}" fill="{fill}"{extra} stroke="var(--outline)" stroke-width="{width}" '
                        'stroke-linejoin="round" stroke-linecap="round"/>')
+        # a white halo round the whole drawing first, so that the dark outline reads on a dark
+        # ribbon as on a light one (the ninth review, at 24 px)
+        halo = [f'  <path d="{"".join(paths)}" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="{HALO}" '
+                'stroke-linejoin="round" stroke-linecap="round"/>']
         if badge:
-            out.append(badge_svg(badge))
+            halo.append(badge_svg(*badge, halo=True))
+        out = halo + out
+        if badge:
+            out.append(badge_svg(*badge))
         return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">\n'
                 f"  <title>{title}</title>\n" + "\n".join(out) + "\n</svg>\n")
 
 
-def badge_svg(sign):
-    """A round badge at the top right: plus (add) or minus (remove), white on the plugin's main tone."""
+def badge_svg(sign, tone="var(--main)", halo=False):
+    """A round badge at the top right: plus (add) or minus (remove), white on `tone` (the plugin's
+    main tone, or the app's blue for the openings, so that Add Opening does not read as Create
+    Case); `halo`: its white ring under everything."""
     cx, cy, r = 51.5, 12.5, 10.0
+    if halo:
+        return f'  <circle cx="{cx}" cy="{cy}" r="{r + HALO / 2:.2f}" fill="#FFFFFF"/>'
     bar = (f'  <path d="M{cx - 5.5:.2f} {cy:.2f}L{cx + 5.5:.2f} {cy:.2f}" fill="none" stroke="#FFFFFF" '
-           'stroke-width="3" stroke-linecap="round"/>')
+           'stroke-width="3.4" stroke-linecap="round"/>')
     if sign == "+":
         bar += (f'\n  <path d="M{cx:.2f} {cy - 5.5:.2f}L{cx:.2f} {cy + 5.5:.2f}" fill="none" stroke="#FFFFFF" '
-                'stroke-width="3" stroke-linecap="round"/>')
-    return (f'  <circle cx="{cx}" cy="{cy}" r="{r}" fill="var(--main)" stroke="var(--outline)" stroke-width="{EDGE}"/>\n'
+                'stroke-width="3.4" stroke-linecap="round"/>')
+    return (f'  <circle cx="{cx}" cy="{cy}" r="{r}" fill="{tone}" stroke="var(--outline)" stroke-width="{EDGE}"/>\n'
             + bar)
+
+
+# the app's blue (its palette's), for what the openings' entries show
+BLUE_TINT, BLUE, BLUE_DEEP = APP_FAMILIES["blue"]
+# the white halo's width round the drawing, in the icon's 64 units (about 0.5 px at 24 px each side)
+HALO = 5.0
 
 
 # the case of the kit's icon: outside length, width, base height, wall, floor
@@ -171,34 +190,36 @@ def stadium(cx, cz, w, h, at_y, n=10):
 
 
 def wall_with_opening(sc):
-    """A base without its cover, a USB-C opening in its long front wall."""
-    sc.face([(T, T, HB), (L - T, T, HB), (L - T, T, F), (T, T, F)], "var(--side)")
-    sc.face([(T, T, HB), (T, W - T, HB), (T, W - T, F), (T, T, F)], "var(--shade)")
+    """A base without its cover, taller than the others so that a large opening, in the app's blue
+    as the entry's badge, shows in its long front wall at 24 px."""
+    hb = 13.0
+    sc.face([(T, T, hb), (L - T, T, hb), (L - T, T, F), (T, T, F)], "var(--side)")
+    sc.face([(T, T, hb), (T, W - T, hb), (T, W - T, F), (T, T, F)], "var(--shade)")
     sc.face([(T, T, F), (L - T, T, F), (L - T, W - T, F), (T, W - T, F)], "var(--side)")
-    sc.ring([(0, 0, HB), (L, 0, HB), (L, W, HB), (0, W, HB)],
-            [(T, T, HB), (T, W - T, HB), (L - T, W - T, HB), (L - T, T, HB)], "var(--top)")
-    sc.face([(0, W, HB), (L, W, HB), (L, W, 0), (0, W, 0)], "var(--side)")
-    sc.face([(L, 0, HB), (L, W, HB), (L, W, 0), (L, 0, 0)], "var(--shade)")
-    sc.face(stadium(16.0, 4.4, 14.0, 4.6, W), "var(--deep)")
-    sc.silhouette(0, L, 0, W, 0, HB)
+    sc.ring([(0, 0, hb), (L, 0, hb), (L, W, hb), (0, W, hb)],
+            [(T, T, hb), (T, W - T, hb), (L - T, W - T, hb), (L - T, T, hb)], "var(--top)")
+    sc.face([(0, W, hb), (L, W, hb), (L, W, 0), (0, W, 0)], "var(--side)")
+    sc.face([(L, 0, hb), (L, W, hb), (L, W, 0), (L, 0, 0)], "var(--shade)")
+    sc.face(stadium(18.0, 6.5, 24.0, 8.0, W), BLUE_DEEP, BOLD)
+    sc.silhouette(0, L, 0, W, 0, hb)
 
 
 def create():
     sc = Scene()
     closed_case(sc)
-    return sc.svg("Create Case", "+")
+    return sc.svg("Create Case", ("+",))
 
 
 def opening():
     sc = Scene()
     wall_with_opening(sc)
-    return sc.svg("Add Opening", "+")
+    return sc.svg("Add Opening", ("+", BLUE))
 
 
 def remove_opening():
     sc = Scene()
     wall_with_opening(sc)
-    return sc.svg("Remove Opening", "-")
+    return sc.svg("Remove Opening", ("-", BLUE))
 
 
 def edit():
@@ -218,27 +239,30 @@ def edit():
 
 def list_icon():
     sc = Scene()
-    # three flat cases stacked with a gap, as the lines of a list
+    # three lines of a list, each a small case and a bar in the plugin's tone
     for k in range(3):
-        z = k * 14.0
-        sc.box(0, L, 0, W, z, z + 3.5, "var(--top)", "var(--side)", "var(--shade)")
-        sc.box(0, L, 0, W, z + 3.5, z + 6.0, "var(--tint)", "var(--side)", "var(--shade)")
-        sc.silhouette(0, L, 0, W, z, z + 6.0)
+        y = k * 13.0
+        sc.box(0.0, 11.0, y, y + 9.0, 0.0, 5.0, "var(--tint)", "var(--side)", "var(--shade)")
+        sc.silhouette(0.0, 11.0, y, y + 9.0, 0.0, 5.0)
+        sc.box(15.0, 44.0, y + 2.0, y + 7.0, 0.0, 2.0, "var(--main)", "var(--deep)", "var(--deep)")
+        sc.silhouette(15.0, 44.0, y + 2.0, y + 7.0, 0.0, 2.0)
     return sc.svg("List Cases")
 
 
 def manual():
     sc = Scene()
-    # an open book lying flat: two pages, a few lines in the plugin's tone
-    l, w, t = 24.0, 34.0, 3.0
-    sc.box(0, l, 0, w, 0, t, "var(--top)", "var(--side)", "var(--shade)")
-    sc.box(l, 2 * l, 0, w, 0, t, "var(--top)", "var(--side)", "var(--shade)")
+    # an open book: two white pages rising from the spine in a deep V over its cover in the
+    # plugin's main tone, three lines of text on each
+    l, w, h = 30.0, 44.0, 15.0
+    sc.box(-2.0, l + 2.0, -2.0, w + 2.0, -3.0, 0, "var(--main)", "var(--deep)", "var(--deep)")
+    sc.silhouette(-2.0, l + 2.0, -2.0, w + 2.0, -3.0, 0)
+    sc.face([(0, 0, h), (l, 0, h), (l, w / 2, 0), (0, w / 2, 0)], "#FFFFFF")
+    sc.face([(0, w / 2, 0), (l, w / 2, 0), (l, w, h), (0, w, h)], "var(--top)")
+    z = lambda y: h * abs(y - w / 2) / (w / 2)
     for k in range(3):
-        yy = 7.0 + k * 8.5
-        for x0 in (3.0, l + 3.0):
-            sc.face([(x0, yy, t), (x0 + l - 6, yy, t), (x0 + l - 6, yy + 2.2, t), (x0, yy + 2.2, t)],
-                    "var(--main)" if k == 0 else "var(--deep)", 0.8)
-    sc.silhouette(0, 2 * l, 0, w, 0, t)
+        x0 = 7.0 + k * 8.0
+        for (ya, yb) in ((4.0, w / 2 - 4.0), (w / 2 + 4.0, w - 4.0)):
+            sc.outline([(x0, ya, z(ya)), (x0, yb, z(yb))], 2.6, closed=False)
     return sc.svg("Manual")
 
 
