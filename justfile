@@ -70,7 +70,7 @@ fixtures: build
 # zip that leaves the machine use `just release`: a plain build carries the builder's home folder.
 zip: build
     rm -f casewright.zip
-    cd casewright && zip -X -r ../casewright.zip plugin.json casewright.wasm
+    cd casewright && zip -X -r ../casewright.zip plugin.json casewright.wasm icons
 
 # The zip to hand out: built with the paths remapped, so that neither the builder's home folder
 # nor the checkout's path is inside the plugin file, and refused if either still is.
