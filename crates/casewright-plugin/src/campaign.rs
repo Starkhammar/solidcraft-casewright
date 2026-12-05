@@ -59,6 +59,12 @@ fn case(rng: &mut Rng, kind: HoleKind) -> CaseSpec {
         set("corner_radius", if rng.chance(30) { 0.0 } else { rng.between(1.0, 8.0) });
         set("pos_x", rng.between(-60.0, 60.0));
         set("pos_y", rng.between(-60.0, 60.0));
+        // extra room per side and above, now and then (Task 9)
+        for key in ["extra_front", "extra_back", "extra_left", "extra_right", "extra_above"] {
+            if rng.chance(15) {
+                set(key, rng.between(0.0, 25.0));
+            }
+        }
         match kind {
             HoleKind::Pattern => {}
             HoleKind::List => {
@@ -82,10 +88,19 @@ fn case(rng: &mut Rng, kind: HoleKind) -> CaseSpec {
                 }
                 spec = spec.with_holes(&points);
             }
-            HoleKind::None => spec.kind = HoleKind::None,
+            HoleKind::None => {
+                spec.kind = HoleKind::None;
+                // now and then no board at all: an inside size only
+                spec.no_board = rng.chance(30);
+            }
         }
         if let Ok(spec) = spec.settled() {
-            if spec.arranged(&[]).is_ok() {
+            if let Ok(arranged) = spec.arranged(&[]) {
+                // vents where the case has room for them, now and then
+                let offered = arranged.vents_offered(&[]);
+                if !offered.is_empty() && rng.chance(35) {
+                    return CaseSpec { vents: Some(offered[(rng.next() % offered.len() as u64) as usize]), ..spec };
+                }
                 return spec;
             }
         }
@@ -215,8 +230,8 @@ fn catalogue_campaign() {
         if let Some(screws) = reply["board_screw"]["choices"].as_array() {
             given["board_screw"] = screws[(rng.next() % screws.len() as u64) as usize].clone();
         }
-        for (key, lo, hi) in [("wall", 1.8, 4.0), ("clearance", 0.5, 3.0), ("floor", 1.4, 3.0), ("top", 1.2, 3.0), ("pos_x", -60.0, 60.0), ("pos_y", -60.0, 60.0)] {
-            if rng.chance(60) {
+        for (key, lo, hi) in [("wall", 1.8, 4.0), ("clearance", 0.5, 3.0), ("floor", 1.4, 3.0), ("top", 1.2, 3.0), ("pos_x", -60.0, 60.0), ("pos_y", -60.0, 60.0), ("extra_front", 0.0, 20.0), ("extra_back", 0.0, 20.0), ("extra_left", 0.0, 20.0), ("extra_right", 0.0, 20.0), ("extra_above", 0.0, 15.0)] {
+            if rng.chance(if key.starts_with("extra") { 15 } else { 60 }) {
                 given[key] = json!(rng.between(lo, hi));
             }
         }
@@ -233,7 +248,16 @@ fn catalogue_campaign() {
         let Ok(spec) = asked.settled() else { continue };
         let mut openings = board.openings(spec.board_thickness());
         let Ok((laid, _)) = spec.layout(&openings) else { continue };
-        let spec = laid.growth_kept();
+        let mut spec = laid.growth_kept();
+        let offered = laid.vents_offered(&openings);
+        if !offered.is_empty() && rng.chance(35) {
+            let place = offered[(rng.next() % offered.len() as u64) as usize];
+            spec.vents = Some(place);
+            if spec.layout(&openings).is_err() {
+                continue;
+            }
+            given["vents"] = json!(place.name());
+        }
         let mut extra = Vec::new();
         let want = rng.next() % 4;
         for _ in 0..30 {

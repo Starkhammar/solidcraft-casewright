@@ -40,6 +40,7 @@
         ],
         "notes": [
           "Room above the board raised from 16 to 18.19 mm for the Active Cooler and the board's openings: the case is 28.53 mm high outside.",
+          "The Active Cooler is taken as its height only (13.7 mm above the board): the case makes no room for its fan's air and no opening for it; leave the cover's top open over it with Add Opening, or add vents.",
           "Openings 1, 2 and 3 on the Front wall are cut as one notch 40.75 mm wide: the legs of wall between them would be under 4 mm.",
           "A screw column stands 1.75 mm behind openings 1, 2 and 3 on the Front wall, from 4.95 to 6.25 mm along it: what passes through there must clear it.",
           "Openings 7 and 8 on the Left wall are cut as one notch 19.67 mm wide: the legs of wall between them would be under 4 mm.",

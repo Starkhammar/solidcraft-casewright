@@ -28,7 +28,8 @@ test: build
 # at's trials; its run is refused after two host calls, so the hook is what is measured). The
 # heaviest hook found, a 11.31 x 12.35 board on one pin with clearance 10
 # (pins-tiny-board-large-clearance), needs 6.5 million in its hook, but its run needs 8.6 million
-# and is left to `plugin test`, which runs every case at 10 million. The 250 ms is held in every
+# and is left to `plugin test`, which runs every case at 10 million; so is vents-pi4-back (a Pi 4
+# with twelve vent slots in its Back wall), whose hook needs under 3 million and its run about 6.9. The 250 ms is held in every
 # case: a hook past it fails the case with `exhausted`.
 hook-check: build
     #!/bin/sh

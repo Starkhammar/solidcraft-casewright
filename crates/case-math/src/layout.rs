@@ -34,7 +34,7 @@ pub const SUPPORT_CLEAR: f64 = 0.5;
 /// A board narrower than this has one presser and ledge in the middle of each end.
 pub const TWO_SUPPORTS_FROM: f64 = 14.0;
 
-const WALLS: [(usize, Wall); 4] = [(FRONT, Wall::Front), (BACK, Wall::Back), (LEFT, Wall::Left), (RIGHT, Wall::Right)];
+pub(crate) const WALLS: [(usize, Wall); 4] = [(FRONT, Wall::Front), (BACK, Wall::Back), (LEFT, Wall::Left), (RIGHT, Wall::Right)];
 const CORNER_NAMES: [&str; 4] = ["front left", "front right", "back left", "back right"];
 
 /// Spans of centres along a wall: from `lo` to `hi`, less every span in `blocked` widened by
@@ -138,9 +138,10 @@ impl CaseSpec {
     /// The places vents have room on (at least `LEAST_SLOTS` slots), on a laid-out case.
     pub fn vents_offered(&self, openings: &[Opening]) -> Vec<Wall> {
         let grown = |wall: Wall| WALLS.iter().any(|(w, named)| *named == wall && self.layout.grow[*w] > 0.0);
+        let boxes = self.cut_boxes(openings);
         [Wall::Top, Wall::Front, Wall::Back, Wall::Left, Wall::Right]
             .into_iter()
-            .filter(|&w| !grown(w) && self.vent_slots(w, openings, crate::opening::LEAST_SLOTS).len() >= crate::opening::LEAST_SLOTS)
+            .filter(|&w| !grown(w) && self.vent_slots_among(w, openings, &boxes, crate::opening::LEAST_SLOTS).len() >= crate::opening::LEAST_SLOTS)
             .collect()
     }
 
@@ -1065,5 +1066,57 @@ pub(crate) mod tests {
         let round = Opening { number: 1, wall: Wall::Front, shape: Shape::Round, width: 8.0, position: 35.0, above: 6.0, ..Opening::default() }.settled().unwrap();
         let (_, plan) = vented.layout(&[round]).unwrap();
         assert!(plan.made.len() > 3 && plan.made[0].0 == 1);
+    }
+
+    /// Every board of the catalogue (with its own openings) and cases without a board, with
+    /// vents in each place offered: the slots stand a strip or more apart and from the
+    /// person's openings, merge with nothing, each cuts as a closed slot on its own (no note:
+    /// clear of columns, webs, pressers, pads and the lip), and only places offered take them.
+    #[test]
+    fn vents_keep_their_strips_wherever_they_are_offered() {
+        use crate::catalogue::BOARDS;
+        use crate::opening::{LEAST_SLOTS, MOST_SLOTS, STRIP, VENT_FROM};
+        let mut specs: Vec<(CaseSpec, Vec<Opening>)> = Vec::new();
+        for board in BOARDS {
+            let spec = CaseSpec { board: Some(board), ..CaseSpec::default() }.board_applied();
+            let spec = spec.with(&STANDOFF_HEIGHT, spec.standoff_height().max(spec.standoff_needed()));
+            if let Ok(settled) = spec.settled() {
+                specs.push((settled, board.openings(settled.board_thickness())));
+            }
+        }
+        for (l, w, h) in [(30.0, 20.0, 8.0), (60.0, 40.0, 20.0), (150.0, 90.0, 40.0)] {
+            let spec = CaseSpec { no_board: true, ..CaseSpec::default() }.with(&BOARD_LENGTH, l).with(&BOARD_WIDTH, w).with(&ROOM_ABOVE, h);
+            specs.push((spec.settled().unwrap(), Vec::new()));
+        }
+        let mut checked = 0;
+        for (spec, openings) in specs {
+            let Ok((laid, _)) = spec.layout(&openings) else { continue };
+            let laid = laid.growth_kept();
+            let offered = laid.arranged(&openings).unwrap().vents_offered(&openings);
+            for place in [Wall::Top, Wall::Front, Wall::Back, Wall::Left, Wall::Right] {
+                let vented = CaseSpec { vents: Some(place), ..laid };
+                let result = vented.layout(&openings);
+                assert_eq!(result.is_ok(), offered.contains(&place), "{:?} {place:?}: {:?}", spec.board.map(|b| b.id), result.err());
+                let Ok((arranged, plan)) = result else { continue };
+                let slots = arranged.vent_slots(place, &openings, MOST_SLOTS);
+                assert!(slots.len() >= LEAST_SLOTS);
+                assert!(plan.merged.iter().all(|(_, numbers)| numbers.iter().all(|n| *n < VENT_FROM)), "{:?} {place:?} {:?}", spec.board.map(|b| b.id), plan.merged);
+                for (i, a) in slots.iter().enumerate() {
+                    let [a0, a1, b0, b1] = a.extent();
+                    for b in &slots[i + 1..] {
+                        let [c0, c1, _, _] = b.extent();
+                        assert!(c0.max(a0) - c1.min(a1) >= STRIP - 1e-9);
+                    }
+                    for o in openings.iter().filter(|o| o.wall == place) {
+                        let [c0, c1, d0, d1] = o.extent();
+                        assert!(c0.max(a0) - c1.min(a1) >= STRIP - 1e-9 || d0.max(b0) - d1.min(b1) >= STRIP - 1e-9);
+                    }
+                    let notes = arranged.openings_plan(&[*a]).unwrap().notes;
+                    assert!(notes.is_empty(), "{:?} {place:?} {notes:?}", spec.board.map(|b| b.id));
+                }
+                checked += 1;
+            }
+        }
+        assert!(checked > 50, "{checked}");
     }
 }

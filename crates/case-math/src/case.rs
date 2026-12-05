@@ -423,8 +423,8 @@ impl CaseSpec {
 
     /// The extra room the person asked at a wall (FRONT, BACK, LEFT, RIGHT).
     pub fn extra(&self, wall: usize) -> f64 {
-        let f = [field::EXTRA_FRONT, field::EXTRA_BACK, field::EXTRA_LEFT, field::EXTRA_RIGHT][wall];
-        self.values[f.index]
+        const AT: [usize; 4] = [field::EXTRA_FRONT.index, field::EXTRA_BACK.index, field::EXTRA_LEFT.index, field::EXTRA_RIGHT.index];
+        self.values[AT[wall]]
     }
 
     /// The room above the board: the field's (raised to what the board and its add-on need)

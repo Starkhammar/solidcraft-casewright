@@ -53,6 +53,9 @@ CASES = {
                                "hole_spacing_along": 81, "hole_spacing_across": 52},
     "webs to the end walls": {"hole_offset_across": 12, "hole_spacing_across": 32, "hole_spacing_along": 78},
     "floor 3, top 1, placed at 100, -50": {"floor": 3, "top": 1, "pos_x": 100, "pos_y": -50},
+    "no board: inside 70 x 40, vents in the Top": {"board": "No board (inside size only)", "board_length": 70, "board_width": 40, "vents": "Top"},
+    "no board: inside 30 x 20, vents in the Left wall, extra room above": {"board": "No board (inside size only)", "board_length": 30, "board_width": 20,
+                                                                          "room_above": 20, "extra_above": 5, "vents": "Left"},
 }
 # Cases with openings: the case's parameters, then the entries run after Create Case, and
 # whether the Pi 4 model goes in.
@@ -110,6 +113,10 @@ for c in (6, 8, 10):
     BOARDS[f"large clearance {c}: no holes, Front and Back openings"] = ({"holes": "none", "clearance": c}, FRONT_BACK, [])
     BOARDS[f"large clearance {c}: every hole held from above"] = ({"clearance": c}, [], [])
     BOARDS[f"large clearance {c}: pins"] = (dict(NANO, clearance=c), [], [])
+# Task 9: extra room (the board moves into it; a board on ledges is held by a stop in it) and vents
+BOARDS["extra room: Left 20, above 10, vents in the Top"] = ({"extra_left": 20, "extra_above": 10, "vents": "Top"}, [], [])
+BOARDS["extra room: no holes, Back 25 held by a stop, vents in the Front wall"] = (
+    {"holes": "none", "board_length": 60, "board_width": 30, "corner_radius": 2.5, "extra_back": 25, "vents": "Front"}, [], [])
 for name, (params, steps, _) in BOARDS.items():
     WITH_OPENINGS[name] = (params, steps, "board")
 
@@ -225,6 +232,7 @@ CATALOGUE_CASES = {
     "catalogue: Nano, held by a pad on its USB": ("nano-classic", {}),
     "catalogue: Pi 4 with a HAT, parts 12 high": ("raspberry-pi-4b", {"addon": "HAT", "addon_spacing": 11, "addon_height": 12}),
     "catalogue: Uno R3 with a shield": ("uno-r3", {"addon": "shield", "addon_spacing": 11, "addon_height": 8}),
+    "catalogue: Pi 4 with vents in its Back wall": ("raspberry-pi-4b", {"vents": "Back"}),
 }
 for name, (board, extra) in CATALOGUE_CASES.items():
     WITH_OPENINGS[name] = (dict(extra, board=CATALOGUE[board]["choice"]), [], "catalogue")

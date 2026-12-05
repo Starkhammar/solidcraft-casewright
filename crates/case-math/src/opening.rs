@@ -558,6 +558,26 @@ impl CaseSpec {
         self.support_filter(o, openings, &spans, false)
     }
 
+    /// Where a lone opening fits on its wall before the pressers are asked (`places` without
+    /// `support_filter`): for the vents, which keep clear of the pressers as they stand.
+    fn bare_places(&self, o: &Opening) -> Vec<(f64, f64)> {
+        let facts = self.facts(o.wall);
+        let [_, _, v0, v1] = o.extent();
+        let half = o.width / 2.0;
+        let mut clear_of: Vec<(f64, f64)> = Vec::new();
+        if hundredths(v1) > hundredths(GROOVE_DEPTH) {
+            clear_of.extend(facts.holds.iter().map(|&(a0, a1, _)| (a0, a1)));
+        }
+        clear_of.extend(facts.standoffs.iter().filter(|&&(.., kind)| hundredths(v0) < hundredths(self.standoff_top(kind))).map(|&(a0, a1, _)| (a0, a1)));
+        let fits = |position: f64| {
+            let [u0, u1, ..] = Opening { position, ..*o }.extent();
+            hundredths(u0) >= hundredths(facts.u_min)
+                && hundredths(u1) <= hundredths(facts.u_max)
+                && clear_of.iter().all(|&(a0, a1)| !overlap(u0, u1, a0 - EDGE_CLEAR, a1 + EDGE_CLEAR))
+        };
+        free_spans(facts.u_min + half, facts.u_max - half, half, &clear_of, fits)
+    }
+
     /// From the wall's inside to the board's edge at the near and the far end of `u`.
     fn end_margins(&self, wall: Wall) -> (f64, f64) {
         match wall {
@@ -659,6 +679,27 @@ impl CaseSpec {
     /// from the middle of the board's span outwards, each where it fits on its own with no
     /// column behind it, and a strip and more from the person's openings on that wall.
     pub fn vent_slots(&self, wall: Wall, openings: &[Opening], cap: usize) -> Vec<Opening> {
+        let boxes = self.cut_boxes(openings);
+        self.vent_slots_among(wall, openings, &boxes, cap)
+    }
+
+    /// The person's openings as they are cut, by wall: each opening's box and each merged
+    /// group's (a merged group is one box). One plan of the openings, for every wall.
+    pub fn cut_boxes(&self, openings: &[Opening]) -> Vec<(Wall, [f64; 4])> {
+        let mine: Vec<Opening> = openings.iter().filter(|o| o.number < VENT_FROM).copied().collect();
+        let mut boxes: Vec<(Wall, [f64; 4])> = mine.iter().map(|o| (o.wall, o.extent())).collect();
+        if let Ok(plan) = self.openings_plan(&mine) {
+            for (wall, numbers) in &plan.merged {
+                let members: Vec<[f64; 4]> = mine.iter().filter(|o| numbers.contains(&o.number)).map(Opening::extent).collect();
+                if let Some(first) = members.first() {
+                    boxes.push((*wall, members.iter().fold(*first, |b, e| [b[0].min(e[0]), b[1].max(e[1]), b[2].min(e[2]), b[3].max(e[3])])));
+                }
+            }
+        }
+        boxes
+    }
+
+    pub(crate) fn vent_slots_among(&self, wall: Wall, openings: &[Opening], boxes: &[(Wall, [f64; 4])], cap: usize) -> Vec<Opening> {
         let cap = cap.min(MOST_SLOTS).min(2 * MOST.saturating_sub(openings.iter().filter(|o| o.number < VENT_FROM).count()));
         let span = self.wall_span(wall);
         let proto = if wall == Wall::Top {
@@ -674,10 +715,20 @@ impl CaseSpec {
             }
             Opening { number: VENT_FROM, wall, shape: Shape::Rectangle, width: VENT_SLOT, height: rounded(high), position: 0.0, across: 0.0, above: VENT_ABOVE, rounding: 0.0 }
         };
+        // where a slot may stand on its own: once for the row (the openings' own rules)
+        let spans = if wall == Wall::Top { self.wall_places(&proto, &[]) } else { self.bare_places(&proto) };
+        // the pressers on this wall as they stand: a slot keeps clear of each
+        let pressers: Vec<f64> = self.supports().into_iter().filter(|(w, _)| crate::layout::WALLS.iter().any(|(k, named)| k == w && *named == wall)).map(|(_, u)| u).collect();
+        let taken = if wall == Wall::Top { self.top_taken() } else { Vec::new() };
+        // no slot with a screw column behind it
+        let behind: Vec<(f64, f64)> = if wall == Wall::Top { Vec::new() } else { self.facts(wall).columns.iter().map(|&(a0, a1, _)| (a0, a1)).collect() };
         let pitch = VENT_SLOT + VENT_GAP;
         let middle = span / 2.0;
         let steps = (span / pitch).ceil() as i64 + 1;
-        let [_, _, v0, v1] = proto.extent();
+        // a slot is kept a leg's width from the person's openings on a wall (what the merging
+        // rule asks of a hole beside a notch, more than of two holes) and a strip on the Top
+        let keep = if wall == Wall::Top { STRIP } else { NARROWEST_LEG };
+        let boxes: Vec<[f64; 4]> = boxes.iter().filter(|(w, _)| *w == wall).map(|(_, b)| *b).collect();
         let mut found = Vec::new();
         for k in (0..=steps).flat_map(|k| if k == 0 { vec![0] } else { vec![k, -k] }) {
             if found.len() >= cap {
@@ -687,19 +738,23 @@ impl CaseSpec {
             if u - VENT_SLOT / 2.0 < VENT_EDGE - 0.001 || u + VENT_SLOT / 2.0 > span - VENT_EDGE + 0.001 {
                 continue;
             }
-            let slot = Opening { position: u, ..proto };
-            let near = openings.iter().filter(|o| o.wall == wall && o.number < VENT_FROM).any(|o| {
-                let [a0, a1, b0, b1] = o.extent();
-                let sideways = (a0.max(u - VENT_SLOT / 2.0)) - (a1.min(u + VENT_SLOT / 2.0));
-                let upright = b0.max(v0) - b1.min(v1);
-                sideways < 2.0 * STRIP && upright < 2.0 * STRIP
-            });
-            if near {
+            if !spans.iter().any(|&(lo, hi)| hundredths(u) >= hundredths(lo) && hundredths(u) <= hundredths(hi)) {
                 continue;
             }
-            if matches!(self.openings_plan(&[slot]), Ok(plan) if plan.notes.is_empty()) {
-                found.push(slot);
+            let slot = Opening { position: u, ..proto };
+            let [a0, a1, b0, b1] = slot.extent();
+            let apart = |[c0, c1, d0, d1]: [f64; 4], gap: f64| (c0.max(a0) - c1.min(a1)) >= gap - 1e-9 || (d0.max(b0) - d1.min(b1)) >= gap - 1e-9;
+            let h = crate::case::SUPPORT_WIDTH / 2.0 + 0.02 + crate::layout::SUPPORT_CLEAR;
+            if pressers.iter().any(|&c| overlap(a0, a1, c - h, c + h)) {
+                continue;
             }
+            if behind.iter().any(|&(c0, c1)| overlap(a0, a1, c0 - STRIP, c1 + STRIP)) {
+                continue;
+            }
+            if !boxes.iter().all(|b| apart(*b, keep)) || !taken.iter().all(|t| apart(*t, EDGE_CLEAR + 0.01)) {
+                continue;
+            }
+            found.push(slot);
         }
         found.sort_by(|a, b| a.position.partial_cmp(&b.position).expect("numbers"));
         for (i, o) in found.iter_mut().enumerate() {
@@ -1059,13 +1114,12 @@ impl CaseSpec {
     }
 
     /// The Top's openings: plain cuts through the cover's top, never merged.
-    fn top_openings(&self, openings: &[Opening], plan: &mut Plan, made: &mut Vec<(u32, Made)>) -> Result<(), Refusal> {
-        // clear of the walls' inside and of the round inside corners
-        let margin = self.inside_corner_radius().max(STRIP);
+    /// What is joined to the top, in the board's frame: the columns, what holds them, the
+    /// pads and the pressers.
+    fn top_taken(&self) -> Vec<[f64; 4]> {
         let screw = self.screw_sizes();
         let (bx, by) = self.board_corner();
         let board = |r: Rect| [r.x0 - bx, r.x1 - bx, r.y0 - by, r.y1 - by];
-        // what is joined to the top, in the board's frame: the columns, what holds them, the pressers
         let mut taken: Vec<[f64; 4]> = self.hold_rects().into_iter().map(board).collect();
         for column in self.columns() {
             let (x, y) = self.column_centre(&column);
@@ -1077,6 +1131,13 @@ impl CaseSpec {
         for (wall, u) in self.supports() {
             taken.push(board(self.support_rect(wall, u, self.support_reach_at(wall))));
         }
+        taken
+    }
+
+    fn top_openings(&self, openings: &[Opening], plan: &mut Plan, made: &mut Vec<(u32, Made)>) -> Result<(), Refusal> {
+        // clear of the walls' inside and of the round inside corners
+        let margin = self.inside_corner_radius().max(STRIP);
+        let taken = self.top_taken();
         let bounds = [
             (step_up(-self.margin(LEFT) + margin + EDGE_CLEAR), step_down(self.board_length() + self.margin(RIGHT) - margin - EDGE_CLEAR)),
             (step_up(-self.margin(FRONT) + margin + EDGE_CLEAR), step_down(self.board_width() + self.margin(BACK) - margin - EDGE_CLEAR)),
