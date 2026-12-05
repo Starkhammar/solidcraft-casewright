@@ -100,6 +100,10 @@ fn holes_reply(spec: &CaseSpec) -> Value {
         .collect()
 }
 
+fn hundredths(v: f64) -> i64 {
+    (v * 100.0).round() as i64
+}
+
 /// What an entry replies about a case as it now is.
 fn case_reply(id: &str, built: &Built, spec: &CaseSpec, openings: &[Opening], plan: &Plan, mut notes: Vec<String>) -> Value {
     notes.extend(spec.layout_notes());
@@ -118,6 +122,12 @@ fn case_reply(id: &str, built: &Built, spec: &CaseSpec, openings: &[Opening], pl
     }
     if spec.holes().iter().any(|h| !matches!(h.fix, Fix::Column(_))) {
         reply["holes"] = holes_reply(spec);
+    }
+    // a case grown at its Left or Front wall for corner columns: where the board then stands
+    let (bx, by) = spec.board_corner();
+    if hundredths(bx - spec.pos_x()) != hundredths(spec.wall() + spec.clearance()) || hundredths(by - spec.pos_y()) != hundredths(spec.wall() + spec.clearance()) {
+        let z = spec.floor() + spec.standoff_height();
+        reply["board_corner"] = json!({"x": tidy(bx), "y": tidy(by), "z": tidy(z)});
     }
     if !plan.merged.is_empty() {
         reply["merged"] = plan.merged.iter().map(|(wall, numbers)| json!({"wall": wall.name(), "openings": numbers})).collect();
@@ -746,17 +756,38 @@ mod tests {
     /// their own, corner blocks of two boxes in all four corners) with twenty rounded holes, each
     /// six solids. A run may make 256; the project keeps under 200.
     #[test]
-    fn the_heaviest_run_takes_165_host_calls() {
-        let mut host = FakeHost::default();
-        run(&mut host, "create", json!({"board_length": 200, "hole_spacing_along": 193, "floor": 3, "top": 1}));
-        for i in 0..20 {
-            let wall = if i < 10 { "Front" } else { "Back" };
-            let position = 20.0 + 16.0 * (i % 10) as f64;
-            run(&mut host, "opening", json!({"wall": wall, "position": position, "width": 8, "above": 5, "height": 5}));
-        }
-        let before = host.calls.len();
-        run(&mut host, "edit", json!({"board_length": 201}));
-        assert_eq!(host.calls.len() - before, 165);
+    fn the_heaviest_run_takes_185_host_calls() {
+        // twenty openings, then an edit that changes the size, for each way of holding the board
+        let heaviest = |case: Value| {
+            let mut host = FakeHost::default();
+            run(&mut host, "create", case);
+            for i in 0..20 {
+                let wall = if i < 10 { "Front" } else { "Back" };
+                let position = 20.0 + 16.0 * (i % 10) as f64;
+                run(&mut host, "opening", json!({"wall": wall, "position": position, "width": 8, "above": 5, "height": 5}));
+            }
+            let before = host.calls.len();
+            run(&mut host, "edit", json!({"board_length": 201}));
+            (host.calls.len() - before, host)
+        };
+        let base = json!({"board_length": 200, "floor": 3, "top": 1});
+        let with = |extra: Value| {
+            let mut case = base.clone();
+            case.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            case
+        };
+        // eight holes, each with a column: four corner blocks of two boxes, four webs
+        let eight = "3.5, 3.5; 3.5, 52.5; 196.5, 3.5; 196.5, 52.5; 60, 3.5; 60, 52.5; 140, 3.5; 140, 52.5";
+        let (calls, mut host) = heaviest(with(json!({"holes": "list", "hole_list": eight})));
+        assert_eq!(calls, 185);
+        // the four rectangle's holes (until 2026-12-05 the heaviest, 165); four held from above;
+        // pins with ledges and pressers; no holes, with corner columns, ledges and pressers
+        assert_eq!(heaviest(with(json!({"hole_spacing_along": 193}))).0, 165);
+        let far = "3.5, 3.5; 3.5, 52.5; 196.5, 3.5; 196.5, 52.5; 60, 28; 100, 28; 130, 28; 160, 28";
+        assert_eq!(heaviest(with(json!({"holes": "list", "hole_list": far}))).0, 173);
+        let pins = "1.5, 1.5; 1.5, 54.5; 198.5, 1.5; 198.5, 54.5; 100, 1.5; 100, 54.5; 50, 1.5; 150, 54.5";
+        assert_eq!(heaviest(with(json!({"holes": "list", "hole_list": pins, "hole_diameter": 1.5}))).0, 183);
+        assert_eq!(heaviest(with(json!({"holes": "none"}))).0, 167);
         assert_eq!(
             refusal(&mut host, "opening", json!({"wall": "Top", "position": 100, "across": 28})),
             "A case takes at most 20 openings; this would be number 21: remove one first."
@@ -1078,3 +1109,4 @@ mod tests {
         assert_eq!(host.document["cases"]["c1"]["spec"]["wall"], 2.0);
     }
 }
+

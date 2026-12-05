@@ -1,0 +1,76 @@
+{
+  "description": "ESP32-DevKitC V4 as a test shape: the board 48.26 x 27.94 has no holes; with the antenna module's 6.04 overhang it is taken as 54.3 long. It rests on ledges, pressers hold it down, columns in two corners hold the cover.",
+  "entry": "create",
+  "params": {
+    "board_length": 54.3,
+    "board_width": 27.94,
+    "holes": "none",
+    "board_screw": "M2.5"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 60.3 x 39.89 x 26.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "The cover is held by columns in the case's front left and front right corners, with M2.5 screws from below through the base's corners, since the board has no holes. For them, the case is 5.95 mm larger at the Front wall.",
+          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 3.5 and 24.44 mm and on the Right wall at 3.5 and 24.44 mm from the board's corner."
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 60.3,
+          "width": 39.89
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 8047.054103,
+          "cover": 11791.873435
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 8047.054103,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -1.3329143614091922e-14
+            ],
+            "max": [
+              60.3,
+              39.89,
+              10.100000000000001
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 11791.873435,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              60.3,
+              39.89,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

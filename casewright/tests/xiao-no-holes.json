@@ -1,0 +1,76 @@
+{
+  "description": "Seeed XIAO: 20.955 x 17.78, no holes. Ledges and pressers at the ends, corner columns for the cover.",
+  "entry": "create",
+  "params": {
+    "board_length": 20.955,
+    "board_width": 17.78,
+    "holes": "none",
+    "board_screw": "M2"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 26.96 x 29.28 x 26.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "The cover is held by columns in the case's front left and front right corners, with M2 screws from below through the base's corners, since the board has no holes. For them, the case is 5.5 mm larger at the Front wall.",
+          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 3.5 and 14.28 mm and on the Right wall at 3.5 and 14.28 mm from the board's corner."
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 26.96,
+          "width": 29.28
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 3515.631159,
+          "cover": 5831.071978
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 3515.631159,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -6.697738902656683e-15
+            ],
+            "max": [
+              26.96,
+              29.28,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 5831.071978,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              26.96,
+              29.28,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

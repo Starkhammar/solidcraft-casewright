@@ -1,0 +1,74 @@
+{
+  "description": "Arduino Uno R3 (maker's drawing): four uneven holes, one (15.24, 50.8) well inside the board's corner region; 3.2 mm holes, M3.",
+  "entry": "create",
+  "params": {
+    "board_length": 68.58,
+    "board_width": 53.34,
+    "holes": "list",
+    "hole_list": "13.97, 2.54; 15.24, 50.8; 66.04, 7.62; 66.04, 35.56",
+    "hole_diameter": 3.2,
+    "board_screw": "M3"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 74.58 x 59.34 x 26.6",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 74.58,
+          "width": 59.34
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 12882.184417,
+          "cover": 18710.755386
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 12882.184417,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -2.547645456714975e-14
+            ],
+            "max": [
+              74.58,
+              59.34,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 18710.755386,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              74.58,
+              59.34,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

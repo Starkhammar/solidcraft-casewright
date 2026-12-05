@@ -1,0 +1,75 @@
+{
+  "description": "Raspberry Pi Pico (maker's drawing): 51 x 21 x 1, four 2.1 mm holes 2 mm from the ends; M2.",
+  "entry": "create",
+  "params": {
+    "board_length": 51,
+    "board_width": 21,
+    "board_thickness": 1.0,
+    "holes": "list",
+    "hole_list": "2, 4.8; 2, 16.2; 49, 4.8; 49, 16.2",
+    "hole_diameter": 2.1,
+    "board_screw": "M2"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 57 x 27 x 26",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 26.0,
+          "length": 57.0,
+          "width": 27.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 5472.719674,
+          "cover": 9654.590125
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 5472.719674,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -2.6790955610626723e-14
+            ],
+            "max": [
+              57.0,
+              27.0,
+              9.5
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 9654.590125,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.0
+            ],
+            "max": [
+              57.0,
+              27.0,
+              26.0
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

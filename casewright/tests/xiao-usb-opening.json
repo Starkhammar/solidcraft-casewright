@@ -1,0 +1,93 @@
+{
+  "description": "The XIAO's USB-C at its Left end (8.89 across, 9 wide, the opening 10): the Left pressers and ledges stand in the corners beside it.",
+  "entry": "opening",
+  "params": {
+    "wall": "Left",
+    "position": 8.89,
+    "width": 10,
+    "above": -0.5,
+    "height": 4
+  },
+  "design": "xiao.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 26.96 x 29.28 x 26.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "The cover is held by columns in the case's front left and front right corners, with M2 screws from below through the base's corners, since the board has no holes. For them, the case is 5.5 mm larger at the Front wall.",
+          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 1.88 and 15.9 mm and on the Right wall at 3.5 and 14.28 mm from the board's corner.",
+          "Pressers and ledges were moved from their places (3.5 mm from the board's corners) to keep clear of openings, columns or standoffs: 1.88 mm on the Left wall and 15.9 mm on the Left wall."
+        ],
+        "opening": 1,
+        "openings": [
+          {
+            "above": -0.5,
+            "height": 4.0,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 8.89,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Left",
+            "width": 10.0
+          }
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 26.96,
+          "width": 29.28
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 3492.131159,
+          "cover": 5781.730386
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 3492.131159,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              -6.697738902656683e-15
+            ],
+            "max": [
+              26.96,
+              29.28,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 5781.730386,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              8.6
+            ],
+            "max": [
+              26.96,
+              29.28,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

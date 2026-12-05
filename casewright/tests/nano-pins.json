@@ -1,0 +1,106 @@
+{
+  "description": "Arduino Nano: 1.7 mm holes 1.27 from the edges take locating pins on the standoffs instead of screws; ledges and pressers hold the board, corner columns the cover.",
+  "entry": "create",
+  "params": {
+    "board_length": 43.18,
+    "board_width": 17.78,
+    "holes": "list",
+    "hole_list": "1.27, 1.27; 1.27, 16.51; 41.91, 1.27; 41.91, 16.51",
+    "hole_diameter": 1.7,
+    "board_screw": "M2"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 60.18 x 23.78 x 26.6",
+        "cover": "c1 Cover",
+        "holes": [
+          {
+            "across": 1.27,
+            "along": 1.27,
+            "held_by": "locating pin",
+            "hole": 1
+          },
+          {
+            "across": 16.51,
+            "along": 1.27,
+            "held_by": "locating pin",
+            "hole": 2
+          },
+          {
+            "across": 1.27,
+            "along": 41.91,
+            "held_by": "locating pin",
+            "hole": 3
+          },
+          {
+            "across": 16.51,
+            "along": 41.91,
+            "held_by": "locating pin",
+            "hole": 4
+          }
+        ],
+        "notes": [
+          "The board's holes are under 2 mm: each standoff carries a locating pin 1.5 mm thick instead of a screw.",
+          "The cover is held by columns in the case's front left and back right corners, with M2 screws from below through the base's corners, since the board's holes give no two columns 21.59 mm or more apart along it. For them, the case is 5.5 mm larger at the Left and Right walls.",
+          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 6.21 and 12.85 mm and on the Right wall at 4.93 and 11.57 mm from the board's corner.",
+          "Pressers and ledges were moved from their places (3.5 mm from the board's corners) to keep clear of openings, columns or standoffs: 6.21 mm on the Left wall, 12.85 mm on the Left wall, 4.93 mm on the Right wall and 11.57 mm on the Right wall."
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 60.18,
+          "width": 23.78
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 6185.894214,
+          "cover": 9821.563978
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 6185.894214,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -1.6744347256641704e-15
+            ],
+            "max": [
+              60.18,
+              23.78,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 9821.563978,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              60.18,
+              23.78,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

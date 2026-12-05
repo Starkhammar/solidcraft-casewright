@@ -1,0 +1,16 @@
+{
+  "description": "A Top opening over a presser of the DevKitC case is refused, saying where it fits.",
+  "entry": "opening",
+  "params": {
+    "wall": "Top",
+    "position": 1.5,
+    "across": 4,
+    "width": 2,
+    "height": 2
+  },
+  "design": "devkitc.sc",
+  "expect": {
+    "error": "invalid_input",
+    "message": "Opening 2 on the Top is over a screw column, what holds it or a presser, which is joined to the top from -1 to 2 mm along and 2 to 5 mm across: use a position along the wall of 3.02 to 51.28 mm."
+  }
+}

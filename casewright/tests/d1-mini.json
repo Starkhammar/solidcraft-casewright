@@ -1,0 +1,77 @@
+{
+  "description": "Wemos D1 mini: two 2 mm holes, both at the far end from the USB; M2. A corner column at the USB end holds the cover with them.",
+  "entry": "create",
+  "params": {
+    "board_length": 34.3,
+    "board_width": 25.4,
+    "holes": "list",
+    "hole_list": "31.01, 2.5; 31.01, 22.9",
+    "hole_diameter": 2.0,
+    "board_screw": "M2"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 45.8 x 31.4 x 26.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "The cover is held by a column in the case's front left corner, with M2 screws from below through the base's corners, since the board's holes give no two columns 17.15 mm or more apart along it. For it, the case is 5.5 mm larger at the Left wall."
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 45.8,
+          "width": 31.4
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 5251.994439,
+          "cover": 8365.551452
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 5251.994439,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -1.6744347256641704e-15
+            ],
+            "max": [
+              45.8,
+              31.4,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 8365.551452,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              45.8,
+              31.4,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

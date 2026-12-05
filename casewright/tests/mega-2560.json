@@ -1,0 +1,115 @@
+{
+  "description": "Arduino Mega 2560 (maker's drawing): six holes, 3.2 mm, M3.",
+  "entry": "create",
+  "params": {
+    "board_length": 101.6,
+    "board_width": 53.34,
+    "holes": "list",
+    "hole_list": "13.97, 2.54; 15.24, 50.8; 66.04, 7.62; 66.04, 35.56; 90.17, 50.8; 96.52, 2.54",
+    "hole_diameter": 3.2,
+    "board_screw": "M3"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 107.6 x 59.34 x 26.6",
+        "cover": "c1 Cover",
+        "holes": [
+          {
+            "across": 2.54,
+            "along": 13.97,
+            "held_by": "screw from below into a column",
+            "hole": 1
+          },
+          {
+            "across": 50.8,
+            "along": 15.24,
+            "held_by": "screw from below into a column",
+            "hole": 2
+          },
+          {
+            "across": 7.62,
+            "along": 66.04,
+            "held_by": "screw from below into a column",
+            "hole": 3
+          },
+          {
+            "across": 35.56,
+            "along": 66.04,
+            "held_by": "screw from above into the standoff",
+            "hole": 4
+          },
+          {
+            "across": 50.8,
+            "along": 90.17,
+            "held_by": "screw from below into a column",
+            "hole": 5
+          },
+          {
+            "across": 2.54,
+            "along": 96.52,
+            "held_by": "screw from below into a column",
+            "hole": 6
+          }
+        ],
+        "notes": [
+          "Hole 4 is more than 10 mm from every wall, too far for a column: it stands on a standoff with a pilot hole 6.2 mm deep for a short M3 screw from above through the board, and has no column over it."
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 107.6,
+          "width": 59.34
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 17977.469681,
+          "cover": 25395.360758
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 17977.469681,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -5.095290913429939e-14
+            ],
+            "max": [
+              107.6,
+              59.34,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 25395.360758,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              107.6,
+              59.34,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

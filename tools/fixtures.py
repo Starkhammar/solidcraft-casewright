@@ -74,6 +74,15 @@ FIXTURES = {
         {"command": "occurrence.move", "params": {"occurrence": "c1 Case 91 x 62 x 26.6:1", "space": "local", "axis": [0, 0, 1],
                                                   "angle": "90 deg", "origin": [0, 0, 0]}},
     ]),
+    # boards with too few holes (board data in tests/d1-mini.json and tests/xiao-no-holes.json):
+    # a Wemos D1 mini (two holes at one end) and a Seeed XIAO (none)
+    "d1-mini.sc": (None, [run("create", {"board_length": 34.3, "board_width": 25.4, "holes": "list",
+                                          "hole_list": "31.01, 2.5; 31.01, 22.9", "hole_diameter": 2.0, "board_screw": "M2"})]),
+    "xiao.sc": (None, [run("create", {"board_length": 20.955, "board_width": 17.78, "holes": "none", "board_screw": "M2"})]),
+    # an ESP32-DevKitC-sized board without holes (54.3 long with its antenna), its USB opening in
+    # the Left wall
+    "devkitc.sc": (None, [run("create", {"board_length": 54.3, "board_width": 27.94, "holes": "none", "board_screw": "M2.5"}),
+                          run("opening", {"wall": "Left", "position": 13.97, "width": 10, "above": -0.5, "height": 5})]),
     # a default case tilted 30 degrees about X, and grounded there
     "tilted-case.sc": (None, [
         run("create"),

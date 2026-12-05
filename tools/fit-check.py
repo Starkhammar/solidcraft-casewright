@@ -9,6 +9,11 @@ Create Case (and for some Add Opening and Edit Case after it), then checks that
   - the cover, moved sideways in +X, -X, +Y and -Y, first meets the base after the joint gap
     (inspect.sweep_clearance): the lip has the play asked for, and nothing else is nearer,
   - the cover lifts straight off (+Z) and rests on the base (-Z).
+For the boards given by a hole list or without holes it builds a block model of the board (a
+board with its holes, and a box for the connector by an opening) and checks that no part of base
+or cover overlaps it, that the cover lowers over it untouched, and that the board is held: moved
+sideways it meets the case after no more than the clearance (where pins or the case hold it),
+moved up it meets the cover (a presser or a column) within a millimetre.
 For the Raspberry Pi 4 case it also builds a block model of the board (the board and a box for
 each connector, from the maker's drawing; made here, not by the plugin) and checks that
   - no part of base or cover overlaps the model, and every connector stands free in its opening
@@ -61,6 +66,36 @@ WITH_OPENINGS = {
         ("opening", {"wall": "Top", "shape": "slot", "position": 30, "across": 28, "width": 20, "height": 4}),
     ], False),
 }
+
+# Boards by a hole list or without holes (board data: the makers' drawings; DevKitC, XIAO and
+# Nano are test shapes where the record is typical), each with the connector boxes by its
+# openings, in the board's frame as in PI4_BOXES.
+UNO = {"board_length": 68.58, "board_width": 53.34, "holes": "list", "hole_diameter": 3.2, "board_screw": "M3",
+       "hole_list": "13.97, 2.54; 15.24, 50.8; 66.04, 7.62; 66.04, 35.56"}
+MEGA = dict(UNO, board_length=101.6, hole_list=UNO["hole_list"] + "; 90.17, 50.8; 96.52, 2.54")
+D1 = {"board_length": 34.3, "board_width": 25.4, "holes": "list", "hole_list": "31.01, 2.5; 31.01, 22.9",
+      "hole_diameter": 2.0, "board_screw": "M2"}
+PICO = {"board_length": 51, "board_width": 21, "board_thickness": 1.0, "holes": "list", "hole_diameter": 2.1,
+        "hole_list": "2, 4.8; 2, 16.2; 49, 4.8; 49, 16.2", "board_screw": "M2"}
+DEVKITC = {"board_length": 54.3, "board_width": 27.94, "holes": "none", "board_screw": "M2.5"}
+XIAO = {"board_length": 20.955, "board_width": 17.78, "holes": "none", "board_screw": "M2"}
+NANO = {"board_length": 43.18, "board_width": 17.78, "holes": "list", "hole_diameter": 1.7, "board_screw": "M2",
+        "hole_list": "1.27, 1.27; 1.27, 16.51; 41.91, 1.27; 41.91, 16.51"}
+USB_LEFT = lambda y, w, h: ("opening", {"wall": "Left", "position": y, "width": w + 2, "above": -0.5, "height": h + 1.5})
+BOARDS = {
+    "Uno R3, four uneven holes": (UNO, [], []),
+    "Mega 2560, six holes, one held from above": (MEGA, [], []),
+    "D1 mini, two holes at one end, USB opening": (D1, [USB_LEFT(12.7, 9.0, 3.2)], [("USB", [-1.0, 8.2, 0], [7.0, 17.2, 3.2])]),
+    "Pico, four 2.1 holes": (PICO, [], []),
+    "Nano, holes under 2 mm on pins": (NANO, [], []),
+    "DevKitC shape, no holes, USB opening, then an edit": (DEVKITC, [USB_LEFT(13.97, 7.4, 2.7), ("edit", {"wall": 2.5})],
+                                                           [("USB", [-0.95, 10.27, 0], [4.5, 17.67, 2.7])]),
+    "XIAO, no holes, USB-C opening": (XIAO, [("opening", {"wall": "Left", "position": 8.89, "width": 10, "above": -0.5, "height": 4})],
+                                      [("USB", [-1.0, 4.39, 0], [6.0, 13.39, 3.2])]),
+    "clearance 9: every hole held from above": ({"clearance": 9}, [], []),
+}
+for name, (params, steps, _) in BOARDS.items():
+    WITH_OPENINGS[name] = (params, steps, "board")
 
 # Commands run before Create Case, for a case made in a design that is not empty.
 BEFORE = {
@@ -178,7 +213,119 @@ def model_steps(params):
     return steps, list(PI4_BOXES) + [name]
 
 
+def hole_points(params):
+    if params.get("holes") == "list":
+        return [tuple(float(n) for n in h.split(",")) for h in params["hole_list"].split(";") if h.strip()]
+    if params.get("holes") == "none":
+        return []
+    oa, oc = params.get("hole_offset_along", 3.5), params.get("hole_offset_across", 3.5)
+    sa, sc = params.get("hole_spacing_along", 58), params.get("hole_spacing_across", 49)
+    return [(oa, oc), (oa, oc + sc), (oa + sa, oc), (oa + sa, oc + sc)]
+
+
+def board_steps(params, corner, connectors):
+    """A block model of a board: the board with its holes, and the connector boxes."""
+    x0, y0, z0 = corner
+    t = params.get("board_thickness", 1.6)
+    steps = [{"command": "solid.box", "params": {
+        "corner": [x0, y0, z0 - t], "length": params.get("board_length", 85), "width": params.get("board_width", 56),
+        "height": t, "name": "Board", "body_name": "Board"}}]
+    for k, (x, y) in enumerate(hole_points(params)):
+        steps.append({"command": "solid.hole", "params": {"position": [x0 + x, y0 + y, z0], "diameter": params.get("hole_diameter", 3.2),
+                                                          "depth": t, "targets": ["Board"], "name": f"Board Hole {k + 1}"}})
+    for name, lo, hi in connectors:
+        steps.append({"command": "solid.box", "params": {
+            "corner": [x0 + lo[0], y0 + lo[1], z0 + lo[2]], "length": hi[0] - lo[0], "width": hi[1] - lo[1],
+            "height": hi[2] - lo[2], "name": name, "body_name": name, "operation": "join", "targets": ["Board"]}})
+    return steps
+
+
+def check_board(name, params, steps, connectors, approved):
+    """A case for a board by a hole list or without holes, checked against a block model of it."""
+    gap, c = params.get("joint_gap", 0.2), params.get("clearance", 1)
+    run = lambda entry, p: {"command": "plugin.run", "params": {
+        "path": PLUGIN, "approval": approved, "entry": entry, "preview": False, "params": p}}
+    sweep = lambda occurrence, direction, to, against, step: {"command": "inspect.sweep_clearance", "params": {
+        "occurrence": occurrence, "direction": direction, "against": against,
+        "from": 0, "to": to, "step": step, "contact_tolerance": FOUND_WITHIN}}
+    # the case first, to read where the board stands in it
+    script = [run("create", params)] + [run(entry, p) for entry, p in steps]
+    out = subprocess.run(["solidcraft-cli", "run", "-", "--results", "--save", os.path.join(WORK, f"{abs(hash(name))}.sc")],
+                         input=json.dumps(script), capture_output=True, text=True)
+    try:
+        results = json.loads(out.stdout)
+        results = results["results"] if isinstance(results, dict) else results
+        reply = results[-1]["result"]
+    except (ValueError, KeyError, IndexError, TypeError):
+        return name, [f"the run failed: {(out.stdout + out.stderr)[-400:]}"], ""
+    x, y, z = board_frame(params)
+    at = reply.get("board_corner")
+    if at:
+        x, y = at["x"], at["y"]
+    corner = (x, y, z)
+    sideways = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]
+    script = [{"command": "inspect.measure", "params": {}},
+              {"command": "inspect.clearance", "params": {"bodies": ["c1 Base"], "against": ["c1 Cover"]}}]
+    script += board_steps(params, corner, connectors)
+    script += [{"command": "inspect.clearance", "params": {"bodies": ["Board"], "against": ["c1 Base", "c1 Cover"]}},
+               {"command": "component.from_bodies", "params": {"bodies": ["c1 Cover"]}},
+               {"command": "component.from_bodies", "params": {"bodies": ["Board"]}}]
+    sweeps = [sweep("c1 Cover", d, 2.5 * gap, ["c1 Base"], gap / 4) for d in sideways]
+    sweeps += [sweep("c1 Cover", [0, 0, 1], 3.0, ["c1 Base"], gap / 4), sweep("c1 Cover", [0, 0, -1], gap, ["c1 Base"], gap / 4),
+               sweep("c1 Cover", [0, 0, 1], 25.0, ["Board"], 0.25)]
+    # far enough to see a board that is held by nothing but the far wall of a grown case
+    reach = c + 7
+    sweeps += [sweep("Board", d, reach, ["c1 Base", "c1 Cover"], 0.05) for d in sideways]
+    sweeps.append(sweep("Board", [0, 0, 1], 3.0, ["c1 Cover"], 0.05))
+    script += sweeps
+    out = subprocess.run(["solidcraft-cli", "run", "-", "--results", "--in", os.path.join(WORK, f"{abs(hash(name))}.sc")],
+                         input=json.dumps(script), capture_output=True, text=True)
+    try:
+        results = json.loads(out.stdout)
+        results = results["results"] if isinstance(results, dict) else results
+        bodies = [b["name"] for b in results[0]["bodies"]]
+        overlaps = results[1]["overlaps"]
+        board = results[-len(sweeps) - 3]
+        tail = results[-len(sweeps):]
+        contact = [r["pairs"][0]["first_contact"] if r["pairs"] else None for r in tail[:6]]
+        lowered = tail[6]
+        slides = [min((p["first_contact"] for p in r["pairs"] if p["first_contact"] is not None), default=None) for r in tail[7:]]
+    except (ValueError, KeyError, IndexError, TypeError):
+        return name, [f"the check failed: {(out.stdout + out.stderr)[-400:]}"], ""
+    faults = []
+    if sorted(bodies) != ["c1 Base", "c1 Cover"]:
+        faults.append(f"the case is not one base and one cover: {bodies}")
+    if overlaps:
+        faults.append(f"base and cover overlap: {json.dumps(overlaps)[:200]}")
+    for direction, d in zip(("+X", "-X", "+Y", "-Y"), contact[:4]):
+        if d is None or not gap - FOUND_WITHIN <= d <= gap + SLACK:
+            faults.append(f"moved {direction} the cover meets the base after {d} mm, not the gap of {gap}")
+    if contact[4] is not None:
+        faults.append(f"the cover does not lift off: it meets the base after {contact[4]} mm")
+    if contact[5] is None or contact[5] > FOUND_WITHIN:
+        faults.append(f"the cover does not rest on the base: pushed down it meets it after {contact[5]} mm")
+    if board["overlaps"]:
+        faults.append(f"the case overlaps the board model: {json.dumps(board['overlaps'])[:300]}")
+    touching = [(p["b"], p["first_contact"], p["overlap_intervals"]) for p in lowered["pairs"]
+                if p["first_contact"] is not None or p["overlap_intervals"]]
+    if touching:
+        faults.append(f"the cover does not lower straight over the board: {touching}")
+    held_by_case = params.get("holes") == "none" or params.get("hole_diameter", 3.2) < 2
+    for direction, d in zip(("+X", "-X", "+Y", "-Y"), slides[:4]):
+        if d is None:
+            faults.append(f"moved {direction} the board meets nothing within {reach} mm")
+        elif held_by_case and d > c + 0.01:
+            faults.append(f"moved {direction} the board slides {d:.3f} mm, more than the clearance {c}")
+    if slides[4] is None or slides[4] > 1.0:
+        faults.append(f"lifted, the board meets the cover after {slides[4]} mm")
+    seen = (f"gap {gap}: slides {', '.join(f'{d:.3f}' for d in contact[:4])}; lifts off; rests; lowers over the board untouched; "
+            f"board slides {', '.join('-' if d is None else f'{d:.2f}' for d in slides[:4])}, lifts {slides[4]}")
+    return name, faults, seen
+
+
 def check(name, params, steps, with_model, approved):
+    if with_model == "board":
+        return check_board(name, params, steps, BOARDS[name][2], approved)
     gap = params.get("joint_gap", 0.2)
     sweep = lambda direction, to, against, step: {"command": "inspect.sweep_clearance", "params": {
         "occurrence": "c1 Cover", "direction": direction, "against": against,
@@ -262,7 +409,13 @@ def check(name, params, steps, with_model, approved):
     return name, faults, seen
 
 
+WORK = None
+
+
 def main():
+    global WORK
+    import tempfile
+    WORK = tempfile.mkdtemp()
     approved = approval()
     work = [(name, params, [], False) for name, params in CASES.items()]
     work += [(name, params, steps, model) for name, (params, steps, model) in WITH_OPENINGS.items()]

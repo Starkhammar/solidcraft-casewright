@@ -66,6 +66,9 @@ fn spans_text(spans: &[(f64, f64)]) -> String {
     parts.join(", or ")
 }
 
+/// How a way of holding the cover ranks: cramped for pressers, columns, added floor, order, walls.
+type Rank = (usize, usize, i64, usize, usize);
+
 impl CaseSpec {
     /// The case laid out for its openings, and the openings' plan: what `arranged` decides,
     /// then the cuts. The way every entry comes to what it builds.
@@ -150,7 +153,7 @@ impl CaseSpec {
         let (_, grow) = self.corner_column_place();
         let area = self.inside_length() * self.inside_width();
         let sets: [&[usize]; 8] = [&[0], &[1], &[2], &[3], &[0, 3], &[1, 2], &[0, 1], &[2, 3]];
-        let mut found: Vec<((usize, usize, i64, usize, usize), CaseSpec)> = Vec::new();
+        let mut found: Vec<(Rank, CaseSpec)> = Vec::new();
         for (order, set) in sets.iter().enumerate() {
             for mask in 1..16usize {
                 let grown = |w: usize| mask & (1 << w) != 0;
@@ -183,7 +186,7 @@ impl CaseSpec {
                 found.push((key, spec));
             }
         }
-        found.sort_by(|a, b| a.0.cmp(&b.0));
+        found.sort_by_key(|a| a.0);
         found.into_iter().map(|(_, spec)| spec).collect()
     }
 
@@ -432,9 +435,13 @@ impl CaseSpec {
         let holes = self.holes();
         let from_above: Vec<String> = holes.iter().filter(|h| h.fix == Fix::FromAbove).map(|h| h.number.to_string()).collect();
         if !from_above.is_empty() {
-            let (which, is) = if from_above.len() == 1 { (format!("Hole {}", from_above[0]), "is") } else { (format!("Holes {}", crate::opening::and_list(&from_above)), "are") };
+            let (which, is, each) = if from_above.len() == 1 {
+                (format!("Hole {}", from_above[0]), "is", "it")
+            } else {
+                (format!("Holes {}", crate::opening::and_list(&from_above)), "are", "each")
+            };
             notes.push(format!(
-                "{which} {is} more than {} mm from every wall, too far for a column: each stands on a standoff with a pilot hole {} mm deep for a short {screw} screw from above through the board, and has no column over it.",
+                "{which} {is} more than {} mm from every wall, too far for a column: {each} stands on a standoff with a pilot hole {} mm deep for a short {screw} screw from above through the board, and has no column over it.",
                 shown(REACH),
                 shown(self.standoff_pilot_depth())
             ));
@@ -561,7 +568,7 @@ mod tests {
         assert_eq!(spec.columns().len(), 5);
         assert_eq!(
             spec.layout_notes(),
-            ["Hole 4 is more than 10 mm from every wall, too far for a column: each stands on a standoff with a pilot hole 6.2 mm deep for a short M3 screw from above through the board, and has no column over it."]
+            ["Hole 4 is more than 10 mm from every wall, too far for a column: it stands on a standoff with a pilot hole 6.2 mm deep for a short M3 screw from above through the board, and has no column over it."]
         );
     }
 
@@ -617,7 +624,7 @@ mod tests {
         let spec = no_holes(40.0, 20.0).settled().unwrap();
         let all = [opening(1, Wall::Left, 10.0, 4.0), opening(2, Wall::Right, 10.0, 4.0), opening(3, Wall::Front, 20.0, 4.0)];
         let arranged = spec.arranged(&all).unwrap();
-        assert_eq!(arranged.layout.grow[BACK] > 0.0, true);
+        assert!(arranged.layout.grow[BACK] > 0.0);
         assert_eq!((arranged.layout.grow[LEFT], arranged.layout.grow[RIGHT], arranged.layout.grow[FRONT]), (0.0, 0.0, 0.0));
         let mut four = all.to_vec();
         four.push(opening(4, Wall::Back, 20.0, 4.0));

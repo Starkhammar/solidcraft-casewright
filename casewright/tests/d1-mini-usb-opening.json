@@ -1,0 +1,91 @@
+{
+  "description": "The D1 mini's USB-C at its Left end (12.7 across): the corner column that grew the Left wall moves, the case growing at the Front or Back instead, never at the opened wall.",
+  "entry": "opening",
+  "params": {
+    "wall": "Left",
+    "position": 12.7,
+    "width": 11,
+    "above": -0.5,
+    "height": 5
+  },
+  "design": "d1-mini.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 40.3 x 36.9 x 26.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "The cover is held by a column in the case's front left corner, with M2 screws from below through the base's corners, since the board's holes give no two columns 17.15 mm or more apart along it. For it, the case is 5.5 mm larger at the Front wall."
+        ],
+        "opening": 1,
+        "openings": [
+          {
+            "above": -0.5,
+            "height": 5.0,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 12.7,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Left",
+            "width": 11.0
+          }
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 40.3,
+          "width": 36.9
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 5324.044439,
+          "cover": 8722.138859
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 5324.044439,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              -1.3395477805313395e-14
+            ],
+            "max": [
+              40.3,
+              36.9,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 8722.138859,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              8.6
+            ],
+            "max": [
+              40.3,
+              36.9,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

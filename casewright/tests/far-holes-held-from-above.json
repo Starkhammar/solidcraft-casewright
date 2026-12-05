@@ -38,7 +38,7 @@
           }
         ],
         "notes": [
-          "Hole 4 is more than 10 mm from every wall, too far for a column: each stands on a standoff with a pilot hole 6.2 mm deep for a short M2.5 screw from above through the board, and has no column over it."
+          "Hole 4 is more than 10 mm from every wall, too far for a column: it stands on a standoff with a pilot hole 6.2 mm deep for a short M2.5 screw from above through the board, and has no column over it."
         ],
         "outside": {
           "height": 26.6,

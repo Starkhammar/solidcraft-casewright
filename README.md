@@ -8,15 +8,18 @@ A plugin for the SolidCraft CAD app that makes 3D-printable cases for electronic
 
 **Create Case** makes a case in two parts, built assembled in a component of their own:
 
-- the **base**: the floor, a standoff under each of the board's four mounting holes, and a low rim that ends level with the board's top surface, with a lip on it. A hole goes through floor and standoff under each mounting hole, countersunk underneath: the screws go in from below.
+- the **base**: the floor, a standoff under each of the board's mounting holes, and a low rim that ends level with the board's top surface, with a lip on it. A hole goes through floor and standoff under each mounting hole, countersunk underneath: the screws go in from below.
 - the **cover**: the four walls and the top, with a groove for the base's lip, and a screw column over each mounting hole, from the ceiling down to 0.2 mm above the board. Each column has a pilot hole for the screw and is fused to the cover: by a block that fills the corner when both walls are within 10 mm of the hole, otherwise by a web to the nearest wall.
 
 | Field | Default | Range |
 |---|---|---|
 | Board length, Board width | 85, 56 mm | 10 to 400 mm |
 | Board thickness | 1.6 mm | 0.4 to 5 mm |
-| Hole spacing along the length, across the width | 58, 49 mm | 8 to 390 mm |
-| First hole from the corner, along and across | 3.5, 3.5 mm | 1 to 200 mm |
+| Holes | rectangular pattern | rectangular pattern, list, none |
+| Hole spacing along the length, across the width (pattern) | 58, 49 mm | 8 to 390 mm |
+| First hole from the corner, along and across (pattern) | 3.5, 3.5 mm | 1 to 200 mm |
+| Hole list | none | up to 8 holes, `along, across; along, across` in mm from the board's corner |
+| Board hole diameter | 3.2 mm | 1 to 6 mm; under 2 mm the holes take locating pins |
 | Board screw | M2.5 | M2, M2.5, M3 |
 | Standoff height | 5 mm | 1 to 50 mm |
 | Room above the board | 16 mm | 5 to 300 mm |
@@ -26,6 +29,13 @@ A plugin for the SolidCraft CAD app that makes 3D-printable cases for electronic
 | Outside corner radius | 3 mm | 0, or 0.1 to 50 mm, and no more than the outline, the screw columns and a board with square corners leave room for |
 | Joint gap | 0.2 mm | 0.1 to 0.5 mm |
 | Position X, Position Y | 0, 0 mm | -10000 to 10000 mm |
+
+**Any holes, or none.** The holes are four on a rectangle (the quick way), a list of up to eight, each from the board's corner (an Arduino Uno: `13.97, 2.54; 15.24, 50.8; 66.04, 7.62; 66.04, 35.56`), or none.
+- A hole within 10 mm of a wall gets a column over it, as above. A hole farther from every wall stands on a standoff with a pilot hole, and the board is screwed to it from above with a short screw of its own; it has no column.
+- Holes under 2 mm (Arduino Micro, Nano) get a locating pin on the standoff instead of a screw.
+- The cover must be held by columns at least half the board's length apart. When the holes do not give that (a D1 mini's two holes at one end, or no holes), a column stands in one or two of the case's corners, fused into the corner, with a screw from below through the base's corner; the case grows by the column's size at a wall that has no opening, as little as it can.
+- A board held by fewer than two screws (pins or no holes: ESP32 DevKits, XIAO and the like) rests on ledges at its two ends and is held down by pressers, ribs from the cover's end walls that come to 0.2 mm above it. They move aside for an opening in their wall; an opening that leaves them no room, or a Top opening over one, is refused with the positions that fit.
+The reply and List Cases say how each hole is held, which corner columns were added and where the pressers are.
 
 The outside is the board, the clearance and the walls: 91 x 62 x 26.6 mm with the defaults. The case stands with its outside corner at Position X, Y and its underside on z = 0, the board's length along X. The bodies are named `c1 Base` and `c1 Cover` (then `c2 ...`), in a component named like `c1 Case 91 x 62 x 26.6`; each has the face it is printed on marked (the base's underside, the cover's top). If another case already stands at the place asked for, the new one is moved along X to the first free place, 10 mm clear, and the reply says so.
 

@@ -99,8 +99,10 @@ fn the_manifest_asks_for_commands_storage_and_the_dialog_hook_only() {
 #[test]
 fn a_run_s_budgets_are_within_the_project_s() {
     let limits = &manifest()["runtime"]["limits"];
-    // the heaviest run makes 165 host calls (entries::the_heaviest_run_takes_165_host_calls);
-    // the limit is that and nearly a fifth more, under the project's 200 (SolidCraft allows 256)
+    // the heaviest run makes 185 host calls (entries::the_heaviest_run_takes_185_host_calls: eight
+    // holes with columns, twenty openings, an edit that changes the size; a case that was moved
+    // adds two); the limit is that and a twentieth more, under the project's 200 (SolidCraft
+    // allows 256)
     assert_eq!(limits["host_calls"], 196);
     assert_eq!(limits["deadline_ms"], 5000);
     // the heaviest run used between 18 and 21 million (stopped at 18, through at 21), an edit of
