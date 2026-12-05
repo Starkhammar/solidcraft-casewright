@@ -226,8 +226,8 @@ fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
         ));
     }
     let mut reply = case_reply(&id, &built, &spec, &openings, &plan, notes);
-    if let Some(board) = spec.board {
-        reply["board"] = json!(board.choice());
+    if spec.board.is_some() || spec.from.is_some() {
+        reply["board"] = json!(spec.board_choice());
     }
     Ok(reply)
 }
@@ -293,6 +293,14 @@ pub(crate) fn room_notes(given: &CaseSpec, spec: &CaseSpec) -> Vec<String> {
                 tidy(spec.board_thickness())
             ));
         }
+    }
+    if let Some(from) = spec.from {
+        notes.push(format!(
+            "{}: the board's fields are yours, and the case has no ready-made openings, header rows or parts of the {}; Add Opening offers its connectors by name, placed as on the {}.",
+            from.custom_from(),
+            from.name,
+            from.name
+        ));
     }
     notes
 }

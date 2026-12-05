@@ -51,13 +51,17 @@ pub fn read_case_over(raw: &Value, stored: &CaseSpec) -> Result<CaseSpec, Refusa
     if let Some(given) = raw.get(HOLE_LIST_KEY).filter(|v| !v.is_null()) {
         spec.list = read_hole_list(given)?;
     }
-    spec.board = match raw.get(BOARD_KEY) {
-        None | Some(Value::Null) => stored.board,
-        Some(Value::String(text)) if text == CUSTOM => None,
-        Some(given) => Some(given.as_str().and_then(Board::find).ok_or_else(|| Refusal {
-            field: BOARD_KEY,
-            message: format!("{BOARD_TITLE} {} is not in the catalogue: use {CUSTOM} or a board the dialog lists.", shown_choice(given).chars().take(40).collect::<String>()),
-        })?),
+    (spec.board, spec.from) = match raw.get(BOARD_KEY) {
+        None | Some(Value::Null) => (stored.board, stored.from),
+        Some(Value::String(text)) if text == CUSTOM => (None, None),
+        Some(Value::String(text)) if Board::find_from(text).is_some() => (None, Board::find_from(text)),
+        Some(given) => (
+            Some(given.as_str().and_then(Board::find).ok_or_else(|| Refusal {
+                field: BOARD_KEY,
+                message: format!("{BOARD_TITLE} {} is not in the catalogue: use {CUSTOM} or a board the dialog lists.", shown_choice(given).chars().take(40).collect::<String>()),
+            })?),
+            None,
+        ),
     };
     let pins: Vec<&str> = Pins::ALL.iter().map(Pins::name).collect();
     spec.pins = choice(raw, Pins::KEY, Pins::TITLE, &pins, Some(stored.pins), Pins::from_name)?.unwrap_or(stored.pins);
@@ -230,7 +234,7 @@ pub fn case_params(spec: &CaseSpec) -> Value {
     params.insert(BOARD_SCREW_KEY.into(), json!(spec.screw.name()));
     params.insert(HOLES_KEY.into(), json!(spec.kind.name()));
     params.insert(HOLE_LIST_KEY.into(), json!(spec.list.text()));
-    params.insert(BOARD_KEY.into(), json!(spec.board.map_or_else(|| CUSTOM.to_string(), |b| b.choice())));
+    params.insert(BOARD_KEY.into(), json!(spec.board_choice()));
     params.insert(Pins::KEY.into(), json!(spec.pins.name()));
     params.insert(Addon::KEY.into(), json!(spec.addon.name()));
     params.insert(GROW_KEY.into(), json!(spec.grow_at.map_or_else(|| GROW_AUTOMATIC.to_string(), grow_name)));
@@ -283,6 +287,16 @@ mod tests {
         assert_eq!(read_case(&case_params(&pi)), Ok(pi));
         assert_eq!(read_case(&json!({"board": "raspberry-pi-5"})).unwrap().board, pi.board);
         assert_eq!(read_case(&json!({"board": "Custom"})).unwrap().board, None);
+        // Custom (from a board): Custom in every rule, the board kept as where it started
+        let from = CaseSpec { from: Board::find("raspberry-pi-5"), ..CaseSpec::default() };
+        assert_eq!(case_params(&from)["board"], "Custom (from Raspberry Pi 5)");
+        assert_eq!(read_case(&case_params(&from)), Ok(from));
+        assert_eq!(read_case(&json!({"board": "Custom (from raspberry-pi-5)"})), Ok(from));
+        assert_eq!(read_case_over(&json!({"board": "Custom"}), &from).unwrap().from, None);
+        assert_eq!(
+            read_case(&json!({"board": "Custom (from Pi 9)"})).unwrap_err().message,
+            "Board Custom (from Pi 9) is not in the catalogue: use Custom or a board the dialog lists."
+        );
         assert_eq!(
             read_case(&json!({"board": "Pi 9"})).unwrap_err().message,
             "Board Pi 9 is not in the catalogue: use Custom or a board the dialog lists."

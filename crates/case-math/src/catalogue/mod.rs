@@ -263,9 +263,35 @@ impl Board {
         BOARDS.iter().find(|b| b.choice() == text || b.id == text)
     }
 
-    /// Every choice of the dialog, Custom first.
+    /// The choice of a board of one's own whose fields started from this one's: "Custom (from
+    /// Raspberry Pi 4 Model B)".
+    pub fn custom_from(&self) -> String {
+        format!("{CUSTOM} (from {})", self.name)
+    }
+
+    /// The board a "Custom (from ...)" choice started from (by its name or, as scripts may give
+    /// it, its id).
+    pub fn find_from(text: &str) -> Option<&'static Board> {
+        let name = text.strip_prefix(CUSTOM)?.trim_start().strip_prefix("(from ")?.strip_suffix(')')?;
+        BOARDS.iter().find(|b| b.name == name || b.id == name)
+    }
+
+    /// Every choice of the dialog, Custom first, each board followed by its "Custom (from ...)".
     pub fn choices() -> Vec<String> {
-        std::iter::once(CUSTOM.to_string()).chain(BOARDS.iter().map(Board::choice)).collect()
+        std::iter::once(CUSTOM.to_string()).chain(BOARDS.iter().flat_map(|b| [b.choice(), b.custom_from()])).collect()
+    }
+
+    /// The choices the dialog shows: Custom, the boards, and only the "Custom (from ...)" of the
+    /// board chosen (`from`), when one is.
+    pub fn choices_shown(from: Option<&Board>) -> Vec<String> {
+        let mut shown = vec![CUSTOM.to_string()];
+        for b in BOARDS {
+            shown.push(b.choice());
+            if from.is_some_and(|f| f.id == b.id) {
+                shown.push(b.custom_from());
+            }
+        }
+        shown
     }
 
     /// The board's length with the overhang: what the case is made round.

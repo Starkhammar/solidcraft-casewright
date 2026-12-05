@@ -6,7 +6,7 @@
 use crate::entries::find_case;
 use crate::params::{case_params, read_case, read_case_over};
 use crate::store::Store;
-use case_math::catalogue::{Addon, Pins, BOARD_KEY};
+use case_math::catalogue::{Addon, Board, Pins, BOARD_KEY};
 use case_math::field::{self, BOARD_SCREW_KEY, HOLES_KEY, HOLE_LIST_KEY};
 use case_math::layout::{grow_name, GROW_AUTOMATIC, GROW_KEY};
 use case_math::{shown, CaseSpec, Screw};
@@ -146,7 +146,7 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
     // pressers and ledges depend on where the headers are: a layout tells
     let on_pressers = applied.board_screws() < 2;
     if let Some(b) = board {
-        let why = if edit { format!("Set by the case's board, {}.", b.choice()) } else { format!("Set by the board, {}: choose Custom to change it.", b.choice()) };
+        let why = if edit { format!("Set by the case's board, {}.", b.choice()) } else { format!("Set by the board, {}: choose {} to change it.", b.choice(), b.custom_from()) };
         let lock = |reply: &mut Map<String, Value>, key: &str, value: Value| {
             patch(reply, key, json!({"value": value, "default": value, "enabled": false, "hint": why}))
         };
@@ -179,6 +179,27 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
             }
             patch(reply, BOARD_SCREW_KEY, screw);
         }
+    }
+    // Custom (from a board): the board's values to start from, each the person's to change
+    if let (None, Some(f)) = (board, spec.from) {
+        let start = CaseSpec { board: Some(f), from: None, ..spec }.board_applied();
+        let hint = json!({"hint": format!("From the {}: yours to change.", f.name)});
+        let from = |reply: &mut Map<String, Value>, key: &str, value: Value| {
+            patch(reply, key, json!({"default": value}));
+            patch(reply, key, hint.clone());
+        };
+        from(reply, field::BOARD_LENGTH.key, json!(start.board_length()));
+        from(reply, field::BOARD_WIDTH.key, json!(start.board_width()));
+        from(reply, field::OVERHANG.key, json!(start.overhang()));
+        from(reply, HOLES_KEY, json!(start.kind.name()));
+        from(reply, HOLE_LIST_KEY, json!(start.list.text()));
+        from(reply, field::HOLE_DIAMETER.key, json!(start.hole_diameter()));
+        if f.thickness.is_some() {
+            from(reply, field::BOARD_THICKNESS.key, json!(start.board_thickness()));
+        }
+    }
+    if !edit {
+        patch(reply, BOARD_KEY, json!({"choices": Board::choices_shown(board.or(spec.from))}));
     }
     // the headers that work
     let mut offered = Vec::new();
@@ -362,7 +383,7 @@ mod tests {
     fn a_board_from_the_catalogue_greys_what_it_sets() {
         let reply = update_fields("create", &json!({"board": "Raspberry Pi 4 Model B (complete)"}), &json!(null));
         check_reply(&reply);
-        let why = "Set by the board, Raspberry Pi 4 Model B (complete): choose Custom to change it.";
+        let why = "Set by the board, Raspberry Pi 4 Model B (complete): choose Custom (from Raspberry Pi 4 Model B) to change it.";
         assert_eq!(reply["board_length"], json!({"value": 85.0, "default": 85.0, "enabled": false, "hint": why}));
         assert_eq!(reply["hole_list"]["value"], "3.5, 3.5; 61.5, 3.5; 3.5, 52.5; 61.5, 52.5");
         assert_eq!(reply["holes"]["value"], "list");
@@ -386,6 +407,25 @@ mod tests {
         check_reply(&reply);
         assert!(reply.get("board_length").is_none() && reply.get("headers").is_none());
         assert_eq!(reply["addon"]["choices"], json!(["none", "own board on spacers", "fan or heatsink"]));
+        // the board choices: Custom and the boards, each "Custom (from ...)" only for the board chosen
+        assert_eq!(reply["board"]["choices"].as_array().unwrap().len(), 1 + case_math::catalogue::BOARDS.len());
+    }
+
+    #[test]
+    fn custom_from_a_board_starts_from_its_values_and_leaves_them_free() {
+        let reply = update_fields("create", &json!({"board": "Raspberry Pi 4 Model B (complete)"}), &json!(null));
+        let choices = reply["board"]["choices"].as_array().unwrap();
+        assert_eq!(choices.len(), 2 + case_math::catalogue::BOARDS.len());
+        let at = choices.iter().position(|c| c == "Raspberry Pi 4 Model B (complete)").unwrap();
+        assert_eq!(choices[at + 1], "Custom (from Raspberry Pi 4 Model B)");
+        let reply = update_fields("create", &json!({"board": "Custom (from Raspberry Pi 4 Model B)", "board_length": 90}), &json!(null));
+        check_reply(&reply);
+        assert_eq!(reply["board_length"], json!({"default": 85.0, "hint": "From the Raspberry Pi 4 Model B: yours to change."}));
+        assert_eq!(reply["hole_list"]["default"], "3.5, 3.5; 61.5, 3.5; 3.5, 52.5; 61.5, 52.5");
+        assert_eq!(reply["holes"]["default"], "list");
+        assert!(reply["board"]["choices"].as_array().unwrap().contains(&json!("Custom (from Raspberry Pi 4 Model B)")));
+        // nothing greyed: the fields are the person's
+        assert!(reply.as_object().unwrap().values().all(|p| p.get("enabled") != Some(&json!(false)) || p["hint"] == "No add-on chosen."), "{reply}");
     }
 
     #[test]

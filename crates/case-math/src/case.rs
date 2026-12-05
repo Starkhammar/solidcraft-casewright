@@ -257,6 +257,9 @@ pub struct CaseSpec {
     pub list: HoleList,
     /// The board chosen from the catalogue (none: Custom): it sets the board's fields.
     pub board: Option<&'static Board>,
+    /// For Custom (from a board): the board its fields started from. The case is Custom in every
+    /// rule; the board names it and offers its connectors to Add Opening.
+    pub from: Option<&'static Board>,
     /// How the pin headers point.
     pub pins: Pins,
     /// What stands on the board or is stacked over it.
@@ -277,6 +280,7 @@ impl Default for CaseSpec {
             kind: HoleKind::Pattern,
             list: HoleList::default(),
             board: None,
+            from: None,
             pins: Pins::Up,
             addon: Addon::None,
             grow_at: None,
@@ -1092,6 +1096,15 @@ impl CaseSpec {
     /// clearance x sqrt 2 / (sqrt 2 - 1), about 3.41 times the clearance.
     pub fn squarest_inside_radius(&self) -> f64 {
         self.clearance() * 2f64.sqrt() / (2f64.sqrt() - 1.0)
+    }
+
+    /// The board choice as the dialog shows it: a board, "Custom (from ...)" or Custom.
+    pub fn board_choice(&self) -> String {
+        match (self.board, self.from) {
+            (Some(b), _) => b.choice(),
+            (None, Some(f)) => f.custom_from(),
+            (None, None) => crate::catalogue::CUSTOM.to_string(),
+        }
     }
 
     /// The case with every length rounded to the step (0.01 mm).
