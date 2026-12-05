@@ -2,13 +2,13 @@
   "description": "Teensy 4.1, chosen from the catalogue (complete numbers): its outline, holes and thickness set by the board, and an opening for each of its 1 connectors made in the same run.",
   "entry": "create",
   "params": {
-    "board": "Teensy 4.1 (complete)"
+    "board": "Teensy 4.1 (size and holes)"
   },
   "expect": {
     "reply": {
       "result": {
         "base": "c1 Base",
-        "board": "Teensy 4.1 (complete)",
+        "board": "Teensy 4.1 (size and holes)",
         "board_corner": {
           "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
           "x": 3.0,

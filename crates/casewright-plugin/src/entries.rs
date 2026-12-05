@@ -236,7 +236,7 @@ fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
 /// need, a thickness the maker gives none of.
 pub(crate) fn room_notes(given: &CaseSpec, spec: &CaseSpec) -> Vec<String> {
     let mut notes = Vec::new();
-    if case_math::rounded(spec.room_above()) > case_math::rounded(given.room_above()) {
+    if case_math::rounded(spec.room_asked()) > case_math::rounded(given.room_asked()) {
         let what = match (spec.board, spec.addon) {
             (_, Addon::None) => format!("the {}'s parts and its openings", spec.board.map_or("board", |b| b.name)),
             (_, addon) => format!("the {} and the board's openings", addon.name()),
@@ -244,8 +244,8 @@ pub(crate) fn room_notes(given: &CaseSpec, spec: &CaseSpec) -> Vec<String> {
         notes.push(format!(
             "{} raised from {} to {} mm for {what}: the case is {} mm high outside.",
             case_math::field::ROOM_ABOVE.title,
-            tidy(given.room_above()),
-            tidy(spec.room_above()),
+            tidy(given.room_asked()),
+            tidy(spec.room_asked()),
             tidy(spec.outside_height())
         ));
     }

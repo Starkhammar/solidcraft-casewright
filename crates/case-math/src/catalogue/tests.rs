@@ -42,7 +42,7 @@ fn every_board_has_its_numbers_and_a_quality_in_its_choice() {
     let pi4 = Board::find("raspberry-pi-4b").unwrap();
     assert_eq!(pi4.choice(), "Raspberry Pi 4 Model B (complete)");
     let count = |q: Quality| BOARDS.iter().filter(|b| b.quality == q).count();
-    assert_eq!((count(Quality::Complete), count(Quality::SizeAndHoles), count(Quality::Typical)), (13, 29, 2));
+    assert_eq!((count(Quality::Complete), count(Quality::SizeAndHoles), count(Quality::Typical)), (12, 30, 2));
 }
 
 #[test]
@@ -256,4 +256,54 @@ fn a_board_s_connector_openings_are_known_as_such() {
     }
     // a case of one's own board has none
     assert!(!CaseSpec::default().is_connector_opening(&usb));
+}
+
+/// The values the review of 2026-12-05 corrected, each from its maker's file; where two of the
+/// maker's sources disagree, the one that gives more room.
+#[test]
+fn the_reviewed_values_are_the_makers() {
+    let board = |id: &str| Board::find(id).unwrap();
+    let connector = |id: &str, name: &str| *board(id).connectors.iter().find(|c| c.name == name).unwrap();
+    // Arduino, UNO R4 Minima datasheet and its STEP model: the barrel jack 11.1 high
+    assert_eq!(connector("uno-r4-minima", "DC barrel jack 2.1/5.5").height, 11.1);
+    // Raspberry Pi 5 mechanical drawing and STEP model: the power button's body from 0.45 under
+    // the board's top to 3.3 above; the microSD card stands 1.7 past the edge; the Ethernet
+    // socket's top 13.9 above the board
+    let button = connector("raspberry-pi-5", "Power button");
+    assert_eq!((button.bottom, button.height), (-0.45, 3.75));
+    assert_eq!(connector("raspberry-pi-5", "microSD socket").out, 1.7);
+    let rj45 = connector("raspberry-pi-5", "Ethernet RJ45");
+    assert_eq!(rj45.bottom + rj45.height, 13.9);
+    // Arduino Nano datasheet: the Mini-B kept 4.3 high, the higher of the two sources
+    assert_eq!(connector("nano-classic", "USB Mini-B").height, 4.3);
+    // Arduino Due Eagle file DUE_V02g.brd: the lower row to 92.71, the upper row 17.53 to 87.63;
+    // its jack (package POWERSUPPLY_DC-21MM placed as on the Leonardo) at 8.31
+    let due = board("due");
+    assert_eq!(due.rows[0].x1, 92.71);
+    assert!(due.rows.iter().any(|z| (z.x0, z.x1, z.y0, z.y1) == (17.53, 87.63, 49.53, 52.07)));
+    assert_eq!(connector("due", "Barrel jack 2.1 mm").centre, 8.31);
+    // WeAct MiniF4x1Cx board shape drawing: the pin rows from 0.13 to 50.93
+    assert!(board("stm32-black-pill").rows.iter().all(|z| (z.x0, z.x1) == (0.13, 50.93)));
+    // micro:bit assembly drawing DWG 1.48: five 4 mm ring holes 6.86 from the edge connector's edge;
+    // the reset button is on the back face, no edge opening
+    let microbit = board("microbit-v2");
+    assert_eq!(microbit.holes, &[(4.21, 6.86), (14.37, 6.86), (25.8, 6.86), (37.23, 6.86), (47.39, 6.86)]);
+    assert_eq!(microbit.hole_diameter, 4.0);
+    assert!(microbit.connectors.iter().all(|c| !c.name.contains("reset")));
+    // PJRC's Teensy 4.1 drawing gives no microSD size: size and holes
+    assert_eq!(board("teensy-4-1").quality, Quality::SizeAndHoles);
+    // BeagleBone Black SRM and the Rev C drill file: the microSD socket's centre at 37.3
+    assert_eq!(connector("beaglebone-black", "microSD socket").centre, 37.3);
+    // Arduino Leonardo Eagle file Leonardo_Rev3d.brd: the jack's centre at 8.31
+    assert_eq!(connector("leonardo", "Barrel jack 2.1 mm").centre, 8.31);
+    // Arduino Nano 33 IoT datasheet: 44 long
+    assert_eq!(board("nano-33-iot").length, 44.0);
+    // Arduino GIGA R1 WiFi PCB file: the USB-A socket's top 7.78 above the board, 2.4 past the edge
+    let usb = connector("giga-r1-wifi", "USB-A host");
+    assert_eq!((usb.bottom + usb.height, usb.out), (7.78, 2.4));
+    // LOLIN D1 mini V4 dimension drawing: the I2C socket on the Front at 3.7; corners 1 at the USB end
+    let d1 = board("lolin-d1-mini");
+    let i2c = connector("lolin-d1-mini", "I2C socket");
+    assert_eq!((i2c.wall, i2c.centre), (Wall::Front, 3.7));
+    assert_eq!(d1.corner_radius, 1.0);
 }

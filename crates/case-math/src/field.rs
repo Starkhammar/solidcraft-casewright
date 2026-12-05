@@ -55,10 +55,17 @@ pub const CORNER_RADIUS: Field = Field {
 pub const JOINT_GAP: Field = field(18, "joint_gap", "Joint gap", 0.1, 0.5, 0.2);
 pub const POS_X: Field = field(19, "pos_x", "Position X", -10000.0, 10000.0, 0.0);
 pub const POS_Y: Field = field(20, "pos_y", "Position Y", -10000.0, 10000.0, 0.0);
+/// Room of the person's own at each side of the board, beyond the clearance, for cables or a
+/// battery; and above the board, beyond the room the board and its add-on need.
+pub const EXTRA_FRONT: Field = field(21, "extra_front", "Extra room at the Front", 0.0, 200.0, 0.0);
+pub const EXTRA_BACK: Field = field(22, "extra_back", "Extra room at the Back", 0.0, 200.0, 0.0);
+pub const EXTRA_LEFT: Field = field(23, "extra_left", "Extra room at the Left", 0.0, 200.0, 0.0);
+pub const EXTRA_RIGHT: Field = field(24, "extra_right", "Extra room at the Right", 0.0, 200.0, 0.0);
+pub const EXTRA_ABOVE: Field = field(25, "extra_above", "Extra room above", 0.0, 200.0, 0.0);
 
 /// The number fields, in the order they are checked in (the dialog's order; the board screw,
 /// which is a choice, stands between the hole fields and the standoff height there).
-pub const FIELDS: [Field; 21] = [
+pub const FIELDS: [Field; 26] = [
     BOARD_LENGTH,
     BOARD_WIDTH,
     BOARD_THICKNESS,
@@ -80,6 +87,11 @@ pub const FIELDS: [Field; 21] = [
     JOINT_GAP,
     POS_X,
     POS_Y,
+    EXTRA_FRONT,
+    EXTRA_BACK,
+    EXTRA_LEFT,
+    EXTRA_RIGHT,
+    EXTRA_ABOVE,
 ];
 
 /// The key of the board screw, a choice.
@@ -211,6 +223,11 @@ mod tests {
                 ("joint_gap", 0.2),
                 ("pos_x", 0.0),
                 ("pos_y", 0.0),
+                ("extra_front", 0.0),
+                ("extra_back", 0.0),
+                ("extra_left", 0.0),
+                ("extra_right", 0.0),
+                ("extra_above", 0.0),
             ]
         );
     }

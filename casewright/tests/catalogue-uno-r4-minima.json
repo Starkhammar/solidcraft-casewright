@@ -29,7 +29,7 @@
           },
           {
             "above": -0.5,
-            "height": 10.81,
+            "height": 12.1,
             "made": "notch in base and cover",
             "number": 2,
             "position": 8.31,
@@ -50,7 +50,7 @@
         },
         "volume_mm3": {
           "base": 12723.375585,
-          "cover": 17835.423514
+          "cover": 17809.623514
         }
       }
     },
@@ -77,7 +77,7 @@
         {
           "name": "c1 Cover",
           "closed": true,
-          "volume_mm3": 17835.423514,
+          "volume_mm3": 17809.623514,
           "bbox": {
             "min": [
               -5.551115123125783e-17,

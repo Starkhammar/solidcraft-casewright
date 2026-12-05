@@ -204,7 +204,7 @@ fn add_opening_shows_the_opening_s_fields() {
     let manifest = manifest();
     let schema = &entry(&manifest, "opening")["input_schema"];
     let properties = schema["properties"].as_object().unwrap();
-    let mut keys = vec!["face", "case", "wall", "shape"];
+    let mut keys = vec!["face", "case", case_math::catalogue::CONNECTOR_KEY, "wall", "shape"];
     keys.extend(["width", "height", "position", "above", "across", "rounding"]);
     keys.push("rebuild_anyway");
     assert_eq!(properties.len(), keys.len());
@@ -212,6 +212,8 @@ fn add_opening_shows_the_opening_s_fields() {
     for field in &OPENING_FIELDS {
         number_field("opening", &properties[field.key], field, true);
     }
+    assert_eq!(properties["connector"]["enum"], json!(case_math::catalogue::connector_choices()));
+    assert_eq!(properties["connector"]["default"], case_math::catalogue::OWN);
     assert_eq!(properties["wall"]["enum"], json!(Wall::ALL.map(|w| w.name())));
     assert!(properties["wall"].get("default").is_none(), "the wall is chosen or read from the pick");
     assert_eq!(properties["shape"]["enum"], json!(Shape::ALL.map(|s| s.name())));

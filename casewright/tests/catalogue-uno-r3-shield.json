@@ -18,7 +18,7 @@
         "notes": [
           "Room above the board raised from 16 to 20.6 mm for the shield and the board's openings: the case is 31.2 mm high outside.",
           "The maker of the Arduino Uno R3 gives no board thickness: the case takes 1.6 mm; measure yours and edit the case if it differs.",
-          "The shield stands on spacers 8.5 mm long at the board's holes (print them or buy M2.5 spacers); the screws from below go through floor, standoff, both boards and a spacer (18.9 mm) and then up to 9.8 mm into the column: use M2.5 screws 22 to 25 mm long."
+          "The shield stands on spacers 8.5 mm long at the board's holes (print them or buy M2.5 spacers); the screws from below go through floor, standoff, both boards and a spacer (18.9 mm) and then up to 9.8 mm into the column: use M2.5 screws 22 or 25 mm."
         ],
         "openings": [
           {

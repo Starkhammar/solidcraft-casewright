@@ -140,6 +140,9 @@ fn opening_patches(reply: &mut Map<String, Value>, values: &Value, case: &Stored
     }
     if !reasons.is_empty() && !offered.is_empty() {
         patch(reply, "wall", json!({"choices": offered, "hint": cut(&format!("Not offered: {}.", reasons.join(" · ")))}));
+    } else if offered.is_empty() {
+        // no wall takes it: the choices stay, the hint says why each does not
+        patch(reply, "wall", json!({"hint": cut(&format!("No wall takes this opening: {}.", reasons.join(" · ")))}));
     }
 }
 
@@ -192,7 +195,7 @@ fn laid_out(spec: &CaseSpec, openings: &[case_math::Opening], lay_out: bool) -> 
 }
 
 /// The field under the others, whose hint is the dialog's live line.
-pub const LINE_CREATE: &str = "pos_y";
+pub const LINE_CREATE: &str = "extra_above";
 pub const LINE_EDIT: &str = "rebuild_anyway";
 
 /// The keys of the fields a refusal may name in Create Case and Edit Case.
@@ -288,7 +291,8 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
     // the headers that work
     let mut offered = Vec::new();
     let mut reasons = Vec::new();
-    for pins in Pins::ALL {
+    // without a board of the catalogue the headers have no rows: every choice works, untried
+    for pins in Pins::ALL.into_iter().filter(|_| board.is_some()) {
         let allowed = board.is_none_or(|b| b.pins_offered().contains(&pins));
         let result = if allowed { works(&CaseSpec { pins, ..spec }, openings, on_pressers).map(|_| ()) } else { Err("its headers are soldered on its top by its maker".into()) };
         match result {
@@ -369,8 +373,8 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
     match result.map_err(|r| r.message) {
         Ok(laid) => {
             let size = format!("{} x {} x {} mm", shown(laid.outside_length()), shown(laid.outside_width()), shown(laid.outside_height()));
-            let room = laid.room_above();
-            let hint = if case_math::rounded(room) > case_math::rounded(spec.room_above()) {
+            let room = laid.room_asked();
+            let hint = if case_math::rounded(room) > case_math::rounded(spec.room_asked()) {
                 format!("Raised to {} mm for the board's parts, its openings and the add-on: the case is {size} outside.", shown(room))
             } else {
                 format!("The case is {size} outside.")
@@ -416,7 +420,7 @@ mod tests {
         // the add-on's fields are greyed while it has none, and nothing else is patched
         assert_eq!(reply.as_object().unwrap().len(), case_math::FIELDS.len() + 8);
         // the live line under the fields: the outside and the screws
-        assert_eq!(reply["rebuild_anyway"], json!({"hint": "Outside 93 x 64 x 26.6 mm; screws: 4 M3 countersunk screws from below, 12 mm (12 to 15 mm do)."}));
+        assert_eq!(reply["rebuild_anyway"], json!({"hint": "Outside 93 x 64 x 26.6 mm; screws: 4 M3 countersunk screws from below, 12 or 14 mm."}));
         assert!(reply.get("board").is_none());
         assert_eq!(reply["addon_spacing"], json!({"default": 8.0, "enabled": false, "hint": "No add-on chosen."}));
         assert_eq!(reply["headers"], json!({"default": "up"}));
@@ -515,15 +519,15 @@ mod tests {
     fn the_live_line_gives_the_outside_and_the_screws_and_a_range_message_shows_at_its_field() {
         let reply = update_fields("create", &json!({}), &json!(null));
         check_reply(&reply);
-        assert_eq!(reply["pos_y"], json!({"hint": "Outside 91 x 62 x 26.6 mm; screws: 4 M2.5 countersunk screws from below, 12 mm (12 to 15 mm do)."}));
+        assert_eq!(reply["extra_above"], json!({"hint": "Outside 91 x 62 x 26.6 mm; screws: 4 M2.5 countersunk screws from below, 12 or 14 mm."}));
         let reply = update_fields("create", &json!({"wall": 30}), &json!(null));
         check_reply(&reply);
         let message = reply["wall"]["hint"].as_str().unwrap();
         assert!(message.starts_with("Wall 30 mm is too large: use "), "{message}");
-        assert_eq!(reply["pos_y"]["hint"], message);
+        assert_eq!(reply["extra_above"]["hint"], message);
         // a board without holes: the corner columns' screws
         let reply = update_fields("create", &json!({"board": "lolin-d1-mini"}), &json!(null));
-        assert!(reply["pos_y"]["hint"].as_str().unwrap().contains("M2 countersunk screws from below"), "{}", reply["pos_y"]);
+        assert!(reply["extra_above"]["hint"].as_str().unwrap().contains("M2 countersunk screws from below"), "{}", reply["extra_above"]);
     }
 
     #[test]

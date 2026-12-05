@@ -768,7 +768,8 @@ impl CaseSpec {
                 .into_iter()
                 .find(|&tall| hundredths(tall) >= hundredths(HEIGHT.min) && !refused_again(tall));
             // a larger room only when it alone lets the openings be cut
-            let room = rounded(v1 + strip);
+            // the field's value: the room less the extra room above
+            let room = rounded(v1 + strip - self.extra_above()).max(crate::field::ROOM_ABOVE.min);
             let room_fits = !matches!(self.with(&crate::field::ROOM_ABOVE, room).checked_plan(openings), Some(Err(_)));
             let room = |or: &str| if room_fits { format!("{or}a Room above the board of at least {} mm", shown(room)) } else { String::new() };
             let fit = match tallest {
@@ -824,7 +825,7 @@ impl CaseSpec {
         // a closed hole taken into a notch may reach higher than a notch may
         let highest = rounded(self.room_above() - NOTCH_STRIP);
         if group.notch && hundredths(group.v1) > hundredths(highest) {
-            let room = rounded(group.v1 + NOTCH_STRIP);
+            let room = rounded(group.v1 + NOTCH_STRIP - self.extra_above()).max(crate::field::ROOM_ABOVE.min);
             let fit = if !matches!(self.with(&crate::field::ROOM_ABOVE, room).checked_plan(openings), Some(Err(_))) {
                 format!("use a Room above the board of at least {} mm, or move them 4 mm or more apart", shown(room))
             } else {

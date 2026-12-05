@@ -9,30 +9,11 @@
       "result": {
         "base": "c1 Base",
         "board": "BBC micro:bit V2 (complete)",
-        "board_corner": {
-          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
-          "x": 3.0,
-          "y": 8.95,
-          "z": 9.0
-        },
         "case": "c1",
-        "component": "c1 Case 57.6 x 53.95 x 28.6",
+        "component": "c1 Case 57.6 x 48 x 28.6",
         "cover": "c1 Cover",
-        "merged": [
-          {
-            "openings": [
-              1,
-              2,
-              3
-            ],
-            "wall": "Back"
-          }
-        ],
         "notes": [
-          "Standoff height raised from 5 to 7 mm for what hangs under the BBC micro:bit V2.",
-          "The cover is held by columns in the case's front left and front right corners, with M2.5 screws from below through the base's corners, since the board has no holes. For them, the case is 5.95 mm larger at the Front wall.",
-          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 3.5 and 38.5 mm across and on the Right wall at 3.5 and 38.5 mm across from the board's corner.",
-          "Openings 1, 2 and 3 on the Back wall are cut as one notch 28.43 mm wide: the legs of wall between them would be under 4 mm."
+          "Standoff height raised from 5 to 7 mm for what hangs under the BBC micro:bit V2."
         ],
         "openings": [
           {
@@ -49,38 +30,27 @@
           {
             "above": -8.1,
             "height": 7.5,
-            "made": "notch in base and cover",
+            "made": "notch in the base",
             "number": 2,
             "position": 7.0,
             "rounding": 1.0,
             "shape": "rounded rectangle",
             "wall": "Back",
             "width": 8.0
-          },
-          {
-            "above": -5.1,
-            "height": 5.0,
-            "made": "notch in base and cover",
-            "number": 3,
-            "position": 16.27,
-            "rounding": 0.0,
-            "shape": "round",
-            "wall": "Back",
-            "width": 5.0
           }
         ],
         "outside": {
           "height": 28.6,
           "length": 57.6,
-          "width": 53.95
+          "width": 48.0
         },
         "position": {
           "x": 0.0,
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 10623.005884,
-          "cover": 13857.764235
+          "base": 9545.857747,
+          "cover": 15536.303183
         }
       }
     },
@@ -90,16 +60,16 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 10623.005884,
+          "volume_mm3": 9545.857747,
           "bbox": {
             "min": [
               0.0,
               0.0,
-              -1.3329143614091917e-14
+              -1.3329143614091936e-14
             ],
             "max": [
               57.6,
-              53.95,
+              48.0,
               12.100000000000001
             ]
           }
@@ -107,7 +77,7 @@
         {
           "name": "c1 Cover",
           "closed": true,
-          "volume_mm3": 13857.764235,
+          "volume_mm3": 15536.303183,
           "bbox": {
             "min": [
               0.0,
@@ -116,7 +86,7 @@
             ],
             "max": [
               57.6,
-              53.95,
+              48.0,
               28.6
             ]
           }

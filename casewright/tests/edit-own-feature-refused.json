@@ -1,0 +1,12 @@
+{
+  "description": "Edit Case on a case with a feature of the person's own, without Rebuild anyway: refused before anything is built (the dialog hook's cost is what `just hook-check` measures with it).",
+  "entry": "edit",
+  "design": "own-feature.sc",
+  "params": {
+    "wall": 2.5
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Case c1 has a feature of your own built on it (My Vent): building the case again removes it. Tick Rebuild anyway to go on, and make it again afterwards."
+  }
+}

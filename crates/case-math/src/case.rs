@@ -372,9 +372,10 @@ impl CaseSpec {
         hole_offset_along => HOLE_OFFSET_ALONG, hole_offset_across => HOLE_OFFSET_ACROSS,
         hole_diameter => HOLE_DIAMETER,
         overhang => OVERHANG, addon_spacing => ADDON_SPACING, addon_height => ADDON_HEIGHT,
-        standoff_height => STANDOFF_HEIGHT, room_above => ROOM_ABOVE, clearance => CLEARANCE,
+        standoff_height => STANDOFF_HEIGHT, room_asked => ROOM_ABOVE, clearance => CLEARANCE,
         wall => WALL, floor => FLOOR, top => TOP, corner_radius => CORNER_RADIUS, joint_gap => JOINT_GAP,
         pos_x => POS_X, pos_y => POS_Y,
+        extra_above => EXTRA_ABOVE,
     }
 
     /// The screw's sizes this case is built with: the ones it was made with, else the table's.
@@ -409,7 +410,19 @@ impl CaseSpec {
     /// From a wall's inside to the board's edge: the clearance, and the growth for a corner
     /// column (`FRONT`, `BACK`, `LEFT`, `RIGHT`).
     pub fn margin(&self, wall: usize) -> f64 {
-        self.clearance() + self.layout.grow[wall]
+        self.clearance() + self.layout.grow[wall] + self.extra(wall)
+    }
+
+    /// The extra room the person asked at a wall (FRONT, BACK, LEFT, RIGHT).
+    pub fn extra(&self, wall: usize) -> f64 {
+        let f = [field::EXTRA_FRONT, field::EXTRA_BACK, field::EXTRA_LEFT, field::EXTRA_RIGHT][wall];
+        self.values[f.index]
+    }
+
+    /// The room above the board: the field's (raised to what the board and its add-on need)
+    /// and the extra room above.
+    pub fn room_above(&self) -> f64 {
+        self.room_asked() + self.extra_above()
     }
 
     pub fn inside_length(&self) -> f64 {
@@ -545,7 +558,8 @@ impl CaseSpec {
     /// wall, from the floor to the board's top, fills the grown strip there up to the
     /// clearance from the board's edge, `STOP_LENGTH` long, near the middle of the board's edge
     /// and clear of the pillars, ledges, standoffs and posts in the strip (the review of
-    /// 2026-12-05, F1). With the wall: none where nothing is free.
+    /// 2026-12-05, F1). With the wall: none where nothing is free. Extra room at a wall gets a
+    /// stop too, unless two or more holes hold the board.
     pub fn stop_rects(&self) -> Vec<(usize, Rect)> {
         let inside = self.inside();
         let (bx, by) = self.board_corner();
@@ -559,8 +573,10 @@ impl CaseSpec {
         }));
         obstacles.extend(self.press_rects().into_iter().map(|(_, _, post)| post));
         let mut stops = Vec::new();
+        // a board its holes do not hold could slide into extra room too
+        let held = self.holes().len() >= 2;
         for wall in [FRONT, BACK, LEFT, RIGHT] {
-            let grow = self.layout.grow[wall];
+            let grow = self.layout.grow[wall] + if held { 0.0 } else { self.extra(wall) };
             if grow <= 0.0 {
                 continue;
             }
@@ -1292,7 +1308,7 @@ impl CaseSpec {
         if hundredths(self.standoff_height()) < hundredths(least) {
             self.values[field::STANDOFF_HEIGHT.index] = least;
         }
-        if hundredths(self.room_above()) < hundredths(room) {
+        if hundredths(self.room_asked()) < hundredths(room) {
             self.values[field::ROOM_ABOVE.index] = room;
         }
         Ok(())
@@ -1885,6 +1901,16 @@ mod tests {
             ("pos_x", 10000.01, "Position X 10000.01 mm is too large: use -10000 to 10000 mm."),
             ("pos_y", -10000.01, "Position Y -10000.01 mm is too small: use -10000 to 10000 mm."),
             ("pos_y", 10000.01, "Position Y 10000.01 mm is too large: use -10000 to 10000 mm."),
+            ("extra_front", -0.01, "Extra room at the Front -0.01 mm is too small: use 0 to 200 mm."),
+            ("extra_front", 200.01, "Extra room at the Front 200.01 mm is too large: use 0 to 200 mm."),
+            ("extra_back", -0.01, "Extra room at the Back -0.01 mm is too small: use 0 to 200 mm."),
+            ("extra_back", 200.01, "Extra room at the Back 200.01 mm is too large: use 0 to 200 mm."),
+            ("extra_left", -0.01, "Extra room at the Left -0.01 mm is too small: use 0 to 200 mm."),
+            ("extra_left", 200.01, "Extra room at the Left 200.01 mm is too large: use 0 to 200 mm."),
+            ("extra_right", -0.01, "Extra room at the Right -0.01 mm is too small: use 0 to 200 mm."),
+            ("extra_right", 200.01, "Extra room at the Right 200.01 mm is too large: use 0 to 200 mm."),
+            ("extra_above", -0.01, "Extra room above -0.01 mm is too small: use 0 to 200 mm."),
+            ("extra_above", 200.01, "Extra room above 200.01 mm is too large: use 0 to 200 mm."),
         ];
         // every field at both ends, none forgotten
         for field in &FIELDS {

@@ -49,11 +49,11 @@ pub const BOARDS: &[Board] = &[
             Connector { name: "USB-C power", wall: Wall::Front, plug: Plug::UsbC, centre: 11.2, width: 8.94, height: 3.2, bottom: 0.0, under: false, out: 1.2 },
             Connector { name: "micro-HDMI 0", wall: Wall::Front, plug: Plug::MicroHdmi, centre: 25.8, width: 7.19, height: 3.4, bottom: 0.0, under: false, out: 1.63 },
             Connector { name: "micro-HDMI 1", wall: Wall::Front, plug: Plug::MicroHdmi, centre: 39.2, width: 7.19, height: 3.4, bottom: 0.0, under: false, out: 1.63 },
-            Connector { name: "Ethernet RJ45", wall: Wall::Right, plug: Plug::Ethernet, centre: 10.2, width: 15.93, height: 13.3, bottom: 0.0, under: false, out: 3.05 },
+            Connector { name: "Ethernet RJ45", wall: Wall::Right, plug: Plug::Ethernet, centre: 10.2, width: 15.93, height: 13.9, bottom: 0.0, under: false, out: 3.05 },
             Connector { name: "USB double stack", wall: Wall::Right, plug: Plug::UsbA, centre: 29.1, width: 14.5, height: 16.19, bottom: 0.0, under: false, out: 3.0 },
             Connector { name: "USB double stack", wall: Wall::Right, plug: Plug::UsbA, centre: 47.0, width: 14.5, height: 16.03, bottom: 0.0, under: false, out: 2.78 },
-            Connector { name: "Power button", wall: Wall::Left, plug: Plug::Button, centre: 18.4, width: 4.5, height: 3.3, bottom: -0.45, under: false, out: 0.45 },
-            Connector { name: "microSD socket", wall: Wall::Left, plug: Plug::Card, centre: 28.09, width: 11.95, height: 1.42, bottom: 0.0, under: true, out: 1.0 }, // typical overhang
+            Connector { name: "Power button", wall: Wall::Left, plug: Plug::Button, centre: 18.4, width: 4.5, height: 3.75, bottom: -0.45, under: false, out: 0.45 },
+            Connector { name: "microSD socket", wall: Wall::Left, plug: Plug::Card, centre: 28.09, width: 11.95, height: 1.42, bottom: 0.0, under: true, out: 1.7 },
         ],
         headers: Headers::Fixed,
         rows: &[Zone { x0: 7.1, x1: 57.9, y0: 49.96, y1: 55.04 }, Zone { x0: 58.96, x1: 64.04, y0: 6.96, y1: 12.04 }],
@@ -143,7 +143,7 @@ pub const BOARDS: &[Board] = &[
         overhang: 0.0,
         connectors: &[
             Connector { name: "USB-C", wall: Wall::Left, plug: Plug::UsbC, centre: 37.87, width: 9.54, height: 3.17, bottom: 0.0, under: false, out: 0.86 },
-            Connector { name: "DC barrel jack 2.1/5.5", wall: Wall::Left, plug: Plug::Barrel, centre: 8.31, width: 9.0, height: 9.81, bottom: 0.0, under: false, out: 1.96 },
+            Connector { name: "DC barrel jack 2.1/5.5", wall: Wall::Left, plug: Plug::Barrel, centre: 8.31, width: 9.0, height: 11.1, bottom: 0.0, under: false, out: 1.96 },
         ],
         headers: Headers::Fixed,
         rows: &[Zone { x0: 26.41, x1: 65.01, y0: 1.27, y1: 3.81 }, Zone { x0: 17.28, x1: 64.98, y0: 49.53, y1: 52.07 }],
@@ -221,7 +221,7 @@ pub const BOARDS: &[Board] = &[
         id: "nano-33-iot",
         name: "Arduino Nano 33 IoT",
         quality: Quality::SizeAndHoles,
-        length: 43.16,
+        length: 44.0,
         width: 17.77,
         thickness: None,
         corner_radius: 0.0,
@@ -287,12 +287,16 @@ pub const BOARDS: &[Board] = &[
         length: 34.3,
         width: 25.4,
         thickness: None,
-        corner_radius: 4.0,
+        corner_radius: 1.0, // 4 at the antenna end, 1 at the USB end (the case takes square corners)
         holes: &[(31.01, 2.5), (31.01, 22.9)],
         hole_diameter: 2.0,
         overhang: 0.0,
         connectors: &[
             Connector { name: "USB Type-C", wall: Wall::Left, plug: Plug::UsbC, centre: 12.7, width: 8.94, height: 3.2, bottom: 0.0, under: false, out: 1.0 }, // typical width, height, overhang
+            Connector { name: "I2C socket", wall: Wall::Front, plug: Plug::Socket, centre: 3.7, width: 4.25, height: 2.95, bottom: 0.0, under: false, out: 0.0 }, // typical width, height (SH 1.0 4-pin side entry)
+            // the side-pressed reset button at the Back wall (3.65 from the USB end) gets no
+            // opening: with openings on the Left, Front and Back walls the case has no wall left to
+            // grow at for its corner columns (its holes are at the Right end)
         ],
         headers: Headers::Loose,
         rows: &[Zone { x0: 7.54, x1: 27.86, y0: 0.0, y1: 2.54 }, Zone { x0: 7.54, x1: 27.86, y0: 22.86, y1: 25.4 }],
@@ -358,7 +362,7 @@ pub const BOARDS: &[Board] = &[
         overhang: 0.0,
         connectors: &[
             Connector { name: "Micro-USB", wall: Wall::Left, plug: Plug::MicroUsb, centre: 38.1, width: 7.5, height: 2.7, bottom: 0.0, under: false, out: 0.84 }, // typical width, height
-            Connector { name: "Barrel jack 2.1 mm", wall: Wall::Left, plug: Plug::Barrel, centre: 7.8, width: 8.99, height: 11.0, bottom: 0.0, under: false, out: 1.8 }, // typical height
+            Connector { name: "Barrel jack 2.1 mm", wall: Wall::Left, plug: Plug::Barrel, centre: 8.31, width: 8.99, height: 11.0, bottom: 0.0, under: false, out: 1.8 }, // typical height
         ],
         headers: Headers::Fixed,
         rows: &[Zone { x0: 26.67, x1: 64.77, y0: 1.27, y1: 3.81 }, Zone { x0: 17.526, x1: 64.77, y0: 49.53, y1: 52.07 }],
@@ -443,12 +447,12 @@ pub const BOARDS: &[Board] = &[
         hole_diameter: 3.2,
         overhang: 0.0,
         connectors: &[
-            Connector { name: "Barrel jack 2.1 mm", wall: Wall::Left, plug: Plug::Barrel, centre: 7.8, width: 9.14, height: 11.18, bottom: 0.0, under: false, out: 1.8 },
+            Connector { name: "Barrel jack 2.1 mm", wall: Wall::Left, plug: Plug::Barrel, centre: 8.31, width: 9.14, height: 11.18, bottom: 0.0, under: false, out: 1.8 },
             Connector { name: "Micro-USB Programming", wall: Wall::Left, plug: Plug::MicroUsb, centre: 22.225, width: 7.5, height: 2.7, bottom: 0.0, under: false, out: 0.89 }, // typical width, height
             Connector { name: "Micro-USB Native", wall: Wall::Left, plug: Plug::MicroUsb, centre: 38.1, width: 10.0, height: 2.7, bottom: 0.0, under: false, out: 0.75 }, // typical height
         ],
         headers: Headers::Fixed,
-        rows: &[Zone { x0: 26.67, x1: 90.17, y0: 1.27, y1: 3.81 }, Zone { x0: 92.71, x1: 97.79, y0: 5.08, y1: 53.34 }],
+        rows: &[Zone { x0: 26.67, x1: 92.71, y0: 1.27, y1: 3.81 }, Zone { x0: 92.71, x1: 97.79, y0: 5.08, y1: 53.34 }, Zone { x0: 17.53, x1: 87.63, y0: 49.53, y1: 52.07 }],
         tallest_above: Some(11.18),
         tallest_below: None,
         press: None,
@@ -509,7 +513,7 @@ pub const BOARDS: &[Board] = &[
         overhang: 0.0,
         connectors: &[
             Connector { name: "USB-C", wall: Wall::Left, plug: Plug::UsbC, centre: 39.5, width: 8.94, height: 3.2, bottom: 0.0, under: false, out: 1.0 }, // typical width, height, overhang
-            Connector { name: "USB-A host", wall: Wall::Left, plug: Plug::UsbA, centre: 23.675, width: 13.14, height: 7.0, bottom: 0.0, under: false, out: 1.0 }, // typical width, height, overhang
+            Connector { name: "USB-A host", wall: Wall::Left, plug: Plug::UsbA, centre: 23.675, width: 13.14, height: 7.78, bottom: 0.0, under: false, out: 2.4 }, // typical width
             Connector { name: "3.5 mm audio jack", wall: Wall::Left, plug: Plug::Audio, centre: 9.513, width: 7.0, height: 6.0, bottom: 0.0, under: false, out: 1.0 }, // typical width, height, overhang
         ],
         headers: Headers::Fixed,
@@ -692,7 +696,7 @@ pub const BOARDS: &[Board] = &[
     Board {
         id: "teensy-4-1",
         name: "Teensy 4.1",
-        quality: Quality::Complete,
+        quality: Quality::SizeAndHoles,
         length: 60.96,
         width: 17.78,
         thickness: Some(1.57),
@@ -761,13 +765,13 @@ pub const BOARDS: &[Board] = &[
         width: 42.0,
         thickness: Some(1.6),
         corner_radius: 0.0,
-        holes: &[],
-        hole_diameter: 0.0,
+        holes: &[(4.21, 6.86), (14.37, 6.86), (25.8, 6.86), (37.23, 6.86), (47.39, 6.86)],
+        hole_diameter: 4.0,
         overhang: 0.0,
         connectors: &[
             Connector { name: "USB micro-B", wall: Wall::Back, plug: Plug::MicroUsb, centre: 25.93, width: 7.5, height: 2.7, bottom: 0.0, under: true, out: 1.0 }, // typical width, height, overhang
             Connector { name: "battery connector", wall: Wall::Back, plug: Plug::Socket, centre: 7.0, width: 6.0, height: 5.5, bottom: 0.0, under: true, out: 1.0 }, // typical width, overhang
-            Connector { name: "reset / power button", wall: Wall::Back, plug: Plug::Button, centre: 16.27, width: 4.0, height: 2.0, bottom: 0.0, under: true, out: 1.0 }, // typical width, height, overhang
+            // the reset / power button is on the back face, pressed from below, not at an edge: no opening
         ],
         headers: Headers::None,
         rows: &[],
@@ -791,7 +795,7 @@ pub const BOARDS: &[Board] = &[
             Connector { name: "USB-C", wall: Wall::Left, plug: Plug::UsbC, centre: 10.41, width: 8.94, height: 3.25, bottom: 0.0, under: false, out: -0.15 },
         ],
         headers: Headers::Loose,
-        rows: &[Zone { x0: 1.005, x1: 51.805, y0: 1.51, y1: 4.05 }, Zone { x0: 1.005, x1: 51.805, y0: 16.73, y1: 19.27 }],
+        rows: &[Zone { x0: 0.13, x1: 50.93, y0: 1.51, y1: 4.05 }, Zone { x0: 0.13, x1: 50.93, y0: 16.73, y1: 19.27 }],
         tallest_above: Some(3.25),
         tallest_below: None,
         press: None,
@@ -856,7 +860,7 @@ pub const BOARDS: &[Board] = &[
             Connector { name: "USB mini-B client", wall: Wall::Left, plug: Plug::MiniUsb, centre: 44.133, width: 7.7, height: 4.0, bottom: 0.0, under: true, out: 1.0 }, // typical width, height, overhang
             Connector { name: "USB-A host", wall: Wall::Right, plug: Plug::UsbA, centre: 16.835, width: 13.14, height: 7.0, bottom: 0.0, under: false, out: 1.0 }, // typical width, height, overhang
             Connector { name: "micro-HDMI", wall: Wall::Right, plug: Plug::MicroHdmi, centre: 25.146, width: 7.2, height: 3.0, bottom: 0.0, under: true, out: 1.0 }, // typical width, height, overhang
-            Connector { name: "microSD socket", wall: Wall::Right, plug: Plug::Card, centre: 31.26, width: 11.0, height: 1.4, bottom: 0.0, under: true, out: 1.0 }, // typical width, height, overhang
+            Connector { name: "microSD socket", wall: Wall::Right, plug: Plug::Card, centre: 37.3, width: 11.0, height: 1.4, bottom: 0.0, under: true, out: 1.0 }, // typical width, height, overhang
         ],
         headers: Headers::Fixed,
         rows: &[Zone { x0: 18.415, x1: 76.835, y0: 0.635, y1: 5.715 }, Zone { x0: 18.415, x1: 76.835, y0: 46.355, y1: 51.435 }],

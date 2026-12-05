@@ -16,6 +16,35 @@ test: build
     cargo clippy --release --target wasm32-unknown-unknown -p casewright-plugin -- -D warnings
     cargo test --workspace
     solidcraft-cli plugin test casewright --require-cases
+    just hook-check
+
+# The fuel and time of the dialog hook, pinned. SolidCraft gives the hook at most 10 million fuel
+# and 250 ms (or the entry's own limits, if lower), before the dialog shows its fields and before
+# every script run. Here the cases whose hook works hardest run in a copy of the package whose
+# fuel is two thirds of that, 6,666,666: a margin of 1.5. A hook (or a run) that grows dearer
+# fails here. Measured 2026-12-05 (the least fuel each case passes with): mega-2560 4.2 million
+# (the Mega with a board on spacers: header and add-on trials, its openings laid out),
+# catalogue-pi4-hat 5.5 million, edit-own-feature-refused 1.2 million (Edit Case's hook with Grow
+# at's trials; its run is refused after two host calls, so the hook is what is measured). The
+# heaviest hook found, a 11.31 x 12.35 board on one pin with clearance 10
+# (pins-tiny-board-large-clearance), needs 6.5 million in its hook, but its run needs 8.6 million
+# and is left to `plugin test`, which runs every case at 10 million. The 250 ms is held in every
+# case: a hook past it fails the case with `exhausted`.
+hook-check: build
+    #!/bin/sh
+    set -e
+    pkg=target/hook-check/casewright
+    rm -rf target/hook-check
+    mkdir -p $pkg/tests
+    cp casewright/casewright.wasm $pkg/
+    jq '.runtime.limits.fuel = 6666666' casewright/plugin.json > $pkg/plugin.json
+    for case in mega-2560 catalogue-pi4-hat edit-own-feature-refused own-feature-refused pi4-remove-opening; do
+        cp casewright/tests/$case.json $pkg/tests/
+        design=$(jq -r '.design // empty' casewright/tests/$case.json)
+        if [ -n "$design" ]; then cp casewright/tests/$design $pkg/tests/; fi
+    done
+    echo "hook-check: the hook's heaviest cases with fuel 6666666 (the hook's 10 million times 2 / 3)"
+    solidcraft-cli plugin test $pkg
 
 # Base and cover of built cases against each other, headless: one body each, no overlap, the
 # cover slides the joint gap sideways, lifts off and rests on the base; with openings too, and
