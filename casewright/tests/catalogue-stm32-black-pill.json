@@ -10,6 +10,7 @@
         "base": "c1 Base",
         "board": "WeAct Black Pill (complete)",
         "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
           "x": 3.0,
           "y": 8.95,
           "z": 7.0
@@ -46,7 +47,7 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 6725.432703,
+          "base": 6961.052703,
           "cover": 10039.574443
         }
       }
@@ -57,7 +58,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 6725.432703,
+          "volume_mm3": 6961.052703,
           "bbox": {
             "min": [
               -5.551115123125783e-17,

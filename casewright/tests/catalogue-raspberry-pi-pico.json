@@ -9,13 +9,22 @@
       "result": {
         "base": "c1 Base",
         "board": "Raspberry Pi Pico, Pico W, Pico 2 (complete)",
+        "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
+          "x": 3.0,
+          "y": 8.5,
+          "z": 7.0
+        },
         "case": "c1",
-        "component": "c1 Case 57 x 27 x 26",
+        "component": "c1 Case 57 x 32.5 x 26",
         "cover": "c1 Cover",
         "notes": [
           "Board screw M2.5 does not pass the 2.1 mm holes of the Raspberry Pi Pico, Pico W, Pico 2: M2 taken.",
-          "A screw column stands 0.45 mm behind opening 1 on the Left wall, from 5 to 7.35 mm along it: what passes through there must clear it.",
-          "A screw column stands 0.45 mm behind opening 1 on the Left wall, from 13.65 to 16 mm along it: what passes through there must clear it."
+          "The Raspberry Pi Pico, Pico W, Pico 2's hole 1 and 2 and 3 and 4 has no screw: its column would come down on the header row beside it.",
+          "The cover is held by columns in the case's front left and front right corners, with M2 screws from below through the base's corners, since the board has no holes. For them, the case is 5.5 mm larger at the Front wall.",
+          "The board is held by fewer than two screws: it rests on 2 ledges and is held down by 2 pressers that come to 0.2 mm above it, on the Right wall at 4.59 and 16.41 mm across from the board's corner.",
+          "Pressers and ledges were moved from their places (3.5 mm from the board's corners on the end walls) to keep clear of openings, columns or standoffs: 4.59 mm on the Right wall and 16.41 mm on the Right wall.",
+          "The board's Left end is held by a pad from the cover's top that ends 0.2 mm above the part at 2, 10.5 mm on the board (2.73 mm high), and a post under the board at 9 mm along: the pin rows along its long edges leave no room for pressers there."
         ],
         "openings": [
           {
@@ -33,15 +42,15 @@
         "outside": {
           "height": 26.0,
           "length": 57.0,
-          "width": 27.0
+          "width": 32.5
         },
         "position": {
           "x": 0.0,
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 5405.509674,
-          "cover": 9564.588532
+          "base": 6463.816109,
+          "cover": 9699.373186
         }
       }
     },
@@ -51,16 +60,16 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 5405.509674,
+          "volume_mm3": 6463.816109,
           "bbox": {
             "min": [
               -5.551115123125783e-17,
               0.0,
-              -2.6790955610626723e-14
+              -1.3395477805313362e-14
             ],
             "max": [
               57.0,
-              27.0,
+              32.5,
               9.5
             ]
           }
@@ -68,7 +77,7 @@
         {
           "name": "c1 Cover",
           "closed": true,
-          "volume_mm3": 9564.588532,
+          "volume_mm3": 9699.373186,
           "bbox": {
             "min": [
               -5.551115123125783e-17,
@@ -77,7 +86,7 @@
             ],
             "max": [
               57.0,
-              27.0,
+              32.5,
               26.0
             ]
           }

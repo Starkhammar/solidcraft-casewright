@@ -1,0 +1,73 @@
+{
+  "description": "Edit Case's Grow at on the D1 mini case grown at the Left wall: the walls are chosen again (Back), the board moves with them, and an opening on the Left wall is then free.",
+  "entry": "edit",
+  "design": "d1-mini.sc",
+  "params": {
+    "grow_at": "Back"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 40.3 x 36.9 x 26.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "The cover is held by a column in the case's back left corner, with M2 screws from below through the base's corners, since the board's holes give no two columns 17.15 mm or more apart along it. For it, the case is 5.5 mm larger at the Back wall."
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 40.3,
+          "width": 36.9
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 5567.694439,
+          "cover": 8798.500452
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 5567.694439,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -1.674434725664171e-15
+            ],
+            "max": [
+              40.3,
+              36.9,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 8798.500452,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              40.3,
+              36.9,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

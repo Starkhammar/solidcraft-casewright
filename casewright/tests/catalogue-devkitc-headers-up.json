@@ -11,6 +11,7 @@
         "base": "c1 Base",
         "board": "ESP32-DevKitC V4 (WROOM-32E) (size and holes)",
         "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
           "x": 3.0,
           "y": 8.95,
           "z": 7.0
@@ -48,7 +49,7 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 7934.404103,
+          "base": 8170.024103,
           "cover": 11534.131843
         }
       }
@@ -59,7 +60,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 7934.404103,
+          "volume_mm3": 8170.024103,
           "bbox": {
             "min": [
               -5.551115123125783e-17,

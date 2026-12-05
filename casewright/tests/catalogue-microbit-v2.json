@@ -10,6 +10,7 @@
         "base": "c1 Base",
         "board": "BBC micro:bit V2 (complete)",
         "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
           "x": 3.0,
           "y": 8.95,
           "z": 9.0
@@ -78,7 +79,7 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 10315.985884,
+          "base": 10623.005884,
           "cover": 13857.764235
         }
       }
@@ -89,7 +90,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 10315.985884,
+          "volume_mm3": 10623.005884,
           "bbox": {
             "min": [
               0.0,

@@ -939,8 +939,9 @@ mod tests {
         let far = "3.5, 3.5; 3.5, 52.5; 196.5, 3.5; 196.5, 52.5; 60, 28; 100, 28; 130, 28; 160, 28";
         assert_eq!(heaviest(with(json!({"holes": "list", "hole_list": far}))).0, 173);
         let pins = "1.5, 1.5; 1.5, 54.5; 198.5, 1.5; 198.5, 54.5; 100, 1.5; 100, 54.5; 50, 1.5; 150, 54.5";
-        assert_eq!(heaviest(with(json!({"holes": "list", "hole_list": pins, "hole_diameter": 1.5}))).0, 183);
-        assert_eq!(heaviest(with(json!({"holes": "none"}))).0, 167);
+        // (183 until the stops in the grown strips, 2026-12-05)
+        assert_eq!(heaviest(with(json!({"holes": "list", "hole_list": pins, "hole_diameter": 1.5}))).0, 185);
+        assert_eq!(heaviest(with(json!({"holes": "none"}))).0, 169);
         assert_eq!(
             refusal(&mut host, "opening", json!({"wall": "Top", "position": 100, "across": 28})),
             "A case takes at most 20 openings; this would be number 21: remove one first."

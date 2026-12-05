@@ -10,6 +10,7 @@
         "base": "c1 Base",
         "board": "Arduino Nano ESP32 (complete)",
         "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
           "x": 3.0,
           "y": 8.95,
           "z": 7.0
@@ -73,7 +74,7 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 5679.76321,
+          "base": 5915.74021,
           "cover": 8357.529443
         }
       }
@@ -84,7 +85,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 5679.76321,
+          "volume_mm3": 5915.74021,
           "bbox": {
             "min": [
               -5.551115123125783e-17,

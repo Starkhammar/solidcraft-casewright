@@ -10,6 +10,7 @@
         "base": "c1 Base",
         "board": "Teensy 4.0 (complete)",
         "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
           "x": 3.0,
           "y": 8.95,
           "z": 7.0
@@ -46,7 +47,7 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 4742.053959,
+          "base": 4976.602959,
           "cover": 7466.999443
         }
       }
@@ -57,7 +58,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 4742.053959,
+          "volume_mm3": 4976.602959,
           "bbox": {
             "min": [
               -5.551115123125783e-17,

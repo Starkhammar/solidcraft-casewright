@@ -26,28 +26,16 @@
             "hole": 2
           },
           {
-            "across": 50.8,
-            "along": 90.17,
-            "held_by": "screw from below into a column",
-            "hole": 3
-          },
-          {
-            "across": 2.54,
-            "along": 96.52,
-            "held_by": "screw from below into a column",
-            "hole": 4
-          },
-          {
             "across": 7.62,
             "along": 66.04,
             "held_by": "screw from below into a column",
-            "hole": 5
+            "hole": 3
           },
           {
             "across": 35.56,
             "along": 66.04,
             "held_by": "screw from above into the standoff",
-            "hole": 6
+            "hole": 4
           }
         ],
         "merged": [
@@ -60,7 +48,8 @@
           }
         ],
         "notes": [
-          "Hole 6 is more than 10 mm from every wall, too far for a column: it stands on a standoff with a pilot hole 6.2 mm deep for a short M2.5 screw from above through the board, and has no column over it.",
+          "The Arduino Due's hole 3 and 4 has no screw: its column would come down on the header row beside it.",
+          "Hole 4 is more than 10 mm from every wall, too far for a column: it stands on a standoff with a pilot hole 6.2 mm deep for a short M2.5 screw from above through the board, and has no column over it.",
           "Openings 1 and 2 on the Left wall are cut as one notch 24.93 mm wide: the legs of wall between them would be under 4 mm."
         ],
         "openings": [
@@ -108,8 +97,8 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 17789.285361,
-          "cover": 24567.263591
+          "base": 17622.618634,
+          "cover": 23559.743347
         }
       }
     },
@@ -119,7 +108,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 17789.285361,
+          "volume_mm3": 17622.618634,
           "bbox": {
             "min": [
               -5.551115123125783e-17,
@@ -136,7 +125,7 @@
         {
           "name": "c1 Cover",
           "closed": true,
-          "volume_mm3": 24567.263591,
+          "volume_mm3": 23559.743347,
           "bbox": {
             "min": [
               -5.551115123125783e-17,

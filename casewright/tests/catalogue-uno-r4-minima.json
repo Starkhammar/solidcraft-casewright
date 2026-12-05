@@ -12,6 +12,9 @@
         "case": "c1",
         "component": "c1 Case 74.58 x 59.34 x 26.6",
         "cover": "c1 Cover",
+        "notes": [
+          "The Arduino Uno R4 Minima's hole 2 has no screw: its column would come down on the header row beside it."
+        ],
         "openings": [
           {
             "above": -1.92,
@@ -46,8 +49,8 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 12816.708948,
-          "cover": 18283.100209
+          "base": 12733.375585,
+          "cover": 17834.565106
         }
       }
     },
@@ -57,7 +60,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 12816.708948,
+          "volume_mm3": 12733.375585,
           "bbox": {
             "min": [
               -5.551115123125783e-17,
@@ -74,7 +77,7 @@
         {
           "name": "c1 Cover",
           "closed": true,
-          "volume_mm3": 18283.100209,
+          "volume_mm3": 17834.565106,
           "bbox": {
             "min": [
               -5.551115123125783e-17,

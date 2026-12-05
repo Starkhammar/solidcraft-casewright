@@ -12,6 +12,7 @@
       "result": {
         "base": "c1 Base",
         "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
           "x": 3.0,
           "y": 8.5,
           "z": 7.0
@@ -33,7 +34,7 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 3515.631159,
+          "base": 3733.431159,
           "cover": 5831.071978
         }
       }
@@ -44,7 +45,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 3515.631159,
+          "volume_mm3": 3733.431159,
           "bbox": {
             "min": [
               0.0,

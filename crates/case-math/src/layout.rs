@@ -62,7 +62,7 @@ fn free_centres(lo: f64, hi: f64, half: f64, blocked: &[(f64, f64)]) -> Vec<(f64
 }
 
 /// The free centre nearest `nominal` from `lo` to `hi`, none when there is none.
-fn nearest_free(lo: f64, hi: f64, half: f64, blocked: &[(f64, f64)], nominal: f64) -> Option<f64> {
+pub(crate) fn nearest_free(lo: f64, hi: f64, half: f64, blocked: &[(f64, f64)], nominal: f64) -> Option<f64> {
     free_centres(lo, hi, half, blocked)
         .iter()
         .map(|&(s0, s1)| nominal.clamp(s0, s1))
@@ -862,6 +862,28 @@ mod tests {
             no_holes(40.0, 27.94).with(&OVERHANG, 30.0).settled().unwrap_err().message,
             "Overhang at the far end 30 mm is too large for a board 40 mm long (the pressers stand inside it, in the board's far half): use 0 to 18 mm."
         );
+    }
+
+    #[test]
+    fn a_board_slides_no_more_than_the_clearance_where_the_case_grew() {
+        // the review of 2026-12-05 (F1): at clearance 8 a board without holes slid 13.95 towards
+        // the Front wall the case grew at; a stop now fills the grown strip
+        for clearance in [1.0, 6.0, 8.0, 10.0] {
+            let spec = CaseSpec { kind: HoleKind::None, ..CaseSpec::default() }.with(&field::CLEARANCE, clearance).settled().unwrap().arranged(&[]).unwrap();
+            let stops = spec.stop_rects();
+            let (_, by) = spec.board_corner();
+            let (bx, _) = spec.board_corner();
+            for w in (0..4).filter(|&w| spec.layout.grow[w] > 0.0) {
+                let (_, r) = stops.iter().find(|(wall, _)| *wall == w).unwrap_or_else(|| panic!("no stop at wall {w} at clearance {clearance}"));
+                let gap = match w {
+                    FRONT => by - r.y1,
+                    BACK => r.y0 - (by + spec.board_width()),
+                    LEFT => bx - r.x1,
+                    _ => r.x0 - (bx + spec.board_length()),
+                };
+                assert!((gap - clearance).abs() < 1e-9, "{gap} at clearance {clearance}");
+            }
+        }
     }
 
     #[test]

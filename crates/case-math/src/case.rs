@@ -64,6 +64,8 @@ pub const PIN_STANDOFF_WALL: f64 = 1.1;
 pub const PIN_INSET: f64 = 0.95;
 /// The air a standoff keeps from a header pin's tail.
 pub const PIN_AIR: f64 = 0.2;
+/// How long a stop in a grown strip is along its wall.
+pub const STOP_LENGTH: f64 = 6.0;
 /// The most mounting holes a list takes.
 pub const MOST_HOLES: usize = 8;
 /// Two holes' standoffs, columns and what holds them stay this far apart, so that each is a
@@ -531,6 +533,56 @@ impl CaseSpec {
         Rect { x0: place.x0 + wall, x1: place.x1 - wall, y0: place.y0 + wall, y1: place.y1 - wall }
     }
 
+    /// The stops in the base: where the case grew at a wall for its corner columns, the board
+    /// could slide the clearance and the growth towards it; a block fused to the floor and the
+    /// wall, from the floor to the board's top, fills the grown strip there up to the
+    /// clearance from the board's edge, `STOP_LENGTH` long, near the middle of the board's edge
+    /// and clear of the pillars, ledges, standoffs and posts in the strip (the review of
+    /// 2026-12-05, F1). With the wall: none where nothing is free.
+    pub fn stop_rects(&self) -> Vec<(usize, Rect)> {
+        let inside = self.inside();
+        let (bx, by) = self.board_corner();
+        let (length, width) = (self.board_length(), self.board_width());
+        let radius = self.inside_corner_radius();
+        let mut obstacles: Vec<Rect> = self.pillar_rects().into_iter().map(|(_, r)| r).collect();
+        obstacles.extend(self.supports().into_iter().map(|(wall, u)| self.support_rect(wall, u, self.support_reach_at(wall))));
+        obstacles.extend(self.holes().iter().map(|h| {
+            let (x, y) = self.hole_centre(h);
+            Rect::round(x, y, self.standoff_diameter_of(h))
+        }));
+        obstacles.extend(self.press_rects().into_iter().map(|(_, _, post)| post));
+        let mut stops = Vec::new();
+        for wall in [FRONT, BACK, LEFT, RIGHT] {
+            let grow = self.layout.grow[wall];
+            if grow <= 0.0 {
+                continue;
+            }
+            // the strip, and the wall's straight part along it within the board's edge
+            let (strip, lo, hi, along_x) = match wall {
+                FRONT => (Rect { x0: inside.x0, x1: inside.x1, y0: inside.y0, y1: inside.y0 + grow }, bx, bx + length, true),
+                BACK => (Rect { x0: inside.x0, x1: inside.x1, y0: inside.y1 - grow, y1: inside.y1 }, bx, bx + length, true),
+                LEFT => (Rect { x0: inside.x0, x1: inside.x0 + grow, y0: inside.y0, y1: inside.y1 }, by, by + width, false),
+                _ => (Rect { x0: inside.x1 - grow, x1: inside.x1, y0: inside.y0, y1: inside.y1 }, by, by + width, false),
+            };
+            let (w0, w1) = if along_x { (inside.x0, inside.x1) } else { (inside.y0, inside.y1) };
+            let half = (STOP_LENGTH / 2.0).min((hi - lo) / 2.0);
+            let (lo, hi) = (lo.max(w0 + radius) + half, hi.min(w1 - radius) - half);
+            if hi < lo {
+                continue;
+            }
+            let blocked: Vec<(f64, f64)> = obstacles
+                .iter()
+                .filter(|r| r.near(&strip, 0.0))
+                .map(|r| if along_x { (r.x0 - APART, r.x1 + APART) } else { (r.y0 - APART, r.y1 + APART) })
+                .collect();
+            let middle = (lo + hi) / 2.0;
+            let Some(u) = crate::layout::nearest_free(lo, hi, half, &blocked, middle) else { continue };
+            let rect = if along_x { Rect { x0: u - half, x1: u + half, ..strip } } else { Rect { y0: u - half, y1: u + half, ..strip } };
+            stops.push((wall, rect));
+        }
+        stops
+    }
+
     /// The board's corner in the world.
     pub fn board_corner(&self) -> (f64, f64) {
         (self.pos_x() + self.wall() + self.margin(LEFT), self.pos_y() + self.wall() + self.margin(FRONT))
@@ -861,6 +913,7 @@ impl CaseSpec {
             volume += self.support_reach_at(wall) * SUPPORT_WIDTH * self.standoff_height();
         }
         volume += self.press_rects().len() as f64 * PAD * PAD * self.standoff_height();
+        volume += self.stop_rects().iter().map(|(_, r)| (r.x1 - r.x0) * (r.y1 - r.y0)).sum::<f64>() * (self.split() - self.floor());
         volume
     }
 

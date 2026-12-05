@@ -13,6 +13,7 @@
         "component": "c1 Case 74.58 x 59.34 x 26.61",
         "cover": "c1 Cover",
         "notes": [
+          "The Arduino Uno R4 WiFi's hole 2 has no screw: its column would come down on the header row beside it.",
           "A screw column stands 0.79 mm behind opening 3 on the Right wall, from 10.35 to 10.37 mm along it: what passes through there must clear it."
         ],
         "openings": [
@@ -60,8 +61,8 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 12808.537075,
-          "cover": 18209.038616
+          "base": 12725.203712,
+          "cover": 17760.503514
         }
       }
     },
@@ -71,7 +72,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 12808.537075,
+          "volume_mm3": 12725.203712,
           "bbox": {
             "min": [
               -5.551115123125783e-17,
@@ -88,7 +89,7 @@
         {
           "name": "c1 Cover",
           "closed": true,
-          "volume_mm3": 18209.038616,
+          "volume_mm3": 17760.503514,
           "bbox": {
             "min": [
               -5.551115123125783e-17,

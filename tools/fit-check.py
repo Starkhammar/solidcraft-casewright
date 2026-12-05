@@ -100,6 +100,14 @@ BOARDS = {
         [("USB", [-1.0, 4.39, 0], [6.0, 13.39, 3.2])]),
     "clearance 9: every hole held from above": ({"clearance": 9}, [], []),
 }
+# the review of 2026-12-05 (F1): at a large clearance a case grown for its corner columns let
+# the board slide the clearance and the growth; a stop in the grown strip holds it
+FRONT_BACK = [("opening", {"wall": w, "position": 40, "width": 8, "above": 4, "height": 4}) for w in ("Front", "Back")]
+for c in (6, 8, 10):
+    BOARDS[f"large clearance {c}: no holes"] = ({"holes": "none", "clearance": c}, [], [])
+    BOARDS[f"large clearance {c}: no holes, Front and Back openings"] = ({"holes": "none", "clearance": c}, FRONT_BACK, [])
+    BOARDS[f"large clearance {c}: every hole held from above"] = ({"clearance": c}, [], [])
+    BOARDS[f"large clearance {c}: pins"] = (dict(NANO, clearance=c), [], [])
 for name, (params, steps, _) in BOARDS.items():
     WITH_OPENINGS[name] = (params, steps, "board")
 
@@ -407,7 +415,9 @@ def check_board(name, params, steps, connectors, approved, model=None):
     sweeps += [sweep("Board", d, reach, ["c1 Base", "c1 Cover"], 0.05) for d in sideways]
     sweeps.append(sweep("Board", [0, 0, 1], 3.0, ["c1 Cover"], 0.05))
     script += sweeps
-    out = subprocess.run(["solidcraft-cli", "run", "-", "--results", "--in", os.path.join(WORK, f"{abs(hash(name))}.sc")],
+    saved = os.path.join(WORK, f"{abs(hash(name))}.sc")
+    with_model = os.path.join(WORK, f"{abs(hash(name))}-model.sc")
+    out = subprocess.run(["solidcraft-cli", "run", "-", "--results", "--in", saved, "--save", with_model],
                          input=json.dumps(script), capture_output=True, text=True)
     try:
         results = json.loads(out.stdout)
@@ -443,7 +453,7 @@ def check_board(name, params, steps, connectors, approved, model=None):
     for direction, d in zip(("+X", "-X", "+Y", "-Y"), slides[:4]):
         if d is None:
             faults.append(f"moved {direction} the board meets nothing within {reach} mm")
-        elif held_by_case and d > c + 0.01:
+        elif (held_by_case or "large clearance" in name) and d > c + 0.01:
             faults.append(f"moved {direction} the board slides {d:.3f} mm, more than the clearance {c}")
     # a board held by the case must not lift more than 0.5; one held by screws from above into
     # its standoffs (no column over it) is held by them, which the model does not have
@@ -452,6 +462,26 @@ def check_board(name, params, steps, connectors, approved, model=None):
         faults.append(f"lifted, the board meets the cover after {slides[4]} mm")
     seen = (f"gap {gap}: slides {', '.join(f'{d:.3f}' for d in contact[:4])}; lifts off; rests; lowers over the board untouched; "
             f"board slides {', '.join('-' if d is None else f'{d:.2f}' for d in slides[:4])}, lifts {slides[4]}")
+    # a board on ledges, slid as far as it goes each way, still rests on them: lowered, it
+    # meets the base at once
+    if held_by_case and not faults:
+        moves = []
+        for v, d in zip(sideways, slides[:4]):
+            shift = [x * min(d, c) for x in v]
+            moves += [{"command": "occurrence.move", "params": {"occurrence": "Board", "space": "world", "translate": shift}},
+                      sweep("Board", [0, 0, -1], 1.0, ["c1 Base"], 0.05),
+                      {"command": "occurrence.move", "params": {"occurrence": "Board", "space": "world", "translate": [-x for x in shift]}}]
+        out = subprocess.run(["solidcraft-cli", "run", "-", "--results", "--in", with_model], input=json.dumps(moves), capture_output=True, text=True)
+        try:
+            results = json.loads(out.stdout)
+            results = results["results"] if isinstance(results, dict) else results
+            rests = [min((p["first_contact"] for p in results[k]["pairs"] if p["first_contact"] is not None), default=None) for k in range(1, len(moves), 3)]
+        except (ValueError, KeyError, IndexError, TypeError):
+            return name, [f"the slide check failed: {(out.stdout + out.stderr)[-400:]}"], ""
+        for direction, r in zip(("+X", "-X", "+Y", "-Y"), rests):
+            if r is None or r > 0.01:
+                faults.append(f"slid {direction} as far as it goes, the board no longer rests on its ledges: lowered it meets the base after {r}")
+        seen += "; slid each way it still rests on its ledges"
     pads = [n for n in reply.get("notes", []) if "held by a pad" in n]
     for note in pads:
         end = note.split("'s ")[1].split(" end")[0]

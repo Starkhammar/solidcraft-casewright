@@ -224,6 +224,10 @@ fn base(host: &mut dyn Host, id: &str, spec: &CaseSpec) -> Result<String, HostEr
     for (k, (_, _, post)) in spec.press_rects().into_iter().enumerate() {
         box_join(host, &body, &post, spec.floor(), standoff_top, format!("{part} Post {}", k + 1))?;
     }
+    // a stop in each strip the case grew by, so that the board slides no more than the clearance
+    for (k, (_, rect)) in spec.stop_rects().into_iter().enumerate() {
+        box_join(host, &body, &rect, spec.floor(), spec.split(), format!("{part} Stop {}", k + 1))?;
+    }
     // the holes after everything joined, so that nothing fills a hole again
     for hole in &holes {
         let (x, y) = spec.hole_centre(hole);
