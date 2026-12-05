@@ -10,6 +10,6 @@
   "design": "one-case.sc",
   "expect": {
     "error": "invalid_input",
-    "message": "Opening 1 on the Front wall would cut the web that holds a screw column (it joins the wall from 58.75 to 64.25 mm): use a position along the wall of 53.75 mm or less, or 69.25 mm or more."
+    "message": "Opening 1 on the Front wall would cut the web that holds a screw column (it joins the wall from 58.75 to 64.25 mm): use a position along the wall of 8.52 to 53.73 mm, or 69.27 to 79.98 mm."
   }
 }

@@ -1,0 +1,88 @@
+{
+  "description": "A round opening 2.05 across on the Right wall at the low end of its range (position 1.05, above 4.26): a closed round hole, its cutter 0.02 off the corner leg's limit.",
+  "entry": "opening",
+  "params": {
+    "wall": "Right",
+    "shape": "round",
+    "width": 2.05,
+    "position": 1.05,
+    "above": 4.26
+  },
+  "design": "one-case.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
+        "opening": 1,
+        "openings": [
+          {
+            "above": 4.26,
+            "height": 2.05,
+            "made": "hole in the cover",
+            "number": 1,
+            "position": 1.05,
+            "rounding": 1.02,
+            "shape": "round",
+            "wall": "Right",
+            "width": 2.05
+          }
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15905.427251,
+          "cover": 22239.261769
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15905.427251,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              0
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 22239.261769,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

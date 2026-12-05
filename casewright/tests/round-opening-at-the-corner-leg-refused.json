@@ -1,0 +1,16 @@
+{
+  "description": "The review's raw error: a round opening 2.05 across on the Right wall at position 1.02 (above 4.26) was accepted and failed in SolidCraft (\"Face has Coincident Edges\"). Its corner leg leaves it no room there: refused, with the range that fits.",
+  "entry": "opening",
+  "params": {
+    "wall": "Right",
+    "shape": "round",
+    "width": 2.05,
+    "position": 1.02,
+    "above": 4.26
+  },
+  "design": "one-case.sc",
+  "expect": {
+    "error": "invalid_input",
+    "message": "Opening 1 on the Right wall: Position along the wall 1.02 mm leaves a corner leg under 3 mm or runs off the wall: use 1.05 to 54.95 mm."
+  }
+}

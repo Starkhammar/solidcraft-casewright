@@ -1,6 +1,8 @@
 //! Casewright: a SolidCraft command plugin that makes 3D-printable cases for electronics boards.
 
 pub mod build;
+#[cfg(test)]
+mod campaign;
 pub mod dialog;
 pub mod entries;
 pub mod host;

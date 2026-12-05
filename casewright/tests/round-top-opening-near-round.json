@@ -1,0 +1,16 @@
+{
+  "description": "The review's Top opening, round 12.45 at 78.57, across 29.4: accepted then and failed in SolidCraft. Its cutter now stays 0.02 off the limit: refused, with the range that fits.",
+  "entry": "opening",
+  "params": {
+    "wall": "Top",
+    "shape": "round",
+    "width": 12.45,
+    "position": 78.57,
+    "across": 29.4
+  },
+  "design": "one-case.sc",
+  "expect": {
+    "error": "invalid_input",
+    "message": "Opening 1 on the Top: Position along the wall 78.57 mm puts it less than 1.2 mm from a wall's inside or off the top: use 6.45 to 78.55 mm."
+  }
+}

@@ -3,6 +3,7 @@
 //! a later refusal may name another field).
 
 use crate::field::{Field, FIELDS};
+use crate::opening::{Opening, Shape, Wall, OPENING_FIELDS};
 use crate::screw::Screw;
 use crate::CaseSpec;
 
@@ -112,7 +113,7 @@ pub(crate) fn suggested(message: &str) -> Option<Vec<(f64, f64)>> {
     // the part about this field only (not ", or a clearance of at least ...")
     let own = suggestion.split(", or a ").next().unwrap_or(suggestion);
     let mut ranges = Vec::new();
-    for part in own.split(", or ") {
+    for part in own.split(", or ").filter(|part| !["Room above", "lower edge", "clearance"].iter().any(|other| part.contains(other))) {
         let found = numbers(part);
         match found.as_slice() {
             [a, b] if part.contains(" to ") => ranges.push((*a, *b)),
@@ -207,5 +208,89 @@ mod tests {
             }
         }
         assert!(refusals > 10_000 && checked > 50_000, "{refusals} refusals, {checked} values");
+    }
+
+    /// A random opening on a random wall, near where connectors are.
+    fn random_opening(rng: &mut Rng, spec: &CaseSpec, number: u32) -> Option<Opening> {
+        let wall = rng.pick(&Wall::ALL);
+        let shape = rng.pick(&Shape::ALL);
+        let span = if matches!(wall, Wall::Left | Wall::Right) { spec.board_width() } else { spec.board_length() };
+        let width = if rng.chance(70) { rng.hundredths(1.0, 20.0) } else { rng.hundredths(1.0, span + 5.0) };
+        let tall = if rng.chance(70) { 12.0 } else { spec.room_above() + 2.0 };
+        let height = rng.hundredths(1.0, tall);
+        let opening = Opening {
+            number,
+            wall,
+            shape,
+            width,
+            height,
+            position: rng.hundredths(-5.0, span + 5.0),
+            across: rng.hundredths(-5.0, spec.board_width() + 5.0),
+            above: rng.hundredths(-(spec.board_thickness() + spec.standoff_height()) - 1.0, spec.room_above()),
+            rounding: rng.hundredths(0.0, 3.0),
+        };
+        opening.settled().ok()
+    }
+
+    fn set(o: &Opening, key: &str, value: f64) -> Opening {
+        let mut o = *o;
+        match key {
+            "width" => o.width = value,
+            "height" => o.height = value,
+            "position" => o.position = value,
+            "across" => o.across = value,
+            "above" => o.above = value,
+            _ => o.rounding = value,
+        }
+        o
+    }
+
+    /// The review found opening ranges rounded outwards and ranges that ignored blocks and
+    /// webs, so that the value suggested was refused again. Every opening refusal over random
+    /// cases with one to three openings: no range upside down, and every value suggested for
+    /// the refused opening's field is not refused again for that field of that opening.
+    #[test]
+    fn every_value_an_opening_refusal_suggests_is_accepted_for_its_field() {
+        let mut rng = Rng::new(5122026);
+        let (mut refusals, mut checked) = (0, 0);
+        let mut cases = 0;
+        while cases < 6_000 {
+            let Ok(spec) = random_case(&mut rng).settled() else { continue };
+            cases += 1;
+            let count = 1 + rng.next() % 3;
+            let openings: Vec<Opening> = (1..=count as u32).filter_map(|n| random_opening(&mut rng, &spec, n)).collect();
+            let Err(refusal) = spec.openings_plan(&openings) else { continue };
+            refusals += 1;
+            assert_eq!(upside_down(&refusal.message), None, "{}", refusal.message);
+            let Some(ranges) = suggested(&refusal.message) else { continue };
+            // the opening it is about: the message starts with its label
+            let Some(at) = openings.iter().position(|o| {
+                refusal.message.starts_with(&format!("{} ", o.label())) || refusal.message.starts_with(&format!("{}:", o.label()))
+            }) else {
+                continue;
+            };
+            if !OPENING_FIELDS.iter().any(|f| f.key == refusal.field) {
+                continue;
+            }
+            let label = openings[at].label();
+            for value in tries(&mut rng, &ranges) {
+                checked += 1;
+                let mut changed = openings.clone();
+                let settled = set(&openings[at], refusal.field, value).settled();
+                let one = match settled {
+                    Ok(one) => one,
+                    Err(again) => {
+                        assert_ne!(again.field, refusal.field, "{}\n  {value} gives: {}", refusal.message, again.message);
+                        continue;
+                    }
+                };
+                changed[at] = one;
+                if let Err(again) = spec.openings_plan(&changed) {
+                    let same = again.field == refusal.field && again.message.starts_with(&label);
+                    assert!(!same, "{}\n  {value} gives: {}\n  case: {spec:?}\n  openings: {openings:?}", refusal.message, again.message);
+                }
+            }
+        }
+        assert!(refusals > 1_000 && checked > 3_000, "{refusals} refusals, {checked} values");
     }
 }

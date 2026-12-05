@@ -1,0 +1,88 @@
+{
+  "description": "The same round 12.45 on the Top at position 60, across 29.4, which failed the same way wherever it stood.",
+  "entry": "opening",
+  "params": {
+    "wall": "Top",
+    "shape": "round",
+    "width": 12.45,
+    "position": 60,
+    "across": 29.4
+  },
+  "design": "one-case.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
+        "opening": 1,
+        "openings": [
+          {
+            "across": 29.4,
+            "height": 12.45,
+            "made": "hole in the top",
+            "number": 1,
+            "position": 60.0,
+            "rounding": 6.23,
+            "shape": "round",
+            "wall": "Top",
+            "width": 12.45
+          }
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15905.427251,
+          "cover": 22002.776654
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15905.427251,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              0
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 22002.776654,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

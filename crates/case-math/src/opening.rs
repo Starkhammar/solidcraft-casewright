@@ -14,7 +14,7 @@
 
 use crate::case::{CaseSpec, Hold, FOOT_GAP, GROOVE_DEPTH, LIP_HEIGHT, REACH};
 use crate::field::{field, range_text, Field};
-use crate::{hundredths, rounded, shown, Refusal};
+use crate::{hundredths, rounded, shown, step_down, step_up, Refusal};
 use std::f64::consts::PI;
 
 /// The wall a closed hole needs under it, from the split up: the groove (1.8) and 2.2 mm of
@@ -44,6 +44,11 @@ const OUTSIDE: f64 = 0.5;
 const INSIDE: f64 = 0.05;
 /// How close a standoff must be to the wall for a cut to touch it.
 const TOUCHING: f64 = 0.1;
+/// How far a cut stays from the edges it may come up to: a wall's inside corner, a block or web,
+/// a standoff. A cutter that met such an edge exactly failed in SolidCraft's kernel (the review:
+/// a round opening 2.05 wide at 1.02 on the Right wall, its edge at the corner's limit, "Face
+/// has Coincident Edges"; 1.03 built).
+pub const EDGE_CLEAR: f64 = 0.02;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wall {
@@ -147,6 +152,15 @@ impl Default for Opening {
 }
 
 impl Opening {
+    /// The width's title in a message: a round opening's width is its diameter.
+    pub fn width_title(&self) -> String {
+        if self.shape == Shape::Round {
+            format!("{} (diameter)", WIDTH.title)
+        } else {
+            WIDTH.title.into()
+        }
+    }
+
     /// "Opening 3 on the Front wall".
     pub fn label(&self) -> String {
         format!("Opening {} on {}", self.number, self.wall.phrase())
@@ -337,17 +351,96 @@ fn rounded_rectangle(width: f64, height: f64, radius: f64) -> f64 {
     width * height - (4.0 - PI) * radius * radius
 }
 
+/// The centres along a wall an opening may have: from `lo` to `hi` less, for each span in
+/// `clear_of`, the centres that would bring it within `EDGE_CLEAR` of that span. `fits` tells
+/// whether a centre is taken as the rules take it (the extent rounded to 0.01 mm); each end is
+/// on the 0.01 step and moved inwards until it fits.
+fn free_spans(lo: f64, hi: f64, half: f64, clear_of: &[(f64, f64)], fits: impl Fn(f64) -> bool) -> Vec<(f64, f64)> {
+    let mut spans = vec![(step_up(lo), step_down(hi))];
+    for &(a0, a1) in clear_of {
+        let (below, above) = (step_down(a0 - EDGE_CLEAR - half), step_up(a1 + EDGE_CLEAR + half));
+        spans = spans
+            .into_iter()
+            .flat_map(|(s0, s1)| {
+                let mut kept = Vec::new();
+                if s0 < below.min(s1) + 1e-9 {
+                    kept.push((s0, below.min(s1)));
+                }
+                if above.max(s0) < s1 + 1e-9 {
+                    kept.push((above.max(s0), s1));
+                }
+                kept
+            })
+            .collect();
+    }
+    let mut out = Vec::new();
+    for (mut s0, mut s1) in spans {
+        for _ in 0..3 {
+            if s0 <= s1 && !fits(s0) {
+                s0 = rounded(s0 + 0.01);
+            }
+            if s0 <= s1 && !fits(s1) {
+                s1 = rounded(s1 - 0.01);
+            }
+        }
+        if s0 <= s1 + 1e-9 && fits(s0) && fits(s1) {
+            out.push((s0, s1));
+        }
+    }
+    out
+}
+
+/// Spans as a suggestion names them: "5 to 20 mm, or 30 to 80 mm".
+fn spans_text(spans: &[(f64, f64)]) -> String {
+    let parts: Vec<String> = spans.iter().map(|&(a, b)| range_text(a, b)).collect();
+    parts.join(", or ")
+}
+
+/// A straight part shorter than this between two rounds is left out, the rounds made to meet:
+/// a round opening whose extent came out 12.44 x 12.46 after rounding to 0.01 was cut as two
+/// discs 0.02 apart with a sliver of box between, and SolidCraft's kernel failed on it (the
+/// review's Top opening, round 12.45; "no vertex use at an end of the edge", and at another
+/// place "faces that bound no material").
+const SNAP: f64 = 0.05;
+
+/// The rounding a shape `w` x `h` is cut with, asked `radius` (on the upper corners only, or on
+/// all four with `all`): the radius, and whether the round takes the whole width and the whole
+/// height. Where the straight part between two rounds would be under `SNAP`, the round takes it.
+fn rounding(w: f64, h: f64, radius: f64, all: bool) -> (f64, bool, bool) {
+    let r = radius.min(w / 2.0).min(if all { h / 2.0 } else { h });
+    if hundredths(r) <= 0 {
+        return (0.0, false, false);
+    }
+    let wide = 2.0 * r >= w - SNAP;
+    let tall = all && 2.0 * r >= h - SNAP;
+    match (wide, tall) {
+        (true, true) => (w.min(h) / 2.0, true, true),
+        (true, false) => (w / 2.0, true, false),
+        (false, true) => (h / 2.0, false, true),
+        _ => (r, false, false),
+    }
+}
+
+/// The area of a shape as `pieces` cuts it, all four corners rounded.
+fn hole_area(w: f64, h: f64, radius: f64) -> f64 {
+    match rounding(w, h, radius, true) {
+        (r, true, true) => PI * r * r,
+        (r, ..) => rounded_rectangle(w, h, r),
+    }
+}
+
 /// The flat pieces a shape is cut as: rectangles `[u0, u1, v0, v1]` and discs `[u, v, radius]`.
 /// The shape is the rectangle with its two upper corners rounded with `radius`, and its two
 /// lower ones as well when `all` is set.
 fn pieces(u0: f64, u1: f64, v0: f64, v1: f64, radius: f64, all: bool) -> (Vec<[f64; 4]>, Vec<[f64; 3]>) {
-    let (w, h) = (u1 - u0, v1 - v0);
-    let r = radius.min(w / 2.0).min(if all { h / 2.0 } else { h });
+    let (r, wide, tall) = rounding(u1 - u0, v1 - v0, radius, all);
     if hundredths(r) <= 0 {
         return (vec![[u0, u1, v0, v1]], Vec::new());
     }
-    let wide = hundredths(2.0 * r) >= hundredths(w);
-    let tall = all && hundredths(2.0 * r) >= hundredths(h);
+    if wide && tall {
+        // round: one disc
+        return (Vec::new(), vec![[(u0 + u1) / 2.0, (v0 + v1) / 2.0, r]]);
+    }
     let low = if all { v0 + r } else { v0 };
     let mut rects = Vec::new();
     let mut discs = Vec::new();
@@ -392,13 +485,34 @@ impl CaseSpec {
         (CORNER_LEG - self.wall()).max(self.inside_corner_radius()).max(0.0)
     }
 
+    /// The positions along its wall where a single opening, as it is, keeps its corner legs and
+    /// cuts no block, web or standoff in its way (`group_fits`).
+    fn places(&self, o: &Opening, facts: &Facts) -> Vec<(f64, f64)> {
+        let [_, _, v0, v1] = o.extent();
+        let half = o.width / 2.0;
+        let mut clear_of: Vec<(f64, f64)> = Vec::new();
+        if hundredths(v1) > hundredths(GROOVE_DEPTH) {
+            clear_of.extend(facts.holds.iter().map(|&(a0, a1, _)| (a0, a1)));
+        }
+        if hundredths(v0) < hundredths(-self.board_thickness()) {
+            clear_of.extend(facts.standoffs.iter().copied());
+        }
+        let fits = |position: f64| {
+            let [u0, u1, ..] = Opening { position, ..*o }.extent();
+            hundredths(u0) >= hundredths(facts.u_min)
+                && hundredths(u1) <= hundredths(facts.u_max)
+                && clear_of.iter().all(|&(a0, a1)| !overlap(u0, u1, a0 - EDGE_CLEAR, a1 + EDGE_CLEAR))
+        };
+        free_spans(facts.u_min + half, facts.u_max - half, half, &clear_of, fits)
+    }
+
     fn facts(&self, wall: Wall) -> Facts {
         let c = self.clearance();
         let span = self.wall_span(wall);
-        let screw = self.screw.sizes();
+        let screw = self.screw_sizes();
         let mut facts = Facts {
-            u_min: rounded(-c + self.corner_margin()),
-            u_max: rounded(span + c - self.corner_margin()),
+            u_min: rounded(-c + self.corner_margin() + EDGE_CLEAR),
+            u_max: rounded(span + c - self.corner_margin() - EDGE_CLEAR),
             holds: Vec::new(),
             standoffs: Vec::new(),
             columns: Vec::new(),
@@ -441,7 +555,7 @@ impl CaseSpec {
     }
 
     /// The wall a picked point lies on: the outside face it is nearest. None for a point on
-    /// the underside.
+    /// the underside or the floor inside.
     pub fn wall_at(&self, point: [f64; 3]) -> Option<Wall> {
         let place = self.footprint();
         let [x, y, z] = point;
@@ -451,7 +565,8 @@ impl CaseSpec {
             (Some(Wall::Left), (x - place.x0).abs()),
             (Some(Wall::Right), (x - place.x1).abs()),
             (Some(Wall::Top), (z - self.outside_height()).abs()),
-            (None, z.abs()),
+            // the underside, or the floor's upper side inside
+            (None, if z <= self.floor() + 1e-6 { z.abs().min((self.floor() - z).abs()) } else { z.abs() }),
         ];
         // the first of equals: a point on an upright edge is taken for the long wall
         let mut nearest = faces[0];
@@ -501,27 +616,33 @@ impl CaseSpec {
     fn fits_wall(&self, o: &Opening, facts: &Facts) -> Result<(), Refusal> {
         let [u0, u1, v0, v1] = o.extent();
         let label = o.label();
-        let room = rounded(facts.u_max - facts.u_min);
+        // a strip of wall stays between the opening and the cover's top; over a notch a wider one
+        let strip = if hundredths(v0) < hundredths(UNDER_A_HOLE) { NOTCH_STRIP } else { STRIP };
+        let highest = rounded(self.room_above() - strip);
+        let room = step_down(facts.u_max - facts.u_min);
         if hundredths(o.width) > hundredths(room) {
+            // a round opening is as high as wide
+            let most = if o.shape == Shape::Round { room.min(step_down(highest - v0)) } else { room };
+            let fit = if most >= WIDTH.min { format!("use {}", range_text(WIDTH.min, most)) } else { "move it lower first".into() };
             return Err(Refusal {
                 field: WIDTH.key,
                 message: format!(
-                    "{label}: {} {} mm is too large for the wall between its corner legs: use {}.",
-                    WIDTH.title,
-                    shown(o.width),
-                    range_text(WIDTH.min, room)
+                    "{label}: {} {} mm is too large for the wall between its corner legs: {fit}.",
+                    o.width_title(),
+                    shown(o.width)
                 ),
             });
         }
         if hundredths(u0) < hundredths(facts.u_min) || hundredths(u1) > hundredths(facts.u_max) {
+            let spans = self.places(o, facts);
+            let fit = if spans.is_empty() { "use a narrower opening".to_string() } else { format!("use {}", spans_text(&spans)) };
             return Err(Refusal {
                 field: POSITION.key,
                 message: format!(
-                    "{label}: {} {} mm leaves a corner leg under {} mm or runs off the wall: use {}.",
+                    "{label}: {} {} mm leaves a corner leg under {} mm or runs off the wall: {fit}.",
                     POSITION.title,
                     shown(o.position),
                     shown(CORNER_LEG),
-                    range_text(rounded(facts.u_min + o.width / 2.0), rounded(facts.u_max - o.width / 2.0))
                 ),
             });
         }
@@ -534,25 +655,23 @@ impl CaseSpec {
                     "{label}: {} {} mm is below the floor's upper side: use {} mm or more.",
                     ABOVE.title,
                     shown(v0),
-                    shown(lowest)
+                    shown(step_up(lowest))
                 ),
             });
         }
-        // a strip of wall stays between the opening and the cover's top; over a notch a wider one
-        let strip = if hundredths(v0) < hundredths(UNDER_A_HOLE) { NOTCH_STRIP } else { STRIP };
-        let highest = rounded(self.room_above() - strip);
         if hundredths(v1) > hundredths(highest) {
-            let tallest = rounded(highest - v0);
+            let tallest = step_down(highest - v0);
+            let (field, what) = if o.shape == Shape::Round { (WIDTH.key, "diameter") } else { (HEIGHT.key, "height") };
             let fit = if hundredths(tallest) >= hundredths(HEIGHT.min) {
-                format!("use a height of at most {} mm, or", shown(tallest))
+                format!("use a {what} of at most {} mm, or", shown(tallest))
             } else {
                 "use".into()
             };
             return Err(Refusal {
-                field: HEIGHT.key,
+                field,
                 message: format!(
                     "{label}: {} {} mm with its lower edge {} mm above the board leaves less than {} mm of wall under the cover's top: {fit} a Room above the board of at least {} mm.",
-                    HEIGHT.title,
+                    if o.shape == Shape::Round { o.width_title() } else { HEIGHT.title.into() },
                     shown(o.height),
                     shown(v0),
                     shown(strip),
@@ -583,22 +702,15 @@ impl CaseSpec {
                 shown(group.u1)
             ),
         };
-        // where a single opening could go instead
-        let fit = |a0: f64, a1: f64| -> String {
+        // where a single opening could go instead: clear of every block, web and standoff in
+        // its way at once
+        let fit = |_: f64, _: f64| -> String {
             let Some(o) = one else { return "move them away from it, or 4 mm or more apart".into() };
-            let (below, above) = (rounded(a0 - o.width / 2.0), rounded(a1 + o.width / 2.0));
-            let (least, most) = (rounded(facts.u_min + o.width / 2.0), rounded(facts.u_max - o.width / 2.0));
-            let mut ways = Vec::new();
-            if hundredths(below) >= hundredths(least) {
-                ways.push(format!("{} mm or less", shown(below)));
-            }
-            if hundredths(above) <= hundredths(most) {
-                ways.push(format!("{} mm or more", shown(above)));
-            }
-            if ways.is_empty() {
+            let spans = self.places(o, facts);
+            if spans.is_empty() {
                 "use a narrower opening".into()
             } else {
-                format!("use a {} of {}", POSITION.title.to_lowercase(), ways.join(", or "))
+                format!("use a {} of {}", POSITION.title.to_lowercase(), spans_text(&spans))
             }
         };
         // a closed hole taken into a notch may reach higher than a notch may
@@ -615,7 +727,7 @@ impl CaseSpec {
         }
         if hundredths(group.v1) > hundredths(GROOVE_DEPTH) {
             for &(a0, a1, kind) in &facts.holds {
-                if overlap(group.u0, group.u1, a0, a1) {
+                if overlap(group.u0, group.u1, a0 - EDGE_CLEAR, a1 + EDGE_CLEAR) {
                     return Err(Refusal {
                         field: POSITION.key,
                         message: format!(
@@ -630,11 +742,11 @@ impl CaseSpec {
         }
         if hundredths(group.v0) < hundredths(-self.board_thickness()) {
             for &(a0, a1) in &facts.standoffs {
-                if overlap(group.u0, group.u1, a0, a1) {
+                if overlap(group.u0, group.u1, a0 - EDGE_CLEAR, a1 + EDGE_CLEAR) {
                     return Err(Refusal {
                         field: POSITION.key,
                         message: format!(
-                            "{who} would cut the standoff that touches the wall from {} to {} mm: {}, or a lower edge no lower than {} mm above the board.",
+                            "{who} would cut the standoff that touches the wall from {} to {} mm: {}, or a lower edge of {} mm or more above the board.",
                             shown(a0),
                             shown(a1),
                             fit(a0, a1),
@@ -668,7 +780,7 @@ impl CaseSpec {
         if !group.notch {
             // closed holes: one keeps its shape, several become the rectangle round them
             let radius = if together { 0.0 } else { group.round };
-            plan.cover_removed += self.wall() * rounded_rectangle(width, group.v1 - group.v0, radius);
+            plan.cover_removed += self.wall() * hole_area(width, group.v1 - group.v0, radius);
             plan.cuts.push(cut(Part::Cover, group.v0, group.v1, Form::Hole { radius }));
             how = Made::Hole;
             if together {
@@ -692,7 +804,9 @@ impl CaseSpec {
                 if hundredths(group.v1 - round) < hundredths(GROOVE_DEPTH) {
                     round = 0.0;
                 }
-                plan.cover_removed += self.wall() * (width * group.v1 - (2.0 - PI / 2.0) * round * round)
+                // as the cut is made (from 1 under the split, upper corners only)
+                let (round_cut, ..) = rounding(width, group.v1 + 1.0, round, false);
+                plan.cover_removed += self.wall() * (width * group.v1 - (2.0 - PI / 2.0) * round_cut * round_cut)
                     - (self.lip_width() + self.joint_gap()) * GROOVE_DEPTH.min(group.v1) * width;
                 plan.cuts.push(cut(Part::Cover, 0.0, group.v1, Form::Notch { round }));
             }
@@ -713,6 +827,17 @@ impl CaseSpec {
                     wall.phrase(),
                     shown(width),
                     shown(NARROWEST_LEG)
+                ));
+            }
+            // only the corner legs left beside it: the wall above hangs from the strip under the top
+            if in_cover
+                && hundredths(group.u0 - facts.u_min) < hundredths(NARROWEST_LEG)
+                && hundredths(facts.u_max - group.u1) < hundredths(NARROWEST_LEG)
+            {
+                let who = if together { format!("openings {}", list(&group.numbers)) } else { format!("opening {}", group.numbers[0]) };
+                plan.notes.push(format!(
+                    "The notch of {who} leaves only the corner legs of {} beside it: the wall over it hangs from the strip under the top.",
+                    wall.phrase()
                 ));
             }
         }
@@ -740,23 +865,90 @@ impl CaseSpec {
         let c = self.clearance();
         // clear of the walls' inside and of the round inside corners
         let margin = self.inside_corner_radius().max(STRIP);
-        let screw = self.screw.sizes();
+        let screw = self.screw_sizes();
         let (bx, by) = self.board_corner();
+        // what is joined to the top: the columns and what holds them, in the board's frame
+        let mut taken: Vec<[f64; 4]> = self.hold_rects().iter().map(|r| [r.x0 - bx, r.x1 - bx, r.y0 - by, r.y1 - by]).collect();
+        let (hx, hy) = (self.hole_offset_along(), self.hole_offset_across());
+        for (x, y) in [
+            (0.0, 0.0),
+            (self.hole_spacing_along(), 0.0),
+            (0.0, self.hole_spacing_across()),
+            (self.hole_spacing_along(), self.hole_spacing_across()),
+        ] {
+            let half = screw.column / 2.0;
+            taken.push([hx + x - half, hx + x + half, hy + y - half, hy + y + half]);
+        }
+        let bounds = [
+            (step_up(-c + margin + EDGE_CLEAR), step_down(self.board_length() + c - margin - EDGE_CLEAR)),
+            (step_up(-c + margin + EDGE_CLEAR), step_down(self.board_width() + c - margin - EDGE_CLEAR)),
+        ];
         let tops: Vec<&Opening> = openings.iter().filter(|o| o.wall == Wall::Top).collect();
         for (i, o) in tops.iter().enumerate() {
             let [u0, u1, v0, v1] = o.extent();
             let label = o.label();
-            for (field, size, span, low, high) in
-                [(&POSITION, o.width, self.board_length(), u0, u1), (&ACROSS, o.height, self.board_width(), v0, v1)]
-            {
-                let (least, most) = (rounded(-c + margin), rounded(span + c - margin));
+            // what this one must keep clear of: what is joined to the top, the earlier openings
+            let mut clear: Vec<([f64; 4], f64, Option<u32>)> = taken.iter().map(|t| (*t, EDGE_CLEAR, None)).collect();
+            clear.extend(tops[..i].iter().map(|p| (p.extent(), 0.0, Some(p.number))));
+            let hits = |[a0, a1, b0, b1]: [f64; 4], gap: f64, [p0, p1, q0, q1]: [f64; 4]| {
+                overlap(a0, a1, p0 - gap, p1 + gap) && overlap(b0, b1, q0 - gap, q1 + gap)
+            };
+            // where it could go along (axis 0) or across (axis 1), the other kept
+            let places = |axis: usize| -> Vec<(f64, f64)> {
+                let (size, (lo, hi)) = if axis == 0 { (o.width, bounds[0]) } else { (o.height, bounds[1]) };
+                let half = size / 2.0;
+                let in_line: Vec<(f64, f64)> = clear
+                    .iter()
+                    .filter(
+                        |(t, gap, _)| {
+                            if axis == 0 {
+                                overlap(v0, v1, t[2] - gap, t[3] + gap)
+                            } else {
+                                overlap(u0, u1, t[0] - gap, t[1] + gap)
+                            }
+                        },
+                    )
+                    .map(|(t, gap, _)| {
+                        if axis == 0 {
+                            (t[0] - gap + EDGE_CLEAR, t[1] + gap - EDGE_CLEAR)
+                        } else {
+                            (t[2] - gap + EDGE_CLEAR, t[3] + gap - EDGE_CLEAR)
+                        }
+                    })
+                    .collect();
+                let fits = |at: f64| {
+                    let moved = if axis == 0 { Opening { position: at, ..**o } } else { Opening { across: at, ..**o } };
+                    let e = moved.extent();
+                    let (m0, m1) = if axis == 0 { (e[0], e[1]) } else { (e[2], e[3]) };
+                    hundredths(m0) >= hundredths(lo)
+                        && hundredths(m1) <= hundredths(hi)
+                        && clear.iter().all(|(t, gap, _)| !hits(e, *gap, *t))
+                };
+                free_spans(lo + half, hi - half, half, &in_line, fits)
+            };
+            for (axis, field, size, low, high) in [(0, &POSITION, o.width, u0, u1), (1, &ACROSS, o.height, v0, v1)] {
+                let (least, most) = bounds[axis];
                 if hundredths(low) < hundredths(least) || hundredths(high) > hundredths(most) {
-                    let fit = if hundredths(size) > hundredths(most - least) {
-                        format!("use an opening at most {} mm that way", shown(rounded(most - least)))
-                    } else {
-                        format!("use {}", range_text(rounded(least + size / 2.0), rounded(most - size / 2.0)))
-                    };
-                    let value = if field.key == POSITION.key { o.position } else { o.across };
+                    let spans = places(axis);
+                    if hundredths(size) > hundredths(most - least) {
+                        // too large that way wherever it is: the size is what to change
+                        let (key, title) = match (axis, o.shape) {
+                            (_, Shape::Round) => (WIDTH.key, o.width_title()),
+                            (0, _) => (WIDTH.key, WIDTH.title.to_string()),
+                            _ => (HEIGHT.key, HEIGHT.title.to_string()),
+                        };
+                        return Err(Refusal {
+                            field: key,
+                            message: format!(
+                                "{label}: {title} {} mm is too large for the top between its walls: use a {} of at most {} mm.",
+                                shown(size),
+                                title.to_lowercase(),
+                                shown(step_down(most - least))
+                            ),
+                        });
+                    }
+                    let fit = if spans.is_empty() { "move it the other way first".into() } else { format!("use {}", spans_text(&spans)) };
+                    let value = if axis == 0 { o.position } else { o.across };
                     return Err(Refusal {
                         field: field.key,
                         message: format!(
@@ -768,42 +960,28 @@ impl CaseSpec {
                     });
                 }
             }
-            // not over a screw column or what holds it: both are joined to the top
-            let mut taken: Vec<[f64; 4]> = self.hold_rects().iter().map(|r| [r.x0 - bx, r.x1 - bx, r.y0 - by, r.y1 - by]).collect();
-            let (hx, hy) = (self.hole_offset_along(), self.hole_offset_across());
-            for (x, y) in [
-                (0.0, 0.0),
-                (self.hole_spacing_along(), 0.0),
-                (0.0, self.hole_spacing_across()),
-                (self.hole_spacing_along(), self.hole_spacing_across()),
-            ] {
-                let half = screw.column / 2.0;
-                taken.push([hx + x - half, hx + x + half, hy + y - half, hy + y + half]);
-            }
-            if let Some([x0, x1, y0, y1]) =
-                taken.into_iter().find(|[x0, x1, y0, y1]| overlap(u0, u1, *x0, *x1) && overlap(v0, v1, *y0, *y1))
-            {
-                return Err(Refusal {
-                    field: POSITION.key,
-                    message: format!(
-                        "{label} is over a screw column or what holds it, which is joined to the top from {} to {} mm along and {} to {} mm across: move it clear of that.",
-                        shown(x0),
-                        shown(x1),
-                        shown(y0),
-                        shown(y1)
+            // not over a screw column or what holds it (both are joined to the top), nor over
+            // an earlier opening
+            if let Some(([x0, x1, y0, y1], _, other)) = clear.iter().find(|(t, gap, _)| hits([u0, u1, v0, v1], *gap, *t)) {
+                let spans = places(0);
+                let fit = if spans.is_empty() {
+                    "move it clear of that".to_string()
+                } else {
+                    format!("use a {} of {}", POSITION.title.to_lowercase(), spans_text(&spans))
+                };
+                let message = match other {
+                    None => format!(
+                        "{label} is over a screw column or what holds it, which is joined to the top from {} to {} mm along and {} to {} mm across: {fit}.",
+                        shown(*x0),
+                        shown(*x1),
+                        shown(*y0),
+                        shown(*y1)
                     ),
-                });
+                    Some(number) => format!("{label} overlaps opening {number}: {fit}, or make the two one opening."),
+                };
+                return Err(Refusal { field: POSITION.key, message });
             }
-            if let Some(other) = tops[..i].iter().find(|p| {
-                let [p0, p1, q0, q1] = p.extent();
-                overlap(u0, u1, p0, p1) && overlap(v0, v1, q0, q1)
-            }) {
-                return Err(Refusal {
-                    field: POSITION.key,
-                    message: format!("{label} overlaps opening {}: move it, or make the two one opening.", other.number),
-                });
-            }
-            plan.cover_removed += self.top() * rounded_rectangle(o.width, o.height, o.rounding);
+            plan.cover_removed += self.top() * hole_area(u1 - u0, v1 - v0, o.rounding);
             plan.cuts.push(Cut {
                 part: Part::Cover,
                 wall: Wall::Top,
@@ -995,8 +1173,9 @@ mod tests {
         assert_eq!(spec.wall_at([101.0, -49.6, 10.0]), Some(Wall::Front));
         // the inside of a wall is still that wall
         assert_eq!(spec.wall_at([140.0, -48.0, 15.0]), Some(Wall::Front));
-        // the underside is no wall
+        // the underside and the floor inside are no wall
         assert_eq!(spec.wall_at([140.0, -20.0, 0.0]), None);
+        assert_eq!(spec.wall_at([140.0, -20.0, 2.0]), None);
     }
 
     #[test]
@@ -1225,6 +1404,7 @@ mod tests {
                 "Openings 1, 2 and 3 on the Front wall are cut as one notch 41.3 mm wide: the legs of wall between them would be under 4 mm.",
                 "A screw column stands 1.75 mm behind openings 1, 2 and 3 on the Front wall, from 4.7 to 6.25 mm along it: what passes through there must clear it.",
                 "Openings 5, 6 and 7 on the Right wall are cut as one notch 53 mm wide: the legs of wall between them would be under 4 mm.",
+                "The notch of openings 5, 6 and 7 leaves only the corner legs of the Right wall beside it: the wall over it hangs from the strip under the top.",
             ]
         );
         // 14 solids in all
@@ -1300,25 +1480,26 @@ mod tests {
         assert!(spec.openings_plan(&at(30.0, 10.0)).is_ok());
         assert_eq!(
             message(&spec, &at(4.0, 10.0)),
-            "Opening 1 on the Front wall: Position along the wall 4 mm leaves a corner leg under 3 mm or runs off the wall: use 5 to 80 mm."
+            "Opening 1 on the Front wall: Position along the wall 4 mm leaves a corner leg under 3 mm or runs off the wall: use 8.52 to 53.73 mm, or 69.27 to 79.98 mm."
         );
         assert_eq!(
             message(&spec, &at(81.0, 10.0)),
-            "Opening 1 on the Front wall: Position along the wall 81 mm leaves a corner leg under 3 mm or runs off the wall: use 5 to 80 mm."
+            "Opening 1 on the Front wall: Position along the wall 81 mm leaves a corner leg under 3 mm or runs off the wall: use 8.52 to 53.73 mm, or 69.27 to 79.98 mm."
         );
         assert_eq!(
             message(&spec, &at(40.0, 85.01)),
-            "Opening 1 on the Front wall: Width 85.01 mm is too large for the wall between its corner legs: use 1 to 85 mm."
+            "Opening 1 on the Front wall: Width 85.01 mm is too large for the wall between its corner legs: use 1 to 84.96 mm."
         );
         // on the short walls the span is the board's width
         assert_eq!(
             message(&spec, &[on(1, Wall::Left, Shape::Rectangle, 54.0, 10.0, 5.0, 4.0)]),
-            "Opening 1 on the Left wall: Position along the wall 54 mm leaves a corner leg under 3 mm or runs off the wall: use 5 to 51 mm."
+            "Opening 1 on the Left wall: Position along the wall 54 mm leaves a corner leg under 3 mm or runs off the wall: use 8.52 to 47.48 mm."
         );
         // square corners in a thin wall: the leg is measured to the outside, 3 - 1.8 from the inside
         let thin = case().with(&WALL, 1.8).with(&CORNER_RADIUS, 0.0);
-        assert!(thin.openings_plan(&[on(1, Wall::Right, Shape::Rectangle, 28.0, 55.6, 5.0, 4.0)]).is_ok());
-        assert!(thin.openings_plan(&[on(1, Wall::Right, Shape::Rectangle, 28.0, 55.62, 5.0, 4.0)]).is_err());
+        // (0.02 short of each corner's limit, EDGE_CLEAR)
+        assert!(thin.openings_plan(&[on(1, Wall::Right, Shape::Rectangle, 28.0, 55.56, 5.0, 4.0)]).is_ok());
+        assert!(thin.openings_plan(&[on(1, Wall::Right, Shape::Rectangle, 28.0, 55.58, 5.0, 4.0)]).is_err());
     }
 
     #[test]
@@ -1362,13 +1543,15 @@ mod tests {
         // far hole's web from 58.75 to 64.25
         assert_eq!(
             message(&spec, &[on(1, Wall::Front, Shape::Rectangle, 60.0, 10.0, 0.0, 5.0)]),
-            "Opening 1 on the Front wall would cut the web that holds a screw column (it joins the wall from 58.75 to 64.25 mm): use a position along the wall of 53.75 mm or less, or 69.25 mm or more."
+            "Opening 1 on the Front wall would cut the web that holds a screw column (it joins the wall from 58.75 to 64.25 mm): use a position along the wall of 8.52 to 53.73 mm, or 69.27 to 79.98 mm."
         );
-        assert!(spec.openings_plan(&[on(1, Wall::Front, Shape::Rectangle, 53.75, 10.0, 0.0, 5.0)]).is_ok());
-        assert!(spec.openings_plan(&[on(1, Wall::Front, Shape::Rectangle, 69.25, 10.0, 0.0, 5.0)]).is_ok());
+        assert!(spec.openings_plan(&[on(1, Wall::Front, Shape::Rectangle, 53.73, 10.0, 0.0, 5.0)]).is_ok());
+        assert!(spec.openings_plan(&[on(1, Wall::Front, Shape::Rectangle, 69.27, 10.0, 0.0, 5.0)]).is_ok());
+        // a cut that would end on the web's side is kept 0.02 off it
+        assert!(spec.openings_plan(&[on(1, Wall::Front, Shape::Rectangle, 53.75, 10.0, 0.0, 5.0)]).is_err());
         assert_eq!(
             message(&spec, &[on(1, Wall::Left, Shape::Rectangle, 7.0, 10.0, 5.0, 5.0)]),
-            "Opening 1 on the Left wall would cut the corner block that holds a screw column (it joins the wall from -0.75 to 3.5 mm): use a position along the wall of 8.5 mm or more."
+            "Opening 1 on the Left wall would cut the corner block that holds a screw column (it joins the wall from -0.75 to 3.5 mm): use a position along the wall of 8.52 to 47.48 mm."
         );
         // an opening that ends under the blocks (they start 1.8 above the split) is free
         assert!(spec.openings_plan(&[on(1, Wall::Front, Shape::Rectangle, 60.0, 10.0, -3.0, 4.8)]).is_ok());
@@ -1395,9 +1578,9 @@ mod tests {
         // (the corner block is in the way of anything above the groove there, so: under the board)
         assert_eq!(
             message(&spec, &[on(1, Wall::Front, Shape::Rectangle, 6.0, 4.0, -4.0, 2.0)]),
-            "Opening 1 on the Front wall would cut the standoff that touches the wall from -1 to 5 mm: use a position along the wall of 7 mm or more, or a lower edge no lower than -1.6 mm above the board."
+            "Opening 1 on the Front wall would cut the standoff that touches the wall from -1 to 5 mm: use a position along the wall of 7.02 to 77.98 mm, or a lower edge of -1.6 mm or more above the board."
         );
-        assert!(spec.openings_plan(&[on(1, Wall::Front, Shape::Rectangle, 7.0, 4.0, -4.0, 2.0)]).is_ok());
+        assert!(spec.openings_plan(&[on(1, Wall::Front, Shape::Rectangle, 7.02, 4.0, -4.0, 2.0)]).is_ok());
         // the default's standoffs stand 1.5 from the walls: nothing to cut
         assert!(case().openings_plan(&[on(1, Wall::Front, Shape::Rectangle, 6.0, 4.0, -4.0, 2.0)]).is_ok());
     }
@@ -1408,26 +1591,26 @@ mod tests {
         assert!(spec.openings_plan(&[top(1, Shape::Slot, 30.0, 30.0, 20.0, 2.0)]).is_ok());
         assert_eq!(
             message(&spec, &[top(1, Shape::Rectangle, 2.0, 30.0, 10.0, 4.0)]),
-            "Opening 1 on the Top: Position along the wall 2 mm puts it less than 1.2 mm from a wall's inside or off the top: use 5.2 to 79.8 mm."
+            "Opening 1 on the Top: Position along the wall 2 mm puts it less than 1.2 mm from a wall's inside or off the top: use 5.22 to 79.78 mm."
         );
         assert_eq!(
             message(&spec, &[top(1, Shape::Rectangle, 30.0, 55.0, 10.0, 4.0)]),
-            "Opening 1 on the Top: Position across the top 55 mm puts it less than 1.2 mm from a wall's inside or off the top: use 2.2 to 53.8 mm."
+            "Opening 1 on the Top: Position across the top 55 mm puts it less than 1.2 mm from a wall's inside or off the top: use 2.22 to 53.78 mm."
         );
         assert_eq!(
             message(&spec, &[top(1, Shape::Rectangle, 30.0, 28.0, 10.0, 57.0)]),
-            "Opening 1 on the Top: Position across the top 28 mm puts it less than 1.2 mm from a wall's inside or off the top: use an opening at most 55.6 mm that way."
+            "Opening 1 on the Top: Height 57 mm is too large for the top between its walls: use a height of at most 55.56 mm."
         );
         // over the far column at 61.5, 3.5 and its web
         assert_eq!(
             message(&spec, &[top(1, Shape::Rectangle, 60.0, 8.0, 10.0, 4.0)]),
-            "Opening 1 on the Top is over a screw column or what holds it, which is joined to the top from 58.75 to 64.25 mm along and 0.75 to 6.25 mm across: move it clear of that."
+            "Opening 1 on the Top is over a screw column or what holds it, which is joined to the top from 58.75 to 64.25 mm along and 0.75 to 6.25 mm across: use a position along the wall of 11.27 to 53.73 mm, or 69.27 to 79.78 mm."
         );
         assert!(spec.openings_plan(&[top(1, Shape::Rectangle, 60.0, 8.5, 10.0, 4.0)]).is_ok());
         // two that overlap
         assert_eq!(
             message(&spec, &[top(1, Shape::Rectangle, 30.0, 30.0, 10.0, 4.0), top(2, Shape::Round, 34.0, 31.0, 4.0, 4.0)]),
-            "Opening 2 on the Top overlaps opening 1: move it, or make the two one opening."
+            "Opening 2 on the Top overlaps opening 1: use a position along the wall of 2.22 to 23 mm, or 37 to 82.78 mm, or make the two one opening."
         );
         // seven vent slots side by side are seven cuts
         let vents: Vec<Opening> = (0..7).map(|i| top(i + 1, Shape::Slot, 20.0 + 3.5 * i as f64, 32.5, 1.5, 20.0)).collect();
