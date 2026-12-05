@@ -105,6 +105,16 @@ fn hundredths(v: f64) -> i64 {
     (v * 100.0).round() as i64
 }
 
+/// Where the board's first corner and its underside stand, in the case's own frame: from the
+/// design's origin as the case was made at its Position X and Y, before any move of its
+/// component (the review of 2026-12-05, F5).
+const OWN_FRAME: &str = "the case's own: from the design's origin as made at Position X, Y, before any move of its component";
+
+fn board_corner(spec: &CaseSpec) -> Value {
+    let (bx, by) = spec.board_corner();
+    json!({"x": tidy(bx), "y": tidy(by), "z": tidy(spec.floor() + spec.standoff_height()), "frame": OWN_FRAME})
+}
+
 /// What an entry replies about a case as it now is.
 fn case_reply(id: &str, built: &Built, spec: &CaseSpec, openings: &[Opening], plan: &Plan, mut notes: Vec<String>) -> Value {
     notes.extend(spec.layout_notes());
@@ -127,8 +137,7 @@ fn case_reply(id: &str, built: &Built, spec: &CaseSpec, openings: &[Opening], pl
     // a case grown at its Left or Front wall for corner columns: where the board then stands
     let (bx, by) = spec.board_corner();
     if hundredths(bx - spec.pos_x()) != hundredths(spec.wall() + spec.clearance()) || hundredths(by - spec.pos_y()) != hundredths(spec.wall() + spec.clearance()) {
-        let z = spec.floor() + spec.standoff_height();
-        reply["board_corner"] = json!({"x": tidy(bx), "y": tidy(by), "z": tidy(z)});
+        reply["board_corner"] = board_corner(spec);
     }
     if !plan.merged.is_empty() {
         reply["merged"] = plan.merged.iter().map(|(wall, numbers)| json!({"wall": wall.name(), "openings": numbers})).collect();
@@ -562,6 +571,7 @@ fn list(host: &mut dyn Host) -> Result<Value, EntryError> {
                     "position": {"x": tidy(spec.pos_x()), "y": tidy(spec.pos_y())},
                     "outside": {"length": tidy(spec.outside_length()), "width": tidy(spec.outside_width()), "height": tidy(spec.outside_height())},
                     "board": {"length": tidy(spec.board_length()), "width": tidy(spec.board_width()), "thickness": tidy(spec.board_thickness())},
+                    "board_corner": board_corner(&spec),
                     "openings": openings_reply(&case.openings, &plan),
                 });
                 if !plan.merged.is_empty() {
@@ -699,6 +709,8 @@ mod tests {
         }
         let listed = run(&mut host, "list", json!({}));
         assert_eq!(listed["gone"][0]["case"], "c3");
+        // List gives where each board stands, in the case's own frame (the review, F5)
+        assert_eq!(listed["cases"][0]["board_corner"], json!({"x": 3.0, "y": 3.0, "z": 7.0, "frame": OWN_FRAME}));
         assert_eq!(
             refusal(&mut host, "edit", json!({"case": "c3", "wall": 3})),
             "Case c3's base and cover (c3 Base, c3 Cover) are no longer in the design, so the case is gone: make a new one with Create Case."
