@@ -9,7 +9,7 @@ use crate::store::Store;
 use case_math::catalogue::{Addon, Board, Pins, BOARD_KEY};
 use case_math::field::{self, BOARD_SCREW_KEY, HOLES_KEY, HOLE_LIST_KEY};
 use case_math::layout::{grow_name, GROW_AUTOMATIC, GROW_KEY};
-use case_math::{shown, CaseSpec, Screw};
+use case_math::{shown, CaseSpec, Refusal, Screw};
 use serde_json::{json, Map, Value};
 
 /// The most bytes a hint may have: SolidCraft takes 1024 and ignores the whole reply past it.
@@ -103,17 +103,30 @@ fn patch(reply: &mut Map<String, Value>, key: &str, more: Value) {
 /// is taken at least as high as the case needs (a value the person raises, not a choice that
 /// does not work).
 fn works(spec: &CaseSpec, openings: &[case_math::Opening], lay_out: bool) -> Result<CaseSpec, String> {
+    laid_out(spec, openings, lay_out).map_err(|r| r.message)
+}
+
+fn laid_out(spec: &CaseSpec, openings: &[case_math::Opening], lay_out: bool) -> Result<CaseSpec, Refusal> {
     let spec = spec.with(&field::STANDOFF_HEIGHT, spec.standoff_height().max(spec.board_applied().standoff_needed()));
-    let settled = spec.settled().map_err(|r| r.message)?;
+    let settled = spec.settled()?;
     if lay_out {
         let openings: Vec<case_math::Opening> = if openings.is_empty() {
             settled.board.map(|b| b.openings(settled.board_thickness())).unwrap_or_default()
         } else {
             openings.to_vec()
         };
-        return settled.layout(&openings).map(|(laid, _)| laid).map_err(|r| r.message);
+        return settled.layout(&openings).map(|(laid, _)| laid);
     }
     Ok(settled)
+}
+
+/// The field under the others, whose hint is the dialog's live line.
+pub const LINE_CREATE: &str = "pos_y";
+pub const LINE_EDIT: &str = "rebuild_anyway";
+
+/// The keys of the fields a refusal may name in Create Case and Edit Case.
+fn is_case_field(key: &str) -> bool {
+    case_math::FIELDS.iter().any(|f| f.key == key) || [BOARD_SCREW_KEY, HOLES_KEY, HOLE_LIST_KEY, Pins::KEY, Addon::KEY, BOARD_KEY, GROW_KEY].contains(&key)
 }
 
 /// The first sentence of a refusal, for a hint.
@@ -268,7 +281,21 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
             patch(reply, field::STANDOFF_HEIGHT.key, json!({"default": needed.max(field::STANDOFF_HEIGHT.default)}));
         }
     }
-    match works(&spec, openings, true) {
+    let line = if edit { LINE_EDIT } else { LINE_CREATE };
+    let result = laid_out(&spec, openings, true);
+    match &result {
+        Ok(laid) => {
+            let size = format!("{} x {} x {} mm", shown(laid.outside_length()), shown(laid.outside_width()), shown(laid.outside_height()));
+            patch(reply, line, json!({"hint": cut(&format!("Outside {size}; {}.", laid.screws_text()))}));
+        }
+        Err(refusal) => {
+            patch(reply, line, json!({"hint": cut(&refusal.message)}));
+            if is_case_field(refusal.field) && !(edit && refusal.field == BOARD_KEY) {
+                patch(reply, refusal.field, json!({"hint": cut(&refusal.message)}));
+            }
+        }
+    }
+    match result.map_err(|r| r.message) {
         Ok(laid) => {
             let size = format!("{} x {} x {} mm", shown(laid.outside_length()), shown(laid.outside_width()), shown(laid.outside_height()));
             let room = laid.room_above();
@@ -316,7 +343,9 @@ mod tests {
         assert_eq!(reply["case"], json!({"hint": "Case c2: 93 x 64 x 26.6 mm outside, no openings."}));
         // every field of the dialog has its default (the case's board is no field of Edit Case),
         // the add-on's fields are greyed while it has none, and nothing else is patched
-        assert_eq!(reply.as_object().unwrap().len(), case_math::FIELDS.len() + 7);
+        assert_eq!(reply.as_object().unwrap().len(), case_math::FIELDS.len() + 8);
+        // the live line under the fields: the outside and the screws
+        assert_eq!(reply["rebuild_anyway"], json!({"hint": "Outside 93 x 64 x 26.6 mm; screws: 4 M3 countersunk screws from below, 12 mm (12 to 15 mm do)."}));
         assert!(reply.get("board").is_none());
         assert_eq!(reply["addon_spacing"], json!({"default": 8.0, "enabled": false, "hint": "No add-on chosen."}));
         assert_eq!(reply["headers"], json!({"default": "up"}));
@@ -409,6 +438,21 @@ mod tests {
         assert_eq!(reply["addon"]["choices"], json!(["none", "own board on spacers", "fan or heatsink"]));
         // the board choices: Custom and the boards, each "Custom (from ...)" only for the board chosen
         assert_eq!(reply["board"]["choices"].as_array().unwrap().len(), 1 + case_math::catalogue::BOARDS.len());
+    }
+
+    #[test]
+    fn the_live_line_gives_the_outside_and_the_screws_and_a_range_message_shows_at_its_field() {
+        let reply = update_fields("create", &json!({}), &json!(null));
+        check_reply(&reply);
+        assert_eq!(reply["pos_y"], json!({"hint": "Outside 91 x 62 x 26.6 mm; screws: 4 M2.5 countersunk screws from below, 12 mm (12 to 15 mm do)."}));
+        let reply = update_fields("create", &json!({"wall": 30}), &json!(null));
+        check_reply(&reply);
+        let message = reply["wall"]["hint"].as_str().unwrap();
+        assert!(message.starts_with("Wall 30 mm is too large: use "), "{message}");
+        assert_eq!(reply["pos_y"]["hint"], message);
+        // a board without holes: the corner columns' screws
+        let reply = update_fields("create", &json!({"board": "lolin-d1-mini"}), &json!(null));
+        assert!(reply["pos_y"]["hint"].as_str().unwrap().contains("M2 countersunk screws from below"), "{}", reply["pos_y"]);
     }
 
     #[test]

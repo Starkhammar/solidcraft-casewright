@@ -730,7 +730,7 @@ impl CaseSpec {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::field::*;
     use crate::opening::Shape;
