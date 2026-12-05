@@ -1,0 +1,14 @@
+{
+  "description": "Edit Case to the Arduino Due at clearance 3 on a case with a feature of the person's own: the run is refused after two host calls, so this measures the dialog hook; the tenth review's sweep of the hook's work (budget_sweep in dialog.rs) found it among the dearest for Edit Case.",
+  "entry": "edit",
+  "design": "own-feature.sc",
+  "params": {
+    "case": "c1",
+    "board": "Arduino Due (complete)",
+    "clearance": 3.0
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Case c1 has a feature of your own built on it (My Vent): building the case again removes it. Tick Rebuild anyway to go on, and make it again afterwards."
+  }
+}

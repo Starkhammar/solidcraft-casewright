@@ -1,0 +1,18 @@
+{
+  "description": "Create Case for a Feather with a fan, extra room Front and Left and vents Left: the tenth review's sweep of the hook's work (budget_sweep in dialog.rs) found it among the dearest.",
+  "entry": "create",
+  "params": {
+    "addon": "fan or heatsink",
+    "addon_height": 10.4,
+    "board": "Adafruit Feather (size and holes)",
+    "clearance": 0.68,
+    "extra_front": 29.1,
+    "extra_left": 27.16,
+    "headers": "down",
+    "vents": "Left"
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Vents on the Left wall have room for fewer than 3 slots (2 mm wide, 2 mm apart) clear of the columns, webs, pressers and openings there: put them on the Top, the Front wall, the Back wall or the Right wall, or choose none."
+  }
+}

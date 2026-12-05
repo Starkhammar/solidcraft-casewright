@@ -1,0 +1,125 @@
+{
+  "description": "Create Case for a Custom board of the general campaign (seed 31, at e624ee9) whose hook went over 10 million fuel at the first step.",
+  "entry": "create",
+  "params": {
+    "addon": "none",
+    "addon_height": 5.0,
+    "addon_spacing": 8.0,
+    "board": "Custom",
+    "board_length": 37.87,
+    "board_screw": "M2",
+    "board_thickness": 1.6,
+    "board_width": 86.3,
+    "clearance": 5.9,
+    "corner_radius": 6.01,
+    "extra_above": 0.0,
+    "extra_back": 0.0,
+    "extra_front": 13.62,
+    "extra_left": 12.03,
+    "extra_right": 0.0,
+    "floor": 2.65,
+    "headers": "up",
+    "hole_diameter": 3.2,
+    "hole_list": "32.11, 80.83; 24.01, 17.11",
+    "hole_offset_across": 6.06,
+    "hole_offset_along": 7.57,
+    "hole_spacing_across": 74.14,
+    "hole_spacing_along": 25.53,
+    "holes": "list",
+    "joint_gap": 0.2,
+    "overhang": 0.0,
+    "pos_x": 53.12,
+    "pos_y": 24.94,
+    "room_above": 25.12,
+    "standoff_height": 4.86,
+    "top": 1.2,
+    "vents": "none",
+    "wall": 2.06
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
+          "x": 73.11,
+          "y": 46.52,
+          "z": 7.51
+        },
+        "case": "c1",
+        "component": "c1 Case 65.82 x 115.84 x 35.43",
+        "cover": "c1 Cover",
+        "holes": [
+          {
+            "across": 80.83,
+            "along": 32.11,
+            "held_by": "screw from above into the standoff",
+            "hole": 1
+          },
+          {
+            "across": 17.11,
+            "along": 24.01,
+            "held_by": "screw from above into the standoff",
+            "hole": 2
+          }
+        ],
+        "notes": [
+          "Holes 1 and 2 are more than 10 mm from every wall, too far for a column: each stands on a standoff with a pilot hole 6.71 mm deep for a short M2 screw from above through the board, and has no column over it.",
+          "The cover is held by columns in the case's front right and back left corners, with M2 screws from below through the base's corners, since the board's holes give no two columns 18.93 mm or more apart along it. They stand in the extra room at the Front and Left walls."
+        ],
+        "outside": {
+          "height": 35.43,
+          "length": 65.82,
+          "width": 115.84
+        },
+        "position": {
+          "x": 53.12,
+          "y": 24.94
+        },
+        "volume_mm3": {
+          "base": 26705.921655,
+          "cover": 27377.213258
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 26705.921655,
+          "bbox": {
+            "min": [
+              53.12,
+              24.94,
+              -5.3581911221253554e-14
+            ],
+            "max": [
+              118.94,
+              140.78,
+              10.609999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 27377.213258,
+          "bbox": {
+            "min": [
+              53.12,
+              24.94,
+              9.11
+            ],
+            "max": [
+              118.94,
+              140.78,
+              35.43000000000001
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

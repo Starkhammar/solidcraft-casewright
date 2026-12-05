@@ -1,0 +1,112 @@
+{
+  "description": "Create Case for a Nano 33 IoT with a fan, extra room Front and Left and vents Front: the tenth review's sweep of the hook's work (budget_sweep in dialog.rs) found it among the dearest.",
+  "entry": "create",
+  "params": {
+    "board": "Arduino Nano 33 IoT (size and holes)",
+    "addon": "fan or heatsink",
+    "addon_height": 10.4,
+    "clearance": 3.0,
+    "extra_front": 29.1,
+    "extra_left": 27.16,
+    "headers": "down",
+    "vents": "Front"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board": "Arduino Nano 33 IoT (size and holes)",
+        "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
+          "x": 32.16,
+          "y": 34.1,
+          "z": 11.0
+        },
+        "case": "c1",
+        "component": "c1 Case 81.16 x 62.82 x 30.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "Standoff height raised from 5 to 9 mm for the pins of headers that point down.",
+          "The Arduino Nano 33 IoT's hole 1 and 2 and 3 and 4 has no screw: its column would come down on the header row beside it.",
+          "The maker of the Arduino Nano 33 IoT gives no board thickness: the case takes 1.6 mm; measure yours and edit the case if it differs.",
+          "The cover is held by columns in the case's back left and back right corners, with M2.5 screws from below through the base's corners, since the board has no holes. For them, the case is 5.95 mm larger at the Back wall. They stand in the extra room at the Left wall.",
+          "The board is held by fewer than two screws: it rests on 2 ledges and is held down by 2 pressers that come to 0.2 mm above it, on the Right wall at 4.25 and 13.52 mm across from the board's corner.",
+          "Pressers and ledges were moved from their places (3.5 mm from the board's corners on the end walls) to keep clear of openings, columns or standoffs: 4.25 mm on the Right wall and 13.52 mm on the Right wall.",
+          "The board's Left end is held by a pad from the cover's top that ends 0.2 mm above the part at 2, 8.89 mm on the board (2.7 mm high), and a post under the board at 9 mm along: the pin rows along its long edges leave no room for pressers there."
+        ],
+        "openings": [
+          {
+            "above": -2.4,
+            "height": 7.5,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 8.89,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Left",
+            "width": 11.0
+          }
+        ],
+        "outside": {
+          "height": 30.6,
+          "length": 81.16,
+          "width": 62.82
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "vents": {
+          "apart": 2.0,
+          "lie": "up the wall",
+          "place": "Front",
+          "slot_width": 2.0,
+          "slots": 9
+        },
+        "volume_mm3": {
+          "base": 21297.250065,
+          "cover": 19590.291843
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 21297.250065,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              -1.1246667028096007e-14
+            ],
+            "max": [
+              81.16,
+              62.82,
+              14.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 19590.291843,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              -5.551115123125783e-17,
+              12.599999999999998
+            ],
+            "max": [
+              81.16,
+              62.82,
+              30.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

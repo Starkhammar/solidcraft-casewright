@@ -1,0 +1,14 @@
+{
+  "description": "Create Case for a Pico at clearance 0.68: the tenth review found its hook over 10 million fuel with vents Right or Left; the tenth review's sweep of the hook's work (budget_sweep in dialog.rs) found it among the dearest.",
+  "entry": "create",
+  "params": {
+    "board": "Raspberry Pi Pico, Pico W, Pico 2 (complete)",
+    "clearance": 0.68,
+    "headers": "none",
+    "vents": "none"
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Clearance round the board 0.68 mm is too small for the holes of the Raspberry Pi Pico, Pico W, Pico 2 (hole 1 along 2 mm is too small for M2 screws on the board's 51 mm length (the standoff and column beside the wall)): use 0.85 to 10 mm."
+  }
+}

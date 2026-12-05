@@ -1,0 +1,118 @@
+{
+  "description": "Create Case for a Custom board with vents Back of the general campaign (seed 31, at e624ee9), whose hook went over 10 million fuel adding its fourth opening.",
+  "entry": "create",
+  "params": {
+    "addon": "none",
+    "addon_height": 5.0,
+    "addon_spacing": 8.0,
+    "board": "Custom",
+    "board_length": 100.62,
+    "board_screw": "M3",
+    "board_thickness": 1.6,
+    "board_width": 35.39,
+    "clearance": 2.44,
+    "corner_radius": 7.08,
+    "extra_above": 0.0,
+    "extra_back": 24.36,
+    "extra_front": 21.82,
+    "extra_left": 0.0,
+    "extra_right": 0.0,
+    "floor": 2.89,
+    "headers": "up",
+    "hole_diameter": 3.2,
+    "hole_list": "",
+    "hole_offset_across": 6.79,
+    "hole_offset_along": 6.89,
+    "hole_spacing_across": 24.7,
+    "hole_spacing_along": 87.83,
+    "holes": "list",
+    "joint_gap": 0.2,
+    "overhang": 0.0,
+    "pos_x": -52.19,
+    "pos_y": 12.78,
+    "room_above": 29.9,
+    "standoff_height": 6.73,
+    "top": 2.67,
+    "vents": "Back",
+    "wall": 2.16
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
+          "x": -47.59,
+          "y": 39.2,
+          "z": 9.62
+        },
+        "case": "c1",
+        "component": "c1 Case 109.82 x 90.77 x 43.79",
+        "cover": "c1 Cover",
+        "notes": [
+          "The cover is held by columns in the case's front left and front right corners, with M3 screws from below through the base's corners, since the board has no holes. They stand in the extra room at the Front wall.",
+          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 3.5 and 31.89 mm across and on the Right wall at 3.5 and 31.89 mm across from the board's corner."
+        ],
+        "outside": {
+          "height": 43.79,
+          "length": 109.82,
+          "width": 90.77
+        },
+        "position": {
+          "x": -52.19,
+          "y": 12.78
+        },
+        "vents": {
+          "apart": 2.0,
+          "lie": "up the wall",
+          "place": "Back",
+          "slot_width": 2.0,
+          "slots": 12
+        },
+        "volume_mm3": {
+          "base": 39354.155047,
+          "cover": 53310.223474
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 39354.155047,
+          "bbox": {
+            "min": [
+              -52.19,
+              12.78,
+              -2.547645456714972e-14
+            ],
+            "max": [
+              57.629999999999995,
+              103.55,
+              12.72
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 53310.223474,
+          "bbox": {
+            "min": [
+              -52.19,
+              12.78,
+              11.22
+            ],
+            "max": [
+              57.629999999999995,
+              103.55000000000001,
+              43.790000000000006
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

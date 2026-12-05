@@ -1,0 +1,13 @@
+{
+  "description": "Create Case for a Nano Every with vents Left: the tenth review found the hook over 10 million fuel for every Nano at clearance 0.3 and 0.6, with any vents. (There the run itself, which searches without a budget for the clearance that would do, takes more than this check's fuel, about 14 million at 0.3; the hook's work at those clearances is pinned by budget_sweep in dialog.rs.)",
+  "entry": "create",
+  "params": {
+    "board": "Arduino Nano Every (size and holes)",
+    "clearance": 1.0,
+    "vents": "Left"
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Vents on the Left wall have room for fewer than 3 slots (2 mm wide, 2 mm apart) clear of the columns, webs, pressers and openings there: put them on the Top or the Back wall, or choose none."
+  }
+}
