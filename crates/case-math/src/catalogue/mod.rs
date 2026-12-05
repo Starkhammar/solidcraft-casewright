@@ -118,11 +118,9 @@ impl Connector {
             Plug::Ethernet => from_below((self.width + 1.5).max(17.0), self.height + 1.0),
             Plug::UsbB => from_below((self.width + 1.2).max(13.0), (self.height + 1.0).max(12.0)),
             Plug::Audio => (Shape::Round, 7.0, 7.0, middle - 3.5),
-            // the jack's axis is 4.5 under its top
-            Plug::Barrel => {
-                let axis = if self.under { middle } else { self.bottom + self.height - 4.5 };
-                (Shape::Round, 10.0, 10.0, axis - 5.0)
-            }
+            // the jack's body stands past the board's edge into the wall (the Uno's 1.8 mm):
+            // the opening takes the body and the plug, as for USB-B
+            Plug::Barrel => from_below((self.width + 1.0).max(10.0), (self.height + 1.0).max(10.0)),
             Plug::Card if self.under => (Shape::Rectangle, self.width + 3.0, 4.0, -thickness - 4.0),
             Plug::Card => (Shape::Rectangle, self.width + 3.0, 3.5, -0.5),
             Plug::Button => (Shape::Round, 5.0, 5.0, middle - 2.5),

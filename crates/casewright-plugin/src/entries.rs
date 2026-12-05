@@ -1087,7 +1087,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(heaviest, (73, "raspberry-pi-3a-plus up none, 20 openings".to_string()));
+        assert_eq!(heaviest, (74, "mega-2560-r3 up own board on spacers, 20 openings".to_string()));
     }
 
     /// The coordinator's decision (2026-12-05): an old case keeps its stored screw sizes

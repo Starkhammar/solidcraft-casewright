@@ -1127,7 +1127,8 @@ impl CaseSpec {
 
     /// Whether the column over a board's hole (or the head of a screw from above) would come
     /// down on a header row beside it: its circle and 0.2 mm of air reach the row's plastic
-    /// (headers up) or its pins' tails (headers down). Such a hole is left without a screw; the
+    /// (headers up) or its pins' tails (headers down); or the thinnest standoff under it would
+    /// reach the pins' tails (headers up) or the row's plastic (headers down). Such a hole is left without a screw; the
     /// reply says so. Not with a board stacked over the board: the columns end on that.
     pub fn hole_by_a_header(&self, (x, y): (f64, f64)) -> bool {
         let Some(board) = self.board else { return false };
@@ -1136,12 +1137,20 @@ impl CaseSpec {
         }
         let screw = if board.screws_that_fit().contains(&self.screw) { self.screw } else { board.screw() };
         let reach = screw.sizes().column / 2.0 + PIN_AIR;
-        let inset = if self.pins == Pins::Down { PIN_INSET } else { 0.0 };
-        self.rows().iter().any(|z| {
-            let dx = (z.x0 + inset - x).max(x - z.x1 + inset).max(0.0);
-            let dy = (z.y0 + inset - y).max(y - z.y1 + inset).max(0.0);
-            (dx * dx + dy * dy).sqrt() < reach
-        })
+        // under the board, the thinnest standoff the screw takes (headers down: their plastic)
+        let under = screw.sizes().clearance / 2.0 + PIN_STANDOFF_WALL + PIN_AIR;
+        let distance = |inset: f64| {
+            self.rows()
+                .iter()
+                .map(|z| {
+                    let dx = (z.x0 + inset - x).max(x - z.x1 + inset).max(0.0);
+                    let dy = (z.y0 + inset - y).max(y - z.y1 + inset).max(0.0);
+                    (dx * dx + dy * dy).sqrt()
+                })
+                .fold(f64::MAX, f64::min)
+        };
+        let (above, below) = if self.pins == Pins::Down { (PIN_INSET, 0.0) } else { (0.0, PIN_INSET) };
+        distance(above) < reach || distance(below) < under
     }
 
     /// Whether the board has pin rows that stand where pressers, ledges and posts may not.

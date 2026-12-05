@@ -89,7 +89,9 @@ USB_LEFT = lambda y, w, h: ("opening", {"wall": "Left", "position": y, "width": 
 BOARDS = {
     "Uno R3, four uneven holes": (UNO, [], []),
     "Mega 2560, six holes, one held from above": (MEGA, [], []),
-    "D1 mini, two holes at one end, USB opening": (D1, [USB_LEFT(12.7, 9.0, 3.2)], [("USB", [-1.0, 8.2, 0], [7.0, 17.2, 3.2])]),
+    # the case grows at the Left wall at Create Case, and keeps that: the USB opening there
+    # needs Grow at moved first (the review of 2026-12-05, F2)
+    "D1 mini, two holes at one end, USB opening": (D1, [("edit", {"grow_at": "Back"}), USB_LEFT(12.7, 9.0, 3.2)], [("USB", [-1.0, 8.2, 0], [7.0, 17.2, 3.2])]),
     "Pico, four 2.1 holes": (PICO, [], []),
     "Nano, holes under 2 mm on pins": (NANO, [], []),
     "DevKitC, no holes, its antenna an overhang, USB opening, then an edit": (
@@ -102,7 +104,7 @@ BOARDS = {
 }
 # the review of 2026-12-05 (F1): at a large clearance a case grown for its corner columns let
 # the board slide the clearance and the growth; a stop in the grown strip holds it
-FRONT_BACK = [("opening", {"wall": w, "position": 40, "width": 8, "above": 4, "height": 4}) for w in ("Front", "Back")]
+FRONT_BACK = [("edit", {"grow_at": "Left and Right"})] + [("opening", {"wall": w, "position": 40, "width": 8, "above": 4, "height": 4}) for w in ("Front", "Back")]
 for c in (6, 8, 10):
     BOARDS[f"large clearance {c}: no holes"] = ({"holes": "none", "clearance": c}, [], [])
     BOARDS[f"large clearance {c}: no holes, Front and Back openings"] = ({"holes": "none", "clearance": c}, FRONT_BACK, [])

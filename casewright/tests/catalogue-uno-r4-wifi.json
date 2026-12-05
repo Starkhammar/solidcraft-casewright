@@ -29,13 +29,13 @@
             "width": 12.5
           },
           {
-            "above": 1.68,
-            "height": 10.0,
-            "made": "notch in the cover",
+            "above": -0.41,
+            "height": 12.09,
+            "made": "notch in base and cover",
             "number": 2,
             "position": 8.31,
-            "rounding": 0.0,
-            "shape": "round",
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
             "wall": "Left",
             "width": 10.0
           },
@@ -61,8 +61,8 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 12725.203712,
-          "cover": 17760.503514
+          "base": 12703.503712,
+          "cover": 17761.361921
         }
       }
     },
@@ -72,7 +72,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 12725.203712,
+          "volume_mm3": 12703.503712,
           "bbox": {
             "min": [
               -5.551115123125783e-17,
@@ -89,7 +89,7 @@
         {
           "name": "c1 Cover",
           "closed": true,
-          "volume_mm3": 17760.503514,
+          "volume_mm3": 17761.361921,
           "bbox": {
             "min": [
               -5.551115123125783e-17,
