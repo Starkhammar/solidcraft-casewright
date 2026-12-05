@@ -43,17 +43,6 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &Value) -> Result<Value
         "remove-opening" => remove_opening(host, params),
         "list" => list(host),
         "manual" => crate::manual::manual(host, params),
-        #[cfg(feature = "probe")]
-        "probe" => {
-            let mut results = Vec::new();
-            for step in params["steps"].as_array().cloned().unwrap_or_default() {
-                match host.run(step["command"].as_str().unwrap_or(""), step["params"].clone()) {
-                    Ok(r) => results.push(r),
-                    Err(e) => return Ok(serde_json::json!({"results": results, "error": format!("{e:?}")})),
-                }
-            }
-            Ok(serde_json::json!({"results": results, "params": params}))
-        }
         other => Err(refused("entry", format!("Casewright has no entry `{other}`."))),
     }
 }
@@ -240,6 +229,14 @@ fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     store.save(host)?;
 
     let mut notes: Vec<String> = room_notes(&given, &spec);
+    let replaced = crate::params::from_board_replaced(raw);
+    if let (Some(from), false) = (spec.from, replaced.is_empty()) {
+        notes.push(format!(
+            "{}: read {}, since a script's run brings every field it leaves out at Create Case's own default (SolidCraft fills them in); to build with those defaults, choose Custom instead.",
+            from.custom_from(),
+            sentence(&replaced)
+        ));
+    }
     if !forgotten.is_empty() {
         notes.push(format!(
             "{} no longer in the design (its base and cover deleted): forgotten, {} no place any more.",
@@ -1662,6 +1659,18 @@ mod eighth_review_tests {
         assert_eq!(r.field, "position");
         assert!(r.message.starts_with("Opening 4 on the Right wall moves what holds the board or the cover, and then opening 2 on the Top is over"), "{}", r.message);
         assert!(!r.message.contains("use a position"), "{}", r.message);
+    }
+
+    /// The ninth review: Edit Case to "Custom (from <board>)" takes the screw the board's holes
+    /// pass, as Create Case does.
+    #[test]
+    fn edit_to_custom_from_a_board_takes_its_screw() {
+        for board in ["Custom (from LOLIN S2 mini)", "Custom (from LOLIN D1 mini V4)"] {
+            let mut host = FakeHost::default();
+            execute(&mut host, "create", &json!({})).unwrap();
+            let reply = execute(&mut host, "edit", &json!({"case": "c1", "board": board})).unwrap_or_else(|e| panic!("{board}: {e:?}"));
+            assert!(reply["notes"].to_string().contains("M2 "), "{board}: {}", reply["notes"]);
+        }
     }
 
     /// The rest of N6: the Vents choices are exactly the places the case builds with.

@@ -76,6 +76,42 @@ fn board_defaults_unset(raw: &Value) -> Value {
     raw
 }
 
+/// For "Custom (from <board>)" filled in by the host (`host_filled`): each field given at
+/// Create Case's own default and read as the board's value instead, as "<title> <given> as the
+/// board's <value>", for the reply's note (the ninth review: a value replaced is named).
+pub fn from_board_replaced(raw: &Value) -> Vec<String> {
+    if !host_filled(raw) {
+        return Vec::new();
+    }
+    let start = start_of(raw);
+    let own = case_params(&CaseSpec { board: None, from: start.from, ..start });
+    let title = |key: &'static str| -> &'static str {
+        match key {
+            HOLES_KEY => HOLES_TITLE,
+            HOLE_LIST_KEY => HOLE_LIST_TITLE,
+            BOARD_SCREW_KEY => BOARD_SCREW_TITLE,
+            _ => FIELDS.iter().find(|f| f.key == key).map_or(key, |f| f.title),
+        }
+    };
+    let text = |key: &str, v: &Value| match v.as_f64() {
+        Some(n) => format!("{} mm", case_math::shown(n)),
+        None if key == HOLE_LIST_KEY && v.as_str() == Some("") => "empty".to_string(),
+        None => v.as_str().map_or_else(|| v.to_string(), |t| format!("\"{t}\"")),
+    };
+    let mut out = Vec::new();
+    for (key, default) in board_field_defaults() {
+        let (Some(given), Some(theirs)) = (raw.get(key), own.get(key)) else { continue };
+        let same = |a: &Value, b: &Value| match (a.as_f64(), b.as_f64()) {
+            (Some(x), Some(y)) => (x - y).abs() < 1e-9,
+            _ => a == b,
+        };
+        if same(given, &default) && !same(theirs, &default) {
+            out.push(format!("{} {} as the board's {}", title(key), text(key, given), text(key, theirs)));
+        }
+    }
+    out
+}
+
 /// Whether a "Custom (from <board>)" run looks filled in by the host: every board field is
 /// there, and of those where the board differs from Create Case's default, more hold the generic
 /// default than the board's value. In the app the hook has given each untouched field the board's
@@ -132,7 +168,10 @@ pub fn read_edit(raw: &Value, stored: &CaseSpec) -> Result<CaseSpec, Refusal> {
     }
     if let Some(board) = asked.from {
         let start = CaseSpec { board: Some(board), ..base }.board_applied();
-        base = CaseSpec { board: None, from: Some(board), ..start };
+        // and the screw its holes pass, as in Create Case (the ninth review: a script's Edit to
+        // Custom (from LOLIN S2 mini) kept M2.5 and was refused for the board's 2 mm holes)
+        let screw = if board.screws_that_fit().contains(&stored.screw) { stored.screw } else { board.screw() };
+        base = CaseSpec { board: None, from: Some(board), screw, ..start };
     }
     read_case_over(raw, &base)
 }
@@ -615,6 +654,8 @@ mod host_filled_tests {
     fn custom_from_a_board_filled_in_by_the_host_starts_from_the_board() {
         let spec = read_create(&filled("Custom (from Raspberry Pi 4 Model B)", 90.0)).unwrap();
         assert_eq!((spec.board_length(), spec.kind, spec.hole_diameter()), (90.0, HoleKind::List, 2.7));
+        let replaced = from_board_replaced(&filled("Custom (from Raspberry Pi 4 Model B)", 90.0));
+        assert!(replaced.contains(&"Board hole diameter 3.2 mm as the board's 2.7 mm".to_string()), "{replaced:?}");
         assert_eq!(spec.list.points()[..4], [(3.5, 3.5), (61.5, 3.5), (3.5, 52.5), (61.5, 52.5)]);
         // the dialog's run: the hook gave the untouched fields the board's values, and a field the
         // person set to the generic default stays theirs
