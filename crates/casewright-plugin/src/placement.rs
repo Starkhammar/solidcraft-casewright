@@ -1,10 +1,11 @@
 //! Where a component sits in the world, and which one is active, from `component.list`.
 //!
-//! In a component that is placed anywhere but at the design's origin, SolidCraft 0.54.1 builds
-//! a plugin's features in another frame than it reads their picks in (the review's raw
-//! `solid.fillet ... no edge` inside a moved sub-component; neither world nor component picks
-//! hit, docs/development.md). So a case is made in the design itself, and a case whose
-//! component the person moved is refused before it is built again.
+//! In a component that is placed anywhere but at the design's origin, SolidCraft 0.54.1 takes a
+//! plugin's positions (a box's corner) as world points and its picks (a fillet's edge) as points
+//! of the component, and a feature so made then fails to find its pick again
+//! (docs/development.md). So a case is made in the design itself, and a case whose component the
+//! person moved or turned is built again with its placement put at the design's origin for the
+//! build, as a move not yet captured, and given back afterwards (`component.revert_position`).
 
 use serde_json::{json, Value};
 
@@ -52,6 +53,28 @@ impl Placement {
 
     pub fn is_identity(&self) -> bool {
         (0..4).all(|c| (0..4).all(|r| (self.0[c][r] - Placement::IDENTITY.0[c][r]).abs() < 1e-9))
+    }
+
+    /// The placement that undoes this one (a rigid one: a turn and a move).
+    pub fn inverse(&self) -> Placement {
+        let m = self.0;
+        let mut r = Placement::IDENTITY.0;
+        for c in 0..3 {
+            for row in 0..3 {
+                r[c][row] = m[row][c];
+            }
+        }
+        for row in 0..3 {
+            r[3][row] = -(0..3).map(|k| m[row][k] * m[3][k]).sum::<f64>();
+        }
+        Placement(r)
+    }
+
+    /// The placement as `occurrence.move`'s `to_matrix` takes it: three rows, the move last in
+    /// each.
+    pub fn rows(&self) -> Vec<f64> {
+        let m = self.0;
+        (0..3).flat_map(|row| (0..4).map(move |c| m[c][row])).collect()
     }
 
     /// The world point of a point of this frame.
@@ -104,6 +127,36 @@ impl Design<'_> {
         }
     }
 
+    /// A component's first placement, as `component.list` gives it.
+    pub fn occurrence(&self, id: u64) -> Option<&Value> {
+        self.component(id)?["occurrences"].as_array()?.first()
+    }
+
+    /// The occurrences from the design down to a component's first placement: the `path` of
+    /// `occurrence.move`.
+    pub fn path(&self, id: u64) -> Vec<u64> {
+        let mut path = Vec::new();
+        let mut id = id;
+        for _ in 0..64 {
+            let Some(occurrence) = self.occurrence(id).and_then(|o| o["id"].as_u64()) else { break };
+            path.insert(0, occurrence);
+            match self.parent(id) {
+                Some(parent) if parent != self.root() => id = parent,
+                _ => break,
+            }
+        }
+        path
+    }
+
+    /// Whether a placement has a move the person has not captured yet.
+    pub fn pending(&self, occurrence: u64) -> bool {
+        self.list["pending_moves"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|o| o.as_u64() == Some(occurrence) || o["occurrence"].as_u64() == Some(occurrence))
+    }
+
     /// The component a component is placed in (none for the design itself).
     pub fn parent(&self, id: u64) -> Option<u64> {
         self.component(id)?["parent"].as_u64()
@@ -128,6 +181,11 @@ mod tests {
         // a quarter turn about Z, then moved by 30, 20, 5
         let at = Placement::of(&json!([[0.0, 1.0, 0.0, 0.0], [-1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [30.0, 20.0, 5.0, 1.0]]));
         assert_eq!(at.apply([1.0, 2.0, 3.0]), [28.0, 21.0, 8.0]);
+        let back = at.inverse();
+        let p = back.apply([28.0, 21.0, 8.0]);
+        assert!((p[0] - 1.0).abs() < 1e-12 && (p[1] - 2.0).abs() < 1e-12 && (p[2] - 3.0).abs() < 1e-12);
+        assert!(at.then_inner(&back).is_identity());
+        assert_eq!(at.rows(), vec![0.0, -1.0, 0.0, 30.0, 1.0, 0.0, 0.0, 20.0, 0.0, 0.0, 1.0, 5.0]);
         assert!(!at.is_identity());
         assert!(Placement::of(&Value::Null).is_identity());
     }
@@ -147,6 +205,8 @@ mod tests {
         assert_eq!(design.placement(3).apply([0.0, 0.0, 0.0]), [31.0, 22.0, 8.0]);
         assert!(design.placement(5).is_identity());
         assert!(design.placement(0).is_identity());
+        assert_eq!(design.path(3), vec![2, 4]);
+        assert_eq!(design.path(5), vec![6]);
         assert_eq!(design.root(), 0);
         assert!(!design.root_active());
         assert_eq!(design.reactivate(), json!({"component": 3, "occurrence": 4, "path": [2, 4]}));

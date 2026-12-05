@@ -81,6 +81,9 @@ fn the_manifest_lists_the_commands_the_plugin_runs_and_no_more() {
     run("opening", json!({"wall": "Front", "position": 30}));
     run("edit", json!({"board_length": 90}));
     run("list", json!({}));
+    // a case whose component was moved is built with its placement at the origin for a while
+    host.placed.insert(1, (0, json!([[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [5.0, 0.0, 0.0, 1.0]])));
+    crate::entries::execute(&mut host, "edit", &json!({})).unwrap();
     let run: BTreeSet<&str> = host.calls.iter().map(|(command, _)| command.as_str()).collect();
     assert_eq!(run, listed);
 }

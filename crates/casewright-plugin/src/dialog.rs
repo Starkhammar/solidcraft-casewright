@@ -4,7 +4,7 @@
 //! here would fail a script's whole run.
 
 use crate::entries::find_case;
-use crate::params::{case_params, read_wall};
+use crate::params::case_params;
 use crate::store::Store;
 use serde_json::{json, Map, Value};
 
@@ -12,11 +12,14 @@ use serde_json::{json, Map, Value};
 ///
 /// Edit Case: every field's default is the chosen case's stored value, so that the dialog opens
 /// showing the case as it is, and a value left out keeps what the case has.
-/// Add Opening: the wall's default is the one the picked face is on.
+/// Add Opening: nothing but the hint. The wall a picked face is on is read by the run itself:
+/// the hook knows only the stored data, not where the case's component stands, and SolidCraft
+/// takes a default the hook gives as the value of a script's run (a case moved by 30, 20, 5 got
+/// its opening in the Top that way, the picked point read as the case's own).
 pub fn update_fields(entry: &str, values: &Value, storage: &Value) -> Value {
     let mut reply = Map::new();
     let found = Store::read(storage).ok().and_then(|store| find_case(&store, values).ok());
-    if let Some((id, case, pick)) = found {
+    if let Some((id, case, _)) = found {
         let spec = &case.spec;
         let size = format!("{} x {} x {} mm", spec.outside_length(), spec.outside_width(), spec.outside_height());
         let openings = match case.openings.len() {
@@ -25,21 +28,12 @@ pub fn update_fields(entry: &str, values: &Value, storage: &Value) -> Value {
             n => format!("{n} openings"),
         };
         reply.insert("case".into(), json!({"hint": format!("Case {id}: {size} outside, {openings}.")}));
-        match entry {
-            "edit" => {
-                if let Value::Object(stored) = case_params(spec) {
-                    for (key, value) in stored {
-                        reply.insert(key, json!({"default": value}));
-                    }
+        if entry == "edit" {
+            if let Value::Object(stored) = case_params(spec) {
+                for (key, value) in stored {
+                    reply.insert(key, json!({"default": value}));
                 }
             }
-            "opening" => {
-                let picked = pick.and_then(|p| p.point).and_then(|point| spec.wall_at(point));
-                if let (Ok(None), Some(wall)) = (read_wall(values), picked) {
-                    reply.insert("wall".into(), json!({"default": wall.name()}));
-                }
-            }
-            _ => {}
         }
     }
     Value::Object(reply)
@@ -79,15 +73,13 @@ mod tests {
     }
 
     #[test]
-    fn add_opening_takes_the_wall_from_the_picked_face() {
+    fn add_opening_leaves_the_wall_of_a_picked_face_to_the_run() {
         let mut host = two_cases();
         let storage = storage(&mut host);
         let face = json!([{"type": "face", "body": "c1 Cover", "index": 3, "point": [91.0, 30.0, 15.0]}]);
         let reply = update_fields("opening", &json!({"face": face}), &storage);
-        assert_eq!(reply["wall"], json!({"default": "Right"}));
-        // a wall chosen by name stands
-        let reply = update_fields("opening", &json!({"face": face, "wall": "Top"}), &storage);
         assert!(reply.get("wall").is_none());
+        assert_eq!(reply["case"], json!({"hint": "Case c1: 91 x 62 x 26.6 mm outside, no openings."}));
     }
 
     #[test]

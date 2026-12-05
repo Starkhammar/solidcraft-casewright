@@ -1,0 +1,70 @@
+{
+  "description": "A default case tilted 30 degrees about X and grounded there is edited to a wall of 2.5 and stays where the person put it.",
+  "entry": "edit",
+  "params": {
+    "wall": 2.5
+  },
+  "design": "tilted-case.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 92 x 63 x 26.6",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 92.0,
+          "width": 63.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 17315.310478,
+          "cover": 24876.856203
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 17315.310478,
+          "bbox": {
+            "min": [
+              0,
+              -4.3,
+              0
+            ],
+            "max": [
+              92.0,
+              54.5596,
+              39.571857
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 24876.856203,
+          "bbox": {
+            "min": [
+              0,
+              -13.3,
+              7.447818
+            ],
+            "max": [
+              92.0,
+              50.2596,
+              54.536276
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

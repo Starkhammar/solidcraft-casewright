@@ -45,7 +45,7 @@ The other entries:
 - **Edit Case** changes any value of a case; a value left out keeps what the case has. The case is built again where it stands, with its openings at the same places from the board's corner.
 - **List Cases** shows each case with its id, outside and board sizes and its openings by number.
 
-Edit Case, Add Opening and Remove Opening build the case again from its stored values. Features you made on its base or cover yourself would be lost: the plugin refuses and names them, unless **Rebuild anyway** is ticked. To move a case, change its Position X and Y with Edit Case: a case whose component was moved or turned in the design is refused until it is back at the design's origin. A case is always made in the design itself, whichever component is active, and that component is active again afterwards.
+Edit Case, Add Opening and Remove Opening build the case again from its stored values. Features you made on its base or cover yourself would be lost: the plugin refuses and names them, unless **Rebuild anyway** is ticked. A case can be moved by its Position X and Y in Edit Case, or by moving or turning its component in the design (also inside a component of your own): it is built again where you put it. Only a move you have not captured yet (Capture Position) is refused, since building would lose it. A case is always made in the design itself, whichever component is active, and that component is active again afterwards.
 
 ## Build and test
 

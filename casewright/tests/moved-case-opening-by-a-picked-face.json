@@ -1,0 +1,99 @@
+{
+  "description": "A default case moved by 30, 20, 5: a face of its Right wall picked in the world (at [121.0, 50.0, 20.0]) is carried into the case's component, and the opening goes into the Right wall.",
+  "entry": "opening",
+  "params": {
+    "face": [
+      {
+        "type": "face",
+        "body": "c1 Cover",
+        "index": 4,
+        "point": [
+          121.0,
+          50.0,
+          20.0
+        ]
+      }
+    ],
+    "position": 28,
+    "width": 10,
+    "above": 5,
+    "height": 5
+  },
+  "design": "moved-case.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
+        "opening": 1,
+        "openings": [
+          {
+            "above": 5.0,
+            "height": 5.0,
+            "made": "hole in the cover",
+            "number": 1,
+            "position": 28.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 10.0
+          }
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15883.157548,
+          "cover": 22147.579855
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15883.157548,
+          "bbox": {
+            "min": [
+              30.0,
+              20.0,
+              5.0
+            ],
+            "max": [
+              121.0,
+              82.0,
+              15.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 22147.579855,
+          "bbox": {
+            "min": [
+              30.0,
+              20.0,
+              13.6
+            ],
+            "max": [
+              121.0,
+              82.0,
+              31.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -52,6 +52,8 @@ pub struct FakeHost {
     /// Components a test placed elsewhere than in the design at the origin: by id, the
     /// component it is placed in and its occurrence's transform (`component.list`'s shape).
     pub placed: std::collections::BTreeMap<usize, (usize, Value)>,
+    /// Placements moved for a while, as moves not captured: occurrence id and its matrix.
+    pub pending: std::collections::BTreeMap<u64, Value>,
     /// The bodies with a print face.
     pub print_faces: Vec<String>,
     /// For each feature there is: its name, the body it made or changed (empty: none), the
@@ -79,6 +81,22 @@ impl FakeHost {
     /// The calls made after the first `skip`.
     pub fn since(&self, skip: usize) -> Vec<&str> {
         self.calls[skip..].iter().map(|(command, _)| command.as_str()).collect()
+    }
+
+    /// Whether the active component stands away from the design's origin (a placement of it or
+    /// of a component it is in was moved) and no move not captured put it back there.
+    fn misplaced(&self) -> bool {
+        let mut at = self.depth;
+        let mut moved = false;
+        while at != 0 {
+            let (parent, transform) = self.placed.get(&at).cloned().unwrap_or((0, Value::Null));
+            if self.pending.contains_key(&((self.depth + 100) as u64)) {
+                return false;
+            }
+            moved |= !transform.is_null();
+            at = parent;
+        }
+        moved
     }
 
     fn failed(command: &str, why: String) -> HostError {
@@ -154,7 +172,8 @@ impl Host for FakeHost {
                     path.insert(0, at + 100);
                     at = self.placed.get(&at).map_or(0, |p| p.0);
                 }
-                Ok(json!({"active": self.depth, "active_path": path, "components": components}))
+                let pending: Vec<u64> = self.pending.keys().copied().collect();
+                Ok(json!({"active": self.depth, "active_path": path, "components": components, "pending_moves": pending}))
             }
             "component.create" => {
                 let name = params["name"].as_str().unwrap_or("Component").to_string();
@@ -181,6 +200,19 @@ impl Host for FakeHost {
                 }
                 self.depth = self.placed.get(&self.depth).map_or(0, |p| p.0);
                 Ok(json!({"active": self.depth}))
+            }
+            "occurrence.move" => {
+                let occurrence = params["occurrence"].as_u64().unwrap_or_default();
+                if params["capture"] != json!(false) || params["to_matrix"].as_array().map(Vec::len) != Some(12) {
+                    return Err(Self::failed(command, "the fake host takes only a move not captured, to a matrix".into()));
+                }
+                self.pending.insert(occurrence, params["to_matrix"].clone());
+                Ok(json!({"occurrence": occurrence, "pending": true}))
+            }
+            "component.revert_position" => {
+                let occurrences: Vec<u64> = params["occurrences"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
+                let reverted = occurrences.iter().filter(|o| self.pending.remove(o).is_some()).count();
+                Ok(json!({"reverted": reverted, "joints": 0}))
             }
             "component.rename" => match params["component"].as_u64() {
                 Some(id) if id >= 1 && id as usize <= self.components.len() => {
@@ -214,6 +246,9 @@ impl Host for FakeHost {
                 Ok(json!({"deleted": names.len()}))
             }
             // a new body takes the name asked unless another has it: then Body1, Body2 ...
+            "solid.box" | "solid.cylinder" | "solid.hole" | "solid.fillet" | "plastic.lip" | "body.print_face" if self.misplaced() => {
+                Err(Self::failed(command, "built in a component placed away from the origin: SolidCraft misses its picks there".into()))
+            }
             "solid.box" | "solid.cylinder" if params.get("operation").is_none() => {
                 let asked = params["body_name"].as_str().unwrap_or("Body").to_string();
                 let name = if self.bodies.contains(&asked) {

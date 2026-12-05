@@ -7,6 +7,10 @@ license = "MIT"
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# a scratch entry that runs the commands it is given (experiments only, never in the release)
+probe = []
+
 [dependencies]
 case-math = { path = "../case-math" }
 serde_json = "1"

@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 
 /// The commands the plugin runs, which is the manifest's `runtime.commands` (pinned by
 /// `manifest::the_manifest_lists_the_commands_the_plugin_runs_and_no_more`).
-pub const COMMANDS: [&str; 15] = [
+pub const COMMANDS: [&str; 17] = [
     "storage.get",
     "storage.set",
     "component.list",
@@ -31,6 +31,8 @@ pub const COMMANDS: [&str; 15] = [
     "solid.hole",
     "plastic.lip",
     "body.print_face",
+    "occurrence.move",
+    "component.revert_position",
 ];
 
 pub fn base_name(id: &str) -> String {
@@ -364,17 +366,15 @@ pub fn find_component<'a>(list: &'a Value, id: &str, stored: &StoredCase) -> Res
             ),
         })
     })?;
-    let at = Design { list }.placement(component["id"].as_u64().unwrap_or_default());
-    if !at.is_identity() {
-        let [x, y, z] = at.apply([0.0, 0.0, 0.0]);
+    // a move the person has not captured would be lost with the one the build makes
+    let design = Design { list };
+    let number = component["id"].as_u64().unwrap_or_default();
+    if design.path(number).iter().any(|&occurrence| design.pending(occurrence)) {
         return Err(EntryError::Refused(Refusal {
             field: "case",
             message: format!(
-                "Case {id}'s component ({}) has been moved or turned from where Casewright made it (its origin is now at X {}, Y {}, Z {} mm), and Casewright cannot build it again there: move it back, unturned, to the design's origin to change the case, or make a new one with Create Case.",
-                component["name"].as_str().unwrap_or(&stored.component),
-                case_math::shown(x),
-                case_math::shown(y),
-                case_math::shown(z)
+                "Case {id}'s component ({}) has a move that is not captured yet: capture its position (Capture Position) or revert it, then change the case.",
+                component["name"].as_str().unwrap_or(&stored.component)
             ),
         }));
     }
@@ -446,6 +446,22 @@ pub fn rebuild(
             ),
         }));
     }
+    // A case placed anywhere but at the design's origin is built with its placement put there
+    // for the build, as a move not captured, and given back after it (see `placement`).
+    let moved = (!design.placement(number).is_identity()).then(|| design.occurrence(number)).flatten();
+    if let Some(occurrence) = moved {
+        let parent = design.parent(number).map(|p| design.placement(p)).unwrap_or_default();
+        let mut params = json!({
+            "occurrence": occurrence["id"], "to_matrix": parent.inverse().rows(), "capture": false
+        });
+        if design.path(number).len() > 1 {
+            params["path"] = json!(design.path(number));
+        }
+        if occurrence["grounded"].as_bool() == Some(true) {
+            params["move_grounded"] = json!(true);
+        }
+        host.run("occurrence.move", params)?;
+    }
     host.run("component.activate", json!({"component": component_id}))?;
     let doomed: Vec<&String> = own.iter().chain(&theirs).collect();
     if !doomed.is_empty() {
@@ -453,6 +469,9 @@ pub fn rebuild(
     }
     let (base, cover, features) = bodies(host, id, spec, plan)?;
     reactivate(host, &design, design.parent(number).unwrap_or_else(|| design.root()))?;
+    if let Some(occurrence) = moved {
+        host.run("component.revert_position", json!({"occurrences": [occurrence["id"]]}))?;
+    }
     // the name follows the size, unless the person gave the component a name of their own
     let mut name = component["name"].as_str().unwrap_or(&stored.component).to_string();
     if name == stored.spec.name(id) && name != spec.name(id) {

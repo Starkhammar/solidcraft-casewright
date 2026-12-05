@@ -7,7 +7,7 @@ use crate::placement::Design;
 use crate::store::{Store, StoredCase};
 use case_math::field::{POS_X, POS_Y};
 use case_math::opening::{Opening, Plan};
-use case_math::place::{free_place, BETWEEN};
+use case_math::place::{free_place, Footprint, BETWEEN};
 use case_math::{CaseSpec, Refusal, Wall};
 use serde_json::{json, Value};
 
@@ -41,6 +41,17 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &Value) -> Result<Value
         "opening" => opening(host, params),
         "remove-opening" => remove_opening(host, params),
         "list" => list(host),
+        #[cfg(feature = "probe")]
+        "probe" => {
+            let mut results = Vec::new();
+            for step in params["steps"].as_array().cloned().unwrap_or_default() {
+                match host.run(step["command"].as_str().unwrap_or(""), step["params"].clone()) {
+                    Ok(r) => results.push(r),
+                    Err(e) => return Ok(serde_json::json!({"results": results, "error": format!("{e:?}")})),
+                }
+            }
+            Ok(serde_json::json!({"results": results, "params": params}))
+        }
         other => Err(refused("entry", format!("Casewright has no entry `{other}`."))),
     }
 }
@@ -139,7 +150,7 @@ fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
         !component && !taken.contains(&case.base) && !taken.contains(&case.cover)
     });
     // A place another case stands on is not built on: the new case moves along X.
-    let (place, owner) = free_place(asked.footprint(), &store.footprints());
+    let (place, owner) = free_place(asked.footprint(), &world_footprints(&store, &list));
     if let Some(owner) = &owner {
         if place.x0 > POS_X.max + 0.005 {
             return Err(Refusal {
@@ -232,6 +243,33 @@ pub(crate) fn find_case(store: &Store, raw: &Value) -> Result<(String, StoredCas
     }
 }
 
+/// Where a footprint of a case's component stands in the world: round the placement of its
+/// component (a moved or turned case), as the box that holds it seen from above.
+fn world_footprint(place: Footprint, list: &Value, component: Option<u64>) -> Footprint {
+    let at = component.map(|c| Design { list }.placement(c)).unwrap_or_default();
+    if at.is_identity() {
+        return place;
+    }
+    let corners =
+        [[place.x0, place.y0], [place.x1, place.y0], [place.x0, place.y1], [place.x1, place.y1]].map(|[x, y]| at.apply([x, y, 0.0]));
+    let (xs, ys) = (corners.map(|c| c[0]), corners.map(|c| c[1]));
+    let (lo, hi) = (|v: [f64; 4]| v.iter().copied().fold(f64::MAX, f64::min), |v: [f64; 4]| v.iter().copied().fold(f64::MIN, f64::max));
+    Footprint { x0: lo(xs), y0: lo(ys), x1: hi(xs), y1: hi(ys) }
+}
+
+/// Where the stored cases stand in the world, by id.
+fn world_footprints(store: &Store, list: &Value) -> Vec<(String, Footprint)> {
+    store
+        .footprints()
+        .into_iter()
+        .map(|(id, place)| {
+            let component = store.case(&id).ok().flatten().and_then(|c| c.component_id);
+            let at = world_footprint(place, list, component);
+            (id, at)
+        })
+        .collect()
+}
+
 /// Builds the case again with a new specification and openings, and stores it. Every refusal
 /// of the rules has been made before this; the rebuild's own (features of the person's own)
 /// comes before the first command that changes the design.
@@ -265,9 +303,8 @@ fn edit(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     let list = host.run("component.list", json!({}))?;
     let mut reply = rebuild_and_store(host, &mut store, &id, &old, spec, old.openings.clone(), old.next_opening, &plan, raw, &list)?;
     // an edited case stays where it is; one that now reaches into another is told
-    let place = spec.footprint();
-    let others: Vec<String> = store
-        .footprints()
+    let place = world_footprint(spec.footprint(), &list, old.component_id);
+    let others: Vec<String> = world_footprints(&store, &list)
         .into_iter()
         .filter(|(other, there)| *other != id && place.x0 < there.x1 && there.x0 < place.x1 && place.y0 < there.y1 && there.y0 < place.y1)
         .map(|(other, _)| other)
@@ -311,15 +348,16 @@ fn opening(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     fields_of(raw, "Add Opening")?;
     let mut store = Store::load(host)?;
     let (id, old, pick) = find_case(&store, raw)?;
-    // the wall named, else the one the picked face is on: a world point, which is the case's own
-    // only while its component stands where it was made (else that is refused first)
+    // the wall named, else the one the picked face is on
     let mut listed = None;
     let wall = match (read_wall(raw)?, pick.and_then(|p| p.point)) {
         (Some(wall), _) => wall,
         (None, Some(point)) => {
             let list = listed.insert(host.run("component.list", json!({}))?);
-            build::find_component(list, &id, &old)?;
-            old.spec.wall_at(point)
+            let component = build::find_component(list, &id, &old)?;
+            // the point is the world's: carried into the case's component, wherever it stands
+            let at = Design { list }.placement(component["id"].as_u64().unwrap_or_default());
+            old.spec.wall_at(at.inverse().apply(point))
         }
         .ok_or_else(|| {
             refused(
@@ -862,13 +900,15 @@ mod tests {
     /// so Edit, Add Opening (also by a picked face) and Remove Opening refuse it in words,
     /// before anything changes.
     #[test]
-    fn a_moved_case_is_refused_before_anything_changes() {
+    fn a_moved_case_is_built_where_its_component_stands() {
         let mut host = FakeHost::default();
         run(&mut host, "create", json!({}));
         run(&mut host, "opening", json!({"wall": "Front", "position": 30}));
-        host.placed.insert(1, (0, moved(30.0, 20.0, 5.0)));
-        let message = "Case c1's component (c1 Case 91 x 62 x 26.6) has been moved or turned from where Casewright made it (its origin is now at X 30, Y 20, Z 5 mm), and Casewright cannot build it again there: move it back, unturned, to the design's origin to change the case, or make a new one with Create Case.";
-        let face = json!({"face": [{"type": "face", "body": "c1 Cover", "index": 4, "point": [121.0, 50.0, 20.0]}], "position": 28});
+        // turned a quarter about Z and moved by 30, 20, 5
+        let turned = json!([[0.0, 1.0, 0.0, 0.0], [-1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [30.0, 20.0, 5.0, 1.0]]);
+        host.placed.insert(1, (0, turned));
+        // a face of the Right wall, picked in the world: (91, 30, 15) of the case
+        let face = json!({"face": [{"type": "face", "body": "c1 Cover", "index": 4, "point": [0.0, 111.0, 20.0]}], "position": 28, "above": 5, "height": 5});
         for (entry, params) in [
             ("edit", json!({"wall": 2.5})),
             ("opening", json!({"wall": "Back", "position": 30})),
@@ -876,12 +916,62 @@ mod tests {
             ("remove-opening", json!({"opening": 1})),
         ] {
             let before = host.calls.len();
-            assert_eq!(refusal(&mut host, entry, params), message, "{entry}");
-            assert_eq!(host.since(before), ["storage.get", "component.list"], "{entry}");
+            let reply = run(&mut host, entry, params);
+            let calls = host.since(before);
+            let moved = calls.iter().position(|c| *c == "occurrence.move").expect(entry);
+            assert_eq!(calls[moved + 1], "component.activate", "{entry}");
+            assert_eq!(calls.iter().filter(|c| **c == "component.revert_position").count(), 1, "{entry}");
+            let r#move = *host.all("occurrence.move").last().unwrap();
+            assert_eq!(
+                r#move,
+                &json!({"occurrence": 101, "to_matrix": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0], "capture": false})
+            );
+            assert!(host.pending.is_empty(), "{entry}");
+            assert!(reply["position"].is_object(), "{entry}");
         }
-        // back at the origin it is built again
-        host.placed.clear();
+        assert_eq!(host.document["cases"]["c1"]["openings"][1]["wall"], "Right");
+    }
+
+    #[test]
+    fn a_case_in_a_moved_component_is_built_with_its_parent_undone() {
+        let mut host = FakeHost::default();
+        run(&mut host, "create", json!({}));
+        // the person makes a component, moves it, and puts the case in it
+        host.components.push("Sub".into());
+        host.placed.insert(2, (0, moved(50.0, -40.0, 10.0)));
+        host.placed.insert(1, (2, moved(1.0, 2.0, 3.0)));
         run(&mut host, "edit", json!({"wall": 2.5}));
+        assert_eq!(
+            host.all("occurrence.move")[0],
+            &json!({"occurrence": 101, "path": [102, 101], "capture": false,
+                   "to_matrix": [1.0, 0.0, 0.0, -50.0, 0.0, 1.0, 0.0, 40.0, 0.0, 0.0, 1.0, -10.0]})
+        );
+        assert!(host.pending.is_empty());
+    }
+
+    #[test]
+    fn a_new_case_keeps_clear_of_where_a_moved_case_stands() {
+        let mut host = FakeHost::default();
+        run(&mut host, "create", json!({}));
+        // c1 moved out of the way: a new case at the origin stays there
+        host.placed.insert(1, (0, moved(0.0, 200.0, 0.0)));
+        assert_eq!(run(&mut host, "create", json!({}))["position"], json!({"x": 0.0, "y": 0.0}));
+        // moved onto (120, 0): the next case at 120 moves past it
+        host.placed.insert(1, (0, moved(120.0, 0.0, 0.0)));
+        assert_eq!(run(&mut host, "create", json!({"pos_x": 120}))["position"]["x"], 221.0);
+    }
+
+    #[test]
+    fn a_case_with_a_move_not_captured_is_refused_before_anything_changes() {
+        let mut host = FakeHost::default();
+        run(&mut host, "create", json!({}));
+        host.pending.insert(101, json!([]));
+        let before = host.calls.len();
+        assert_eq!(
+            refusal(&mut host, "edit", json!({"wall": 2.5})),
+            "Case c1's component (c1 Case 91 x 62 x 26.6) has a move that is not captured yet: capture its position (Capture Position) or revert it, then change the case."
+        );
+        assert_eq!(host.since(before), ["storage.get", "component.list"]);
     }
 
     /// The review: a body the person renamed got the case's name back on the next rebuild,

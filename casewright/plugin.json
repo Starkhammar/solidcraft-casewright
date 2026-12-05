@@ -26,7 +26,9 @@
       "solid.fillet",
       "solid.hole",
       "plastic.lip",
-      "body.print_face"
+      "body.print_face",
+      "occurrence.move",
+      "component.revert_position"
     ],
     "entries": [
       {

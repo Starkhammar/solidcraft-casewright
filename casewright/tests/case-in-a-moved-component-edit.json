@@ -1,0 +1,70 @@
+{
+  "description": "A default case put in a component of the person's own that is moved by 50, -40, 10, and turned a quarter about Z in it is edited to a wall of 2.5 and stays where the person put it.",
+  "entry": "edit",
+  "params": {
+    "wall": 2.5
+  },
+  "design": "case-in-a-moved-component.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 92 x 63 x 26.6",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 92.0,
+          "width": 63.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 17315.310478,
+          "cover": 24876.856203
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 17315.310478,
+          "bbox": {
+            "min": [
+              -53.0,
+              -90.0,
+              0
+            ],
+            "max": [
+              10.0,
+              2.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 24876.856203,
+          "bbox": {
+            "min": [
+              -53.0,
+              -90.0,
+              8.6
+            ],
+            "max": [
+              10.0,
+              2.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

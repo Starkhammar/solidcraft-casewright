@@ -55,6 +55,33 @@ FIXTURES = {
         {"command": "occurrence.ground", "params": {"occurrence": "c1 Case 91 x 62 x 26.6:1", "grounded": False}},
         {"command": "occurrence.move", "params": {"occurrence": "c1 Case 91 x 62 x 26.6:1", "space": "world", "translate": [30, 20, 5]}},
     ]),
+    # a default case turned a quarter about Z and moved by 100, 10, 0
+    "turned-case.sc": (None, [
+        run("create"),
+        {"command": "occurrence.ground", "params": {"occurrence": "c1 Case 91 x 62 x 26.6:1", "grounded": False}},
+        {"command": "occurrence.move", "params": {"occurrence": "c1 Case 91 x 62 x 26.6:1", "space": "world", "axis": [0, 0, 1],
+                                                  "angle": "90 deg", "origin": [0, 0, 0]}},
+        {"command": "occurrence.move", "params": {"occurrence": "c1 Case 91 x 62 x 26.6:1", "space": "world", "translate": [100, 10, 0]}},
+    ]),
+    # a default case put in a component of the person's own, moved by 50, -40, 10, and turned a
+    # quarter about Z in it
+    "case-in-a-moved-component.sc": (None, [
+        run("create"),
+        {"command": "occurrence.ground", "params": {"occurrence": "c1 Case 91 x 62 x 26.6:1", "grounded": False}},
+        {"command": "component.create", "params": {"name": "Sub", "parent": 0, "activate": False}},
+        {"command": "occurrence.move", "params": {"occurrence": "Sub:1", "space": "world", "translate": [50, -40, 10]}},
+        {"command": "occurrence.reparent", "params": {"occurrence": "c1 Case 91 x 62 x 26.6:1", "parent": "Sub"}},
+        {"command": "occurrence.move", "params": {"occurrence": "c1 Case 91 x 62 x 26.6:1", "space": "local", "axis": [0, 0, 1],
+                                                  "angle": "90 deg", "origin": [0, 0, 0]}},
+    ]),
+    # a default case tilted 30 degrees about X, and grounded there
+    "tilted-case.sc": (None, [
+        run("create"),
+        {"command": "occurrence.ground", "params": {"occurrence": "c1 Case 91 x 62 x 26.6:1", "grounded": False}},
+        {"command": "occurrence.move", "params": {"occurrence": "c1 Case 91 x 62 x 26.6:1", "space": "world", "axis": [1, 0, 0],
+                                                  "angle": "30 deg", "origin": [0, 0, 0]}},
+        {"command": "occurrence.ground", "params": {"occurrence": "c1 Case 91 x 62 x 26.6:1", "grounded": True}},
+    ]),
     # a default case in a design whose unit is the inch
     "inch-case.sc": ("inch-design.sc", [run("create")]),
 }
@@ -68,7 +95,10 @@ def approval():
 
 def main():
     approved = approval()
+    # `fixtures.py moved-case.sc ...` makes those only
     for name, (start, steps) in FIXTURES.items():
+        if sys.argv[1:] and name not in sys.argv[1:]:
+            continue
         script = []
         for step in steps:
             if isinstance(step, tuple):

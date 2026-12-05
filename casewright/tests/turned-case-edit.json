@@ -1,0 +1,70 @@
+{
+  "description": "A default case turned a quarter about Z and moved by 100, 10, 0 is edited to a wall of 2.5 and stays where the person put it.",
+  "entry": "edit",
+  "params": {
+    "wall": 2.5
+  },
+  "design": "turned-case.sc",
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 92 x 63 x 26.6",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 92.0,
+          "width": 63.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 17315.310478,
+          "cover": 24876.856203
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 17315.310478,
+          "bbox": {
+            "min": [
+              37.0,
+              10.0,
+              0
+            ],
+            "max": [
+              100.0,
+              102.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 24876.856203,
+          "bbox": {
+            "min": [
+              37.0,
+              10.0,
+              8.6
+            ],
+            "max": [
+              100.0,
+              102.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

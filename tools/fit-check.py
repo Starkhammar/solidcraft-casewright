@@ -77,6 +77,43 @@ WITH_OPENINGS["made while a moved sub-component is active"] = ({}, [
                  "position": 28, "width": 10, "above": 5, "height": 5}),
 ], False)
 
+# Cases the person moved after Create Case: each takes an opening by name, one by a face picked
+# in the world, and an edit, and stays where it was put (the base's lowest corner given here).
+CASE = "c1 Case 91 x 62 x 26.6:1"
+UNGROUND = ("command", {"command": "occurrence.ground", "params": {"occurrence": CASE, "grounded": False}})
+
+
+def moved_steps(moves, picked):
+    return [UNGROUND] + [("command", m) for m in moves] + [
+        ("opening", {"wall": "Back", "position": 30, "width": 10, "above": 5, "height": 5}),
+        ("opening", {"face": [{"type": "face", "body": "c1 Cover", "index": 4, "point": picked}],
+                     "position": 28, "width": 10, "above": 5, "height": 5}),
+        ("edit", {"wall": 2.5}),
+    ]
+
+
+TURN = {"axis": [0, 0, 1], "angle": "90 deg", "origin": [0, 0, 0]}
+WITH_OPENINGS["moved by 30, 20, 5, then two openings and an edit"] = ({}, moved_steps([
+    {"command": "occurrence.move", "params": {"occurrence": CASE, "space": "world", "translate": [30, 20, 5]}},
+], [121.0, 50.0, 20.0]), False)
+WITH_OPENINGS["turned 90 about Z and moved, then two openings and an edit"] = ({}, moved_steps([
+    {"command": "occurrence.move", "params": dict(TURN, occurrence=CASE, space="world")},
+    {"command": "occurrence.move", "params": {"occurrence": CASE, "space": "world", "translate": [100, 10, 0]}},
+], [70.0, 101.0, 15.0]), False)
+WITH_OPENINGS["in a moved sub-component, turned, then two openings and an edit"] = ({}, moved_steps([
+    {"command": "component.create", "params": {"name": "Sub", "parent": 0, "activate": False}},
+    {"command": "occurrence.move", "params": {"occurrence": "Sub:1", "space": "world", "translate": [50, -40, 10]}},
+    {"command": "occurrence.reparent", "params": {"occurrence": CASE, "parent": "Sub"}},
+    {"command": "occurrence.move", "params": dict(TURN, occurrence=CASE, space="local")},
+], [-20.0, 1.0, 15.0]), False)
+# the edit to a wall of 2.5 makes the outside 92 x 63: its corner then stands where the moves put
+# the case's (0, 0)
+CORNER_AT = {
+    "moved by 30, 20, 5, then two openings and an edit": (30, 20),
+    "turned 90 about Z and moved, then two openings and an edit": (100 - 63, 10),
+    "in a moved sub-component, turned, then two openings and an edit": (10 - 63, -90),
+}
+
 # The Raspberry Pi 4 B as blocks, in the board's own frame (x along its length from the corner
 # the holes are measured from, y across, z up from the board's top surface), from the maker's
 # drawing and DXF (docs: catalogue data, raspberry-pi-4b). Where the maker gives no depth or
@@ -150,7 +187,8 @@ def check(name, params, steps, with_model, approved):
         "path": PLUGIN, "approval": approved, "entry": entry, "preview": False, "params": p}}
     sideways = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]
     before = BEFORE.get(name, [])
-    script = before + [run("create", params)] + [run(entry, p) for entry, p in steps]
+    # a step is an entry of the plugin, or ("command", a command of SolidCraft's)
+    script = before + [run("create", params)] + [p if entry == "command" else run(entry, p) for entry, p in steps]
     script += [
         {"command": "inspect.measure", "params": {}},
         {"command": "inspect.clearance", "params": {"bodies": ["c1 Base"], "against": ["c1 Cover"]}},
@@ -184,7 +222,8 @@ def check(name, params, steps, with_model, approved):
     if sorted(bodies) != ["c1 Base", "c1 Cover"]:
         faults.append(f"the case is not one base and one cover: {bodies}")
     at = corners.get("c1 Base", [None, None])
-    if at[0] is None or abs(at[0] - params.get("pos_x", 0)) > 1e-6 or abs(at[1] - params.get("pos_y", 0)) > 1e-6:
+    x, y = CORNER_AT.get(name, (params.get("pos_x", 0), params.get("pos_y", 0)))
+    if at[0] is None or abs(at[0] - x) > 1e-6 or abs(at[1] - y) > 1e-6:
         faults.append(f"the base does not stand at its position: its corner is at {at}")
     if overlaps:
         faults.append(f"base and cover overlap: {json.dumps(overlaps)[:200]}")
