@@ -18,7 +18,8 @@
         "cover": "c1 Cover",
         "notes": [
           "The cover is held by columns in the case's back left and back right corners, with M2.5 screws from below through the base's corners, since the board has no holes. For them, the case is 5.95 mm larger at the Back wall.",
-          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 3.5 and 24.44 mm and on the Right wall at 3.5 and 24.44 mm from the board's corner."
+          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 3.5 and 24.44 mm across and on the Front and Back walls at 46.26 mm along from the board's corner.",
+          "Nothing presses on the board's last 6.04 mm at the Right end (the overhang): that end is held from the Front and Back walls just inside it."
         ],
         "opening": 2,
         "openings": [
@@ -55,8 +56,8 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 8023.554103,
-          "cover": 11522.99025
+          "base": 8112.804103,
+          "cover": 11805.02025
         }
       }
     },
@@ -66,7 +67,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 8023.554103,
+          "volume_mm3": 8112.804103,
           "bbox": {
             "min": [
               -5.551115123125783e-17,
@@ -83,7 +84,7 @@
         {
           "name": "c1 Cover",
           "closed": true,
-          "volume_mm3": 11522.99025,
+          "volume_mm3": 11805.02025,
           "bbox": {
             "min": [
               -5.551115123125783e-17,

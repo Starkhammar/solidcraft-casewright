@@ -9,12 +9,18 @@
     "reply": {
       "result": {
         "base": "c1 Base",
+        "board_corner": {
+          "x": 3.5,
+          "y": 9.45,
+          "z": 7.0
+        },
         "case": "c1",
         "component": "c1 Case 61.3 x 40.89 x 26.6",
         "cover": "c1 Cover",
         "notes": [
           "The cover is held by columns in the case's front left and front right corners, with M2.5 screws from below through the base's corners, since the board has no holes. For them, the case is 5.95 mm larger at the Front wall.",
-          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 3.5 and 24.44 mm and on the Right wall at 3.5 and 24.44 mm from the board's corner."
+          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 3.5 and 24.44 mm across and on the Front and Back walls at 46.26 mm along from the board's corner.",
+          "Nothing presses on the board's last 6.04 mm at the Right end (the overhang): that end is held from the Front and Back walls just inside it."
         ],
         "openings": [
           {
@@ -39,8 +45,8 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 8957.808091,
-          "cover": 13432.688606
+          "base": 9047.058091,
+          "cover": 13714.718606
         }
       }
     },
@@ -50,7 +56,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 8957.808091,
+          "volume_mm3": 9047.058091,
           "bbox": {
             "min": [
               0.0,
@@ -67,7 +73,7 @@
         {
           "name": "c1 Cover",
           "closed": true,
-          "volume_mm3": 13432.688606,
+          "volume_mm3": 13714.718606,
           "bbox": {
             "min": [
               0.0,

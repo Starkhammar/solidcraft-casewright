@@ -1,0 +1,71 @@
+{
+  "description": "A case whose base and cover the person removed with solid.remove, its component kept, is gone: the next case is built on its place and the reply says it was forgotten (review N2).",
+  "entry": "create",
+  "design": "bodies-removed.sc",
+  "params": {},
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c2 Base",
+        "case": "c2",
+        "component": "c2 Case 91 x 62 x 26.6",
+        "cover": "c2 Cover",
+        "notes": [
+          "Case c1 is no longer in the design (its base and cover deleted): forgotten, it holds no place any more."
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15883.157548,
+          "cover": 22245.863041
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c2 Base",
+          "closed": true,
+          "volume_mm3": 15883.157548,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -4.693117523512557e-15
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.100000000000001
+            ]
+          }
+        },
+        {
+          "name": "c2 Cover",
+          "closed": true,
+          "volume_mm3": 22245.863041,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

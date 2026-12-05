@@ -198,7 +198,7 @@ fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     let mut notes: Vec<String> = Vec::new();
     if !forgotten.is_empty() {
         notes.push(format!(
-            "{} no longer in the design (component and bodies deleted): forgotten, {} no place any more.",
+            "{} no longer in the design (its base and cover deleted): forgotten, {} no place any more.",
             if forgotten.len() == 1 { format!("Case {} is", forgotten[0]) } else { format!("Cases {} are", forgotten.join(", ")) },
             if forgotten.len() == 1 { "it holds" } else { "they hold" }
         ));
@@ -330,15 +330,15 @@ fn edit(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     let mut reply = rebuild_and_store(host, &mut store, &id, &old, spec, old.openings.clone(), old.next_opening, &plan, raw, &list)?;
     if let Some(older) = older {
         let now = spec.screw_sizes();
+        let changed: Vec<String> = [("countersink", now.countersink, older.countersink), ("clearance hole", now.clearance, older.clearance), ("pilot hole", now.pilot, older.pilot)]
+            .into_iter()
+            .filter(|(_, a, b)| (a - b).abs() > 1e-9)
+            .map(|(what, a, b)| format!("{what} {} mm (was {})", tidy(a), tidy(b)))
+            .collect();
         let note = format!(
-            "The screw holes now have this version's sizes for {} screws: countersink {} mm (was {}), clearance hole {} mm (was {}), pilot hole {} mm (was {}), so that standard countersunk heads sit flush.",
+            "The screw holes now have this version's sizes for {} screws: {}, so that standard countersunk heads sit flush.",
             spec.screw.name(),
-            tidy(now.countersink),
-            tidy(older.countersink),
-            tidy(now.clearance),
-            tidy(older.clearance),
-            tidy(now.pilot),
-            tidy(older.pilot)
+            sentence(&changed)
         );
         match reply["notes"].as_array_mut() {
             Some(notes) => notes.push(json!(note)),
@@ -599,7 +599,7 @@ mod tests {
         assert_eq!((&reply["case"], &reply["position"]), (&json!("c2"), &json!({"x": 0.0, "y": 0.0})));
         assert_eq!(
             reply["notes"],
-            json!(["Case c1 is no longer in the design (component and bodies deleted): forgotten, it holds no place any more."])
+            json!(["Case c1 is no longer in the design (its base and cover deleted): forgotten, it holds no place any more."])
         );
         assert!(host.document["cases"].get("c1").is_none());
         // a case with its bodies renamed but its component there stays
@@ -851,7 +851,7 @@ mod tests {
         assert_eq!(host.document["cases"]["c1"]["screw_sizes"]["countersink"], 5.7);
         assert_eq!(
             reply["notes"].as_array().unwrap().last().unwrap(),
-            "The screw holes now have this version's sizes for M2.5 screws: countersink 5.7 mm (was 5), clearance hole 2.9 mm (was 2.9), pilot hole 2.1 mm (was 2.1), so that standard countersunk heads sit flush."
+            "The screw holes now have this version's sizes for M2.5 screws: countersink 5.7 mm (was 5), so that standard countersunk heads sit flush."
         );
         // a second edit has nothing to say about them
         assert!(run(&mut host, "edit", json!({"wall": 2})).get("notes").is_none());

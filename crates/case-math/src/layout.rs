@@ -273,20 +273,19 @@ impl CaseSpec {
     }
 
     /// Where on the long walls the pair that holds an end (0 Left, 1 Right) may stand, its
-    /// nominal centre and the span its centre may take: within a quarter of the board's length
-    /// from that end; at an end with an overhang, just inside it, and no further in than the
-    /// middle.
+    /// nominal centre and the span its centre may take: as near that end as it can, in that
+    /// end's half of the board; at an end with an overhang, just inside it.
     fn side_bounds(&self, end: usize) -> (f64, (f64, f64)) {
         let (l, h, r) = (self.board_length(), SUPPORT_WIDTH / 2.0, self.inside_corner_radius());
         let lo = step_up(h.max(r - self.margin(LEFT) + h));
         let hi = step_down(l - h.max(r - self.margin(RIGHT) + h));
         if end == 0 {
-            (rounded(SUPPORT_INSET + h), (lo, step_down(l / 4.0).min(hi)))
+            (rounded(SUPPORT_INSET + h), (lo, step_down(l / 2.0).min(hi)))
         } else if self.overhang() > 0.0 {
             let nominal = step_down(l - self.overhang() - h - SUPPORT_CLEAR);
             (nominal, (step_up(l / 2.0).max(lo), nominal.min(hi)))
         } else {
-            (rounded(l - SUPPORT_INSET - h), (step_up(3.0 * l / 4.0).max(lo), hi))
+            (rounded(l - SUPPORT_INSET - h), (step_up(l / 2.0).max(lo), hi))
         }
     }
 
@@ -656,10 +655,10 @@ mod tests {
         let laid = spec.arranged(&[wide]).unwrap();
         assert_eq!(laid.layout.supports[1], [None, None]);
         let x = laid.layout.sides[1].unwrap();
-        assert!((22.5..=28.5).contains(&x), "{x}");
+        assert!((15.0..=28.5).contains(&x), "{x}");
         assert!(laid.layout_notes().iter().any(|n| n.contains("those of the Right end to the Front and Back walls")), "{:?}", laid.layout_notes());
         // with the long walls taken there too, the last opening is refused with where it fits
-        let front = opening(2, Wall::Front, 26.0, 8.0);
+        let front = opening(2, Wall::Front, 22.0, 14.0);
         let refusal = spec.arranged(&[wide, front]).unwrap_err();
         assert_eq!(refusal.field, "position");
         assert!(refusal.message.starts_with("Opening 2 on the Front wall leaves no room for the pressers and ledges"), "{}", refusal.message);

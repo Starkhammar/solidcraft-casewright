@@ -11,12 +11,17 @@
     "reply": {
       "result": {
         "base": "c1 Base",
+        "board_corner": {
+          "x": 3.0,
+          "y": 8.5,
+          "z": 7.0
+        },
         "case": "c1",
         "component": "c1 Case 26.96 x 29.28 x 26.6",
         "cover": "c1 Cover",
         "notes": [
           "The cover is held by columns in the case's front left and front right corners, with M2 screws from below through the base's corners, since the board has no holes. For them, the case is 5.5 mm larger at the Front wall.",
-          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 3.5 and 14.28 mm and on the Right wall at 3.5 and 14.28 mm from the board's corner."
+          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 3.5 and 14.28 mm across and on the Right wall at 3.5 and 14.28 mm across from the board's corner."
         ],
         "outside": {
           "height": 26.6,

@@ -1,0 +1,16 @@
+{
+  "description": "The XIAO with its USB-C opening, whose Left end is held from the Front and Back walls: a Front opening over that end's presser leaves it no room, refused with where it fits.",
+  "entry": "opening",
+  "design": "xiao-usb-c.sc",
+  "params": {
+    "wall": "Front",
+    "position": 6,
+    "width": 8,
+    "above": 2,
+    "height": 3
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Opening 2 on the Front wall leaves no room for the pressers and ledges that hold the board at its ends (3 mm wide, 0.5 mm clear of openings, on the end walls or else on the Front and Back walls near the ends): use a position along the wall of 4.02 to 4.47 mm, or 12.22 to 16.94 mm."
+  }
+}

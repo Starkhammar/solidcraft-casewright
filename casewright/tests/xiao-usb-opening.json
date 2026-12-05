@@ -1,38 +1,43 @@
 {
-  "description": "The XIAO's USB-C at its Left end (8.89 across, 9 wide, the opening 10): the Left pressers and ledges stand in the corners beside it.",
+  "description": "The XIAO's USB-C at its Left end (8.89 across) with room for a plug's moulding, 12.5 x 7: the Left end wall has no room left beside it, so that end is held by pressers and ledges on the Front and Back walls.",
   "entry": "opening",
   "params": {
     "wall": "Left",
     "position": 8.89,
-    "width": 10,
-    "above": -0.5,
-    "height": 4
+    "width": 12.5,
+    "above": -1.9,
+    "height": 7
   },
   "design": "xiao.sc",
   "expect": {
     "reply": {
       "result": {
         "base": "c1 Base",
+        "board_corner": {
+          "x": 3.0,
+          "y": 8.5,
+          "z": 7.0
+        },
         "case": "c1",
         "component": "c1 Case 26.96 x 29.28 x 26.6",
         "cover": "c1 Cover",
         "notes": [
           "The cover is held by columns in the case's front left and front right corners, with M2 screws from below through the base's corners, since the board has no holes. For them, the case is 5.5 mm larger at the Front wall.",
-          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 1.88 and 15.9 mm and on the Right wall at 3.5 and 14.28 mm from the board's corner.",
-          "Pressers and ledges were moved from their places (3.5 mm from the board's corners) to keep clear of openings, columns or standoffs: 1.88 mm on the Left wall and 15.9 mm on the Left wall."
+          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Front and Back walls at 6.21 mm along and on the Right wall at 3.5 and 14.28 mm across from the board's corner.",
+          "Pressers and ledges were moved from their places (3.5 mm from the board's corners on the end walls) to keep clear of openings, columns or standoffs: those of the Left end to the Front and Back walls at 6.21 mm."
         ],
         "opening": 1,
         "openings": [
           {
-            "above": -0.5,
-            "height": 4.0,
+            "above": -1.9,
+            "height": 7.0,
             "made": "notch in base and cover",
             "number": 1,
             "position": 8.89,
             "rounding": 1.0,
             "shape": "rounded rectangle",
             "wall": "Left",
-            "width": 10.0
+            "width": 12.5
           }
         ],
         "outside": {
@@ -45,8 +50,8 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 3492.131159,
-          "cover": 5781.730386
+          "base": 3533.756159,
+          "cover": 5989.880386
         }
       }
     },
@@ -56,7 +61,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 3492.131159,
+          "volume_mm3": 3533.756159,
           "bbox": {
             "min": [
               -5.551115123125783e-17,
@@ -73,7 +78,7 @@
         {
           "name": "c1 Cover",
           "closed": true,
-          "volume_mm3": 5781.730386,
+          "volume_mm3": 5989.880386,
           "bbox": {
             "min": [
               -5.551115123125783e-17,

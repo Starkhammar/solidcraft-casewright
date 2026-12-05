@@ -1,9 +1,10 @@
 {
-  "description": "ESP32-DevKitC V4 as a test shape: the board 48.26 x 27.94 has no holes; with the antenna module's 6.04 overhang it is taken as 54.3 long. It rests on ledges, pressers hold it down, columns in two corners hold the cover.",
+  "description": "ESP32-DevKitC V4: the board 48.26 x 27.94 has no holes; the module's antenna overhangs 6.04 past its Right end, so the outline is 54.3 long with an overhang of 6.04 nothing presses on. It rests on ledges; pressers on the Left wall and on the Front and Back walls just inside the antenna hold it; columns in two corners hold the cover.",
   "entry": "create",
   "params": {
     "board_length": 54.3,
     "board_width": 27.94,
+    "overhang": 6.04,
     "holes": "none",
     "board_screw": "M2.5"
   },
@@ -11,12 +12,18 @@
     "reply": {
       "result": {
         "base": "c1 Base",
+        "board_corner": {
+          "x": 3.0,
+          "y": 8.95,
+          "z": 7.0
+        },
         "case": "c1",
         "component": "c1 Case 60.3 x 39.89 x 26.6",
         "cover": "c1 Cover",
         "notes": [
           "The cover is held by columns in the case's front left and front right corners, with M2.5 screws from below through the base's corners, since the board has no holes. For them, the case is 5.95 mm larger at the Front wall.",
-          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 3.5 and 24.44 mm and on the Right wall at 3.5 and 24.44 mm from the board's corner."
+          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 3.5 and 24.44 mm across and on the Front and Back walls at 46.26 mm along from the board's corner.",
+          "Nothing presses on the board's last 6.04 mm at the Right end (the overhang): that end is held from the Front and Back walls just inside it."
         ],
         "outside": {
           "height": 26.6,
@@ -28,8 +35,8 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 8047.054103,
-          "cover": 11791.873435
+          "base": 8136.304103,
+          "cover": 12073.903435
         }
       }
     },
@@ -39,7 +46,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 8047.054103,
+          "volume_mm3": 8136.304103,
           "bbox": {
             "min": [
               0.0,
@@ -56,7 +63,7 @@
         {
           "name": "c1 Cover",
           "closed": true,
-          "volume_mm3": 11791.873435,
+          "volume_mm3": 12073.903435,
           "bbox": {
             "min": [
               0.0,

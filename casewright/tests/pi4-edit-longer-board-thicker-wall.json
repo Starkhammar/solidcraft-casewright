@@ -35,7 +35,8 @@
           "Openings 1, 2 and 3 on the Front wall are cut as one notch 41.3 mm wide: the legs of wall between them would be under 4 mm.",
           "A screw column stands 1.75 mm behind openings 1, 2 and 3 on the Front wall, from 4.7 to 6.25 mm along it: what passes through there must clear it.",
           "Openings 5, 6 and 7 on the Right wall are cut as one notch 53 mm wide: the legs of wall between them would be under 4 mm.",
-          "The notch of openings 5, 6 and 7 leaves only the corner legs of the Right wall beside it: the wall over it hangs from the strip under the top."
+          "The notch of openings 5, 6 and 7 leaves only the corner legs of the Right wall beside it: the wall over it hangs from the strip under the top.",
+          "The screw holes now have this version's sizes for M2.5 screws: countersink 5.7 mm (was 5), so that standard countersunk heads sit flush."
         ],
         "openings": [
           {
@@ -137,7 +138,7 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 18234.062681,
+          "base": 18211.792978,
           "cover": 26165.385325
         }
       }
@@ -148,17 +149,17 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 18234.062681,
+          "volume_mm3": 18211.792978,
           "bbox": {
             "min": [
-              0,
-              0,
-              0
+              0.0,
+              0.0,
+              -2.5992153413408706e-14
             ],
             "max": [
               102.0,
               63.0,
-              10.1
+              10.099999999999998
             ]
           }
         },
@@ -168,8 +169,8 @@
           "volume_mm3": 26165.385325,
           "bbox": {
             "min": [
-              0,
-              0,
+              0.0,
+              0.0,
               8.6
             ],
             "max": [

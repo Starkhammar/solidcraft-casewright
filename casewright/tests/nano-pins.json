@@ -13,6 +13,11 @@
     "reply": {
       "result": {
         "base": "c1 Base",
+        "board_corner": {
+          "x": 8.5,
+          "y": 3.0,
+          "z": 7.0
+        },
         "case": "c1",
         "component": "c1 Case 60.18 x 23.78 x 26.6",
         "cover": "c1 Cover",
@@ -45,8 +50,8 @@
         "notes": [
           "The board's holes are under 2 mm: each standoff carries a locating pin 1.5 mm thick instead of a screw.",
           "The cover is held by columns in the case's front left and back right corners, with M2 screws from below through the base's corners, since the board's holes give no two columns 21.59 mm or more apart along it. For them, the case is 5.5 mm larger at the Left and Right walls.",
-          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 6.21 and 12.85 mm and on the Right wall at 4.93 and 11.57 mm from the board's corner.",
-          "Pressers and ledges were moved from their places (3.5 mm from the board's corners) to keep clear of openings, columns or standoffs: 6.21 mm on the Left wall, 12.85 mm on the Left wall, 4.93 mm on the Right wall and 11.57 mm on the Right wall."
+          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 6.21 and 12.85 mm across and on the Right wall at 4.93 and 11.57 mm across from the board's corner.",
+          "Pressers and ledges were moved from their places (3.5 mm from the board's corners on the end walls) to keep clear of openings, columns or standoffs: 6.21 mm on the Left wall, 12.85 mm on the Left wall, 4.93 mm on the Right wall and 11.57 mm on the Right wall."
         ],
         "outside": {
           "height": 26.6,

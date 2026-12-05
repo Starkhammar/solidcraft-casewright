@@ -13,7 +13,7 @@ For the boards given by a hole list or without holes it builds a block model of 
 board with its holes, and a box for the connector by an opening) and checks that no part of base
 or cover overlaps it, that the cover lowers over it untouched, and that the board is held: moved
 sideways it meets the case after no more than the clearance (where pins or the case hold it),
-moved up it meets the cover (a presser or a column) within a millimetre.
+moved up it meets the cover (a presser or a column) within 0.5 mm.
 For the Raspberry Pi 4 case it also builds a block model of the board (the board and a box for
 each connector, from the maker's drawing; made here, not by the plugin) and checks that
   - no part of base or cover overlaps the model, and every connector stands free in its opening
@@ -77,7 +77,10 @@ D1 = {"board_length": 34.3, "board_width": 25.4, "holes": "list", "hole_list": "
       "hole_diameter": 2.0, "board_screw": "M2"}
 PICO = {"board_length": 51, "board_width": 21, "board_thickness": 1.0, "holes": "list", "hole_diameter": 2.1,
         "hole_list": "2, 4.8; 2, 16.2; 49, 4.8; 49, 16.2", "board_screw": "M2"}
-DEVKITC = {"board_length": 54.3, "board_width": 27.94, "holes": "none", "board_screw": "M2.5"}
+# the case is made for the outline with the antenna, 54.3 long, the last 6.04 an overhang; the
+# model is the board as it is, 48.26 long, with the module (x 28.8 to 54.3, 18 wide, 3.1 high)
+# standing past its end
+DEVKITC = {"board_length": 54.3, "board_width": 27.94, "overhang": 6.04, "holes": "none", "board_screw": "M2.5"}
 XIAO = {"board_length": 20.955, "board_width": 17.78, "holes": "none", "board_screw": "M2"}
 NANO = {"board_length": 43.18, "board_width": 17.78, "holes": "list", "hole_diameter": 1.7, "board_screw": "M2",
         "hole_list": "1.27, 1.27; 1.27, 16.51; 41.91, 1.27; 41.91, 16.51"}
@@ -88,10 +91,12 @@ BOARDS = {
     "D1 mini, two holes at one end, USB opening": (D1, [USB_LEFT(12.7, 9.0, 3.2)], [("USB", [-1.0, 8.2, 0], [7.0, 17.2, 3.2])]),
     "Pico, four 2.1 holes": (PICO, [], []),
     "Nano, holes under 2 mm on pins": (NANO, [], []),
-    "DevKitC shape, no holes, USB opening, then an edit": (DEVKITC, [USB_LEFT(13.97, 7.4, 2.7), ("edit", {"wall": 2.5})],
-                                                           [("USB", [-0.95, 10.27, 0], [4.5, 17.67, 2.7])]),
-    "XIAO, no holes, USB-C opening": (XIAO, [("opening", {"wall": "Left", "position": 8.89, "width": 10, "above": -0.5, "height": 4})],
-                                      [("USB", [-1.0, 4.39, 0], [6.0, 13.39, 3.2])]),
+    "DevKitC, no holes, its antenna an overhang, USB opening, then an edit": (
+        DEVKITC, [USB_LEFT(13.97, 7.4, 2.7), ("edit", {"wall": 2.5})],
+        [("USB", [-0.95, 10.27, 0], [4.5, 17.67, 2.7]), ("Module", [28.8, 4.94, 0], [54.3, 22.94, 3.1])]),
+    "XIAO, no holes, an opening for a USB-C plug (12.5 x 7)": (
+        XIAO, [("opening", {"wall": "Left", "position": 8.89, "width": 12.5, "above": -1.9, "height": 7})],
+        [("USB", [-1.0, 4.39, 0], [6.0, 13.39, 3.2])]),
     "clearance 9: every hole held from above": ({"clearance": 9}, [], []),
 }
 for name, (params, steps, _) in BOARDS.items():
@@ -227,8 +232,9 @@ def board_steps(params, corner, connectors):
     """A block model of a board: the board with its holes, and the connector boxes."""
     x0, y0, z0 = corner
     t = params.get("board_thickness", 1.6)
+    length = 48.26 if params is DEVKITC else params.get("board_length", 85)
     steps = [{"command": "solid.box", "params": {
-        "corner": [x0, y0, z0 - t], "length": params.get("board_length", 85), "width": params.get("board_width", 56),
+        "corner": [x0, y0, z0 - t], "length": length, "width": params.get("board_width", 56),
         "height": t, "name": "Board", "body_name": "Board"}}]
     for k, (x, y) in enumerate(hole_points(params)):
         steps.append({"command": "solid.hole", "params": {"position": [x0 + x, y0 + y, z0], "diameter": params.get("hole_diameter", 3.2),
@@ -316,7 +322,7 @@ def check_board(name, params, steps, connectors, approved):
             faults.append(f"moved {direction} the board meets nothing within {reach} mm")
         elif held_by_case and d > c + 0.01:
             faults.append(f"moved {direction} the board slides {d:.3f} mm, more than the clearance {c}")
-    if slides[4] is None or slides[4] > 1.0:
+    if slides[4] is None or slides[4] > 0.5:
         faults.append(f"lifted, the board meets the cover after {slides[4]} mm")
     seen = (f"gap {gap}: slides {', '.join(f'{d:.3f}' for d in contact[:4])}; lifts off; rests; lowers over the board untouched; "
             f"board slides {', '.join('-' if d is None else f'{d:.2f}' for d in slides[:4])}, lifts {slides[4]}")

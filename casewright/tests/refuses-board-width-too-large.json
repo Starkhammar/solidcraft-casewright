@@ -6,6 +6,6 @@
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Board width 400.01 mm is too large: use 10 to 400 mm."
+    "message": "Board width 400.01 mm is too large: use 12 to 400 mm."
   }
 }

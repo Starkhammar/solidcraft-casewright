@@ -1,5 +1,5 @@
 {
-  "description": "Edit Case with nothing changed builds the case again as it was. The fixture's case was stored before the screw sizes were kept: it is built again with the M2.5 countersink of then (5), so the base keeps its volume.",
+  "description": "Edit Case with nothing changed builds the case again as it was. The fixture's case was stored before the screw sizes were kept: it is built again with the M2.5 countersink of then (5), so the base keeps its volume. The case was stored with the screw sizes of before 2026-12-05: the edit takes this version's (countersink 5.7, was 5) and says so.",
   "entry": "edit",
   "params": {},
   "design": "one-case.sc",
@@ -10,6 +10,9 @@
         "case": "c1",
         "component": "c1 Case 91 x 62 x 26.6",
         "cover": "c1 Cover",
+        "notes": [
+          "The screw holes now have this version's sizes for M2.5 screws: countersink 5.7 mm (was 5), so that standard countersunk heads sit flush."
+        ],
         "outside": {
           "height": 26.6,
           "length": 91.0,
@@ -20,7 +23,7 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 15905.427251,
+          "base": 15883.157548,
           "cover": 22245.863041
         }
       }
@@ -31,17 +34,17 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 15905.427251,
+          "volume_mm3": 15883.157548,
           "bbox": {
             "min": [
-              0,
-              0,
-              0
+              0.0,
+              0.0,
+              -4.693117523512557e-15
             ],
             "max": [
               91.0,
               62.0,
-              10.1
+              10.100000000000001
             ]
           }
         },
@@ -51,8 +54,8 @@
           "volume_mm3": 22245.863041,
           "bbox": {
             "min": [
-              0,
-              0,
+              0.0,
+              0.0,
               8.6
             ],
             "max": [

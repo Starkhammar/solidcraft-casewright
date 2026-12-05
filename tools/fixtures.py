@@ -79,10 +79,16 @@ FIXTURES = {
     "d1-mini.sc": (None, [run("create", {"board_length": 34.3, "board_width": 25.4, "holes": "list",
                                           "hole_list": "31.01, 2.5; 31.01, 22.9", "hole_diameter": 2.0, "board_screw": "M2"})]),
     "xiao.sc": (None, [run("create", {"board_length": 20.955, "board_width": 17.78, "holes": "none", "board_screw": "M2"})]),
-    # an ESP32-DevKitC-sized board without holes (54.3 long with its antenna), its USB opening in
-    # the Left wall
-    "devkitc.sc": (None, [run("create", {"board_length": 54.3, "board_width": 27.94, "holes": "none", "board_screw": "M2.5"}),
+    # the XIAO with an opening for a USB-C plug's moulding (12.5 x 7) in its Left wall
+    "xiao-usb-c.sc": (None, [run("create", {"board_length": 20.955, "board_width": 17.78, "holes": "none", "board_screw": "M2"}),
+                             run("opening", {"wall": "Left", "position": 8.89, "width": 12.5, "above": -1.9, "height": 7})]),
+    # an ESP32-DevKitC without holes: the board 48.26 and the module's antenna 6.04 past it, an
+    # overhang no presser may press on; its USB opening in the Left wall
+    "devkitc.sc": (None, [run("create", {"board_length": 54.3, "board_width": 27.94, "overhang": 6.04, "holes": "none",
+                                         "board_screw": "M2.5"}),
                           run("opening", {"wall": "Left", "position": 13.97, "width": 10, "above": -0.5, "height": 5})]),
+    # a default case whose base and cover the person removed (solid.remove), its component kept
+    "bodies-removed.sc": (None, [run("create"), {"command": "solid.remove", "params": {"bodies": ["c1 Base", "c1 Cover"]}}]),
     # a default case tilted 30 degrees about X, and grounded there
     "tilted-case.sc": (None, [
         run("create"),
