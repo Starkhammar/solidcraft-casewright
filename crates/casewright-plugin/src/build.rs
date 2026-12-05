@@ -6,6 +6,7 @@
 
 use crate::entries::EntryError;
 use crate::host::{Host, HostError};
+use crate::placement::Design;
 use crate::store::StoredCase;
 use case_math::case::{GROOVE_DEPTH, LIP_HEIGHT};
 use case_math::opening::{Part, Plan, Tool};
@@ -312,14 +313,70 @@ fn bodies(host: &mut dyn Host, id: &str, spec: &CaseSpec, plan: &Plan) -> Result
 }
 
 /// The whole case, in a new component named after its outside size: the base and the cover
-/// assembled. The component that was active is active again afterwards.
-pub fn case(host: &mut dyn Host, id: &str, spec: &CaseSpec, plan: &Plan) -> Result<Built, HostError> {
-    let reply = host.run("component.create", json!({"name": spec.name(id)}))?;
+/// assembled. The component is made in the design itself, whichever is active, so that the
+/// case stands where its position says in the world; the component that was active (`design`,
+/// the list made before) is active again afterwards.
+pub fn case(host: &mut dyn Host, id: &str, spec: &CaseSpec, plan: &Plan, design: &Design) -> Result<Built, HostError> {
+    let reply = host.run("component.create", json!({"name": spec.name(id), "parent": design.root()}))?;
     let component = reply["name"].as_str().map(str::to_string).unwrap_or_else(|| spec.name(id));
     let component_id = reply["component"].as_u64();
     let (base, cover, features) = bodies(host, id, spec, plan)?;
-    host.run("component.activate.parent", json!({}))?;
+    reactivate(host, design, design.root())?;
     Ok(Built { component, component_id, base, cover, features })
+}
+
+/// Makes the component active again that was active before a build in a component placed in
+/// `parent`.
+fn reactivate(host: &mut dyn Host, design: &Design, parent: u64) -> Result<(), HostError> {
+    if design.root_active() && parent == design.root() {
+        host.run("component.activate.parent", json!({}))?;
+    } else {
+        host.run("component.activate", design.reactivate())?;
+    }
+    Ok(())
+}
+
+/// The stored case's component in a design's `component.list`: by its id; a case stored
+/// without one by its name, when one component has it.
+///
+/// A case whose component no longer sits where it was made (the person moved or turned it, or
+/// a component it is in) is refused: SolidCraft builds new features in a moved component in
+/// another frame than its picks are read in, and the build fails half way (the review's
+/// `no edge at [2, 2, 5.3]`, with picks in either frame). Casewright makes every case in the
+/// design itself, at the origin's frame, so only a move by the person leads here.
+pub fn find_component<'a>(list: &'a Value, id: &str, stored: &StoredCase) -> Result<&'a Value, EntryError> {
+    let root = Design { list }.root();
+    let components: Vec<&Value> = list["components"].as_array().into_iter().flatten().filter(|c| c["id"].as_u64() != Some(root)).collect();
+    let by_name: Vec<&&Value> = components.iter().filter(|c| c["name"] == stored.component.as_str()).collect();
+    let found = match stored.component_id {
+        Some(component) => components.iter().find(|c| c["id"].as_u64() == Some(component)).copied(),
+        None if by_name.len() == 1 => Some(*by_name[0]),
+        None => None,
+    };
+    let component = found.ok_or_else(|| {
+        EntryError::Refused(Refusal {
+            field: "case",
+            message: format!(
+                "Case {id}'s component ({}) is no longer in the design, so the case cannot be built again: make a new one with Create Case.",
+                stored.component
+            ),
+        })
+    })?;
+    let at = Design { list }.placement(component["id"].as_u64().unwrap_or_default());
+    if !at.is_identity() {
+        let [x, y, z] = at.apply([0.0, 0.0, 0.0]);
+        return Err(EntryError::Refused(Refusal {
+            field: "case",
+            message: format!(
+                "Case {id}'s component ({}) has been moved or turned from where Casewright made it (its origin is now at X {}, Y {}, Z {} mm), and Casewright cannot build it again there: move it back, unturned, to the design's origin to change the case, or make a new one with Create Case.",
+                component["name"].as_str().unwrap_or(&stored.component),
+                case_math::shown(x),
+                case_math::shown(y),
+                case_math::shown(z)
+            ),
+        }));
+    }
+    Ok(component)
 }
 
 /// At most this many names are put in a message.
@@ -332,6 +389,11 @@ const NAMED: usize = 6;
 /// Features a person built on the case's bodies would fail without them, so they are removed
 /// too: but only when `anyway` is set. Without it the rebuild is refused, before anything is
 /// changed, with a message that names them.
+///
+/// `list` is the design's `component.list` (full, not compact), made before. Wherever the
+/// case's component has been placed, the build follows it; the component that was active is
+/// active again afterwards.
+#[allow(clippy::too_many_arguments)]
 pub fn rebuild(
     host: &mut dyn Host,
     id: &str,
@@ -339,26 +401,12 @@ pub fn rebuild(
     spec: &CaseSpec,
     plan: &Plan,
     anyway: bool,
+    list: &Value,
 ) -> Result<Built, EntryError> {
-    let list = host.run("component.list", json!({}))?;
-    let components: Vec<&Value> = list["components"].as_array().into_iter().flatten().filter(|c| c["id"] != 0).collect();
-    // by its id; a case stored without one by its name, when one component has it
-    let by_name: Vec<&&Value> = components.iter().filter(|c| c["name"] == stored.component.as_str()).collect();
-    let found = match stored.component_id {
-        Some(component) => components.iter().find(|c| c["id"].as_u64() == Some(component)),
-        None if by_name.len() == 1 => Some(by_name[0]),
-        None => None,
-    };
-    let Some(component) = found else {
-        return Err(EntryError::Refused(Refusal {
-            field: "case",
-            message: format!(
-                "Case {id}'s component ({}) is no longer in the design, so the case cannot be built again: make a new one with Create Case.",
-                stored.component
-            ),
-        }));
-    };
+    let design = Design { list };
+    let component = find_component(list, id, stored)?;
     let component_id = component["id"].clone();
+    let number = component_id.as_u64().unwrap_or_default();
     let present: Vec<&str> = component["features"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     // what the earlier build made and is still there (a feature deleted by hand is passed over)
     let own: Vec<String> = if stored.features.is_empty() {
@@ -402,7 +450,7 @@ pub fn rebuild(
         host.run("timeline.delete", json!({"features": doomed}))?;
     }
     let (base, cover, features) = bodies(host, id, spec, plan)?;
-    host.run("component.activate.parent", json!({}))?;
+    reactivate(host, &design, design.parent(number).unwrap_or_else(|| design.root()))?;
     // the name follows the size, unless the person gave the component a name of their own
     let mut name = component["name"].as_str().unwrap_or(&stored.component).to_string();
     if name == stored.spec.name(id) && name != spec.name(id) {
@@ -421,7 +469,8 @@ mod tests {
 
     fn built(spec: CaseSpec) -> FakeHost {
         let mut host = FakeHost::default();
-        let made = case(&mut host, "c1", &spec, &Plan::default()).unwrap();
+        let list = json!({"active": 0, "components": [{"id": 0, "parent": null}]});
+        let made = case(&mut host, "c1", &spec, &Plan::default(), &Design { list: &list }).unwrap();
         assert_eq!(
             (made.component.as_str(), made.component_id, made.base.as_str(), made.cover.as_str()),
             (spec.name("c1").as_str(), Some(1), "c1 Base", "c1 Cover")
@@ -472,7 +521,7 @@ mod tests {
             ]
         );
         assert_eq!(host.commands()[0], "component.create");
-        assert_eq!(host.calls[0].1, json!({"name": "c1 Case 91 x 62 x 26.6"}));
+        assert_eq!(host.calls[0].1, json!({"name": "c1 Case 91 x 62 x 26.6", "parent": 0}));
         assert_eq!(&host.commands()[33..], ["body.print_face", "body.print_face", "component.activate.parent"]);
         assert_eq!(host.depth, 0, "the component that was active is active again");
         assert_eq!(host.components, ["c1 Case 91 x 62 x 26.6"]);
@@ -681,7 +730,8 @@ mod tests {
     #[test]
     fn names_already_taken_are_followed() {
         let mut host = FakeHost { bodies: vec!["c1 Base".into(), "c1 Cover".into()], ..FakeHost::default() };
-        let made = case(&mut host, "c1", &CaseSpec::default().with(&FLOOR, 3.0), &Plan::default()).unwrap();
+        let list = json!({"active": 0, "components": [{"id": 0, "parent": null}]});
+        let made = case(&mut host, "c1", &CaseSpec::default().with(&FLOOR, 3.0), &Plan::default(), &Design { list: &list }).unwrap();
         assert_eq!((made.base.as_str(), made.cover.as_str()), ("Body1", "Body2"));
         assert_eq!(host.feature("c1 Base Lip")["body"], "Body1");
         assert_eq!(host.feature("c1 Base Hollow")["targets"], json!(["Body1"]));

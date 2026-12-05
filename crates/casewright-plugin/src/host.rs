@@ -49,6 +49,9 @@ pub struct FakeHost {
     pub features: Vec<String>,
     /// The id of the active component (0: the design itself).
     pub depth: usize,
+    /// Components a test placed elsewhere than in the design at the origin: by id, the
+    /// component it is placed in and its occurrence's transform (`component.list`'s shape).
+    pub placed: std::collections::BTreeMap<usize, (usize, Value)>,
     /// The bodies with a print face.
     pub print_faces: Vec<String>,
     /// For each feature there is: its name, the body it made or changed (empty: none), the
@@ -133,20 +136,40 @@ impl Host for FakeHost {
                         .filter(|b| self.made.iter().find(|m| m.3 && &m.1 == *b).map_or(id == 0, |m| m.2 == id))
                         .collect();
                     let features = if compact { json!(features.len()) } else { json!(features) };
-                    json!({"id": id, "name": name, "bodies": bodies, "features": features})
+                    let (parent, transform) = self.placed.get(&id).cloned().unwrap_or((0, Value::Null));
+                    let mut occurrence = json!({"id": id + 100, "parent": parent});
+                    if !transform.is_null() {
+                        occurrence["transform"] = transform;
+                    }
+                    let parent = if id == 0 { Value::Null } else { json!(parent) };
+                    let occurrences = if id == 0 { json!([]) } else { json!([occurrence]) };
+                    json!({"id": id, "name": name, "bodies": bodies, "features": features, "parent": parent, "occurrences": occurrences})
                 };
                 let mut components = vec![component(0, "Untitled")];
                 components.extend(self.components.iter().enumerate().map(|(i, name)| component(i + 1, name)));
-                Ok(json!({"active": self.depth, "components": components}))
+                // the placements from the design down to the active component
+                let mut path = Vec::new();
+                let mut at = self.depth;
+                while at != 0 {
+                    path.insert(0, at + 100);
+                    at = self.placed.get(&at).map_or(0, |p| p.0);
+                }
+                Ok(json!({"active": self.depth, "active_path": path, "components": components}))
             }
             "component.create" => {
                 let name = params["name"].as_str().unwrap_or("Component").to_string();
+                // in the component named, else in the active one
+                let parent = params["parent"].as_u64().map_or(self.depth, |p| p as usize);
                 self.components.push(name.clone());
-                self.depth = self.components.len();
-                Ok(json!({"component": self.depth, "occurrence": self.depth + 100, "name": name, "parent": 0}))
+                let id = self.components.len();
+                if parent != 0 {
+                    self.placed.insert(id, (parent, Value::Null));
+                }
+                self.depth = id;
+                Ok(json!({"component": id, "occurrence": id + 100, "name": name, "parent": parent}))
             }
             "component.activate" => match params["component"].as_u64() {
-                Some(id) if id >= 1 && id as usize <= self.components.len() => {
+                Some(id) if id as usize <= self.components.len() => {
                     self.depth = id as usize;
                     Ok(json!({"active": id}))
                 }
@@ -156,8 +179,8 @@ impl Host for FakeHost {
                 if self.depth == 0 {
                     return Err(Self::failed(command, "the design itself is active".into()));
                 }
-                self.depth = 0;
-                Ok(json!({"active": 0}))
+                self.depth = self.placed.get(&self.depth).map_or(0, |p| p.0);
+                Ok(json!({"active": self.depth}))
             }
             "component.rename" => match params["component"].as_u64() {
                 Some(id) if id >= 1 && id as usize <= self.components.len() => {

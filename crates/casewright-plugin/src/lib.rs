@@ -7,6 +7,7 @@ pub mod host;
 #[cfg(test)]
 mod manifest;
 pub mod params;
+pub mod placement;
 pub mod store;
 
 #[cfg(target_arch = "wasm32")]

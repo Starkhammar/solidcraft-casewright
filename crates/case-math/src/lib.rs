@@ -61,7 +61,7 @@ pub(crate) fn step_down(limit: f64) -> f64 {
 
 /// A value in a message: at most two decimals (values are rounded to the step before they are
 /// checked); a number beyond any size a case could have in powers of ten (1e308, not 309 digits).
-pub(crate) fn shown(value: f64) -> String {
+pub fn shown(value: f64) -> String {
     if value.abs() >= 1e9 {
         format!("{value:e}")
     } else {

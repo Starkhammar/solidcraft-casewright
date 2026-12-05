@@ -3,6 +3,7 @@
 use crate::build::{self, Built};
 use crate::host::{Host, HostError};
 use crate::params::{fields_of, opening_json, read_case, read_case_over, read_opening, read_pick, read_wall, ticked, tidy, Pick};
+use crate::placement::Design;
 use crate::store::{Store, StoredCase};
 use case_math::field::POS_X;
 use case_math::opening::{Opening, Plan};
@@ -53,16 +54,24 @@ pub(crate) fn sentence(names: &[String]) -> String {
     }
 }
 
-/// The names of every body in the design, in whichever component.
-fn body_names(host: &mut dyn Host) -> Result<Vec<String>, HostError> {
+/// The design's components, with the names of their bodies (`component.list`, compact).
+fn components(host: &mut dyn Host) -> Result<Value, HostError> {
     let reply = host.run("component.list", json!({"compact": true, "bodies": true}))?;
-    let components =
-        reply["components"].as_array().ok_or_else(|| HostError::other(format!("component.list did not list the components: {reply}")))?;
-    Ok(components
-        .iter()
+    if !reply["components"].is_array() {
+        return Err(HostError::other(format!("component.list did not list the components: {reply}")));
+    }
+    Ok(reply)
+}
+
+/// The names of every body in a design's component list, in whichever component.
+fn body_names(list: &Value) -> Vec<String> {
+    list["components"]
+        .as_array()
+        .into_iter()
+        .flatten()
         .flat_map(|component| component["bodies"].as_array().into_iter().flatten())
         .filter_map(|body| body.as_str().map(str::to_string))
-        .collect())
+        .collect()
 }
 
 /// What an entry replies about a case as it now is.
@@ -111,7 +120,8 @@ fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     let mut store = Store::load(host)?;
     // An id whose body names other bodies have (the person's own, or a case's bodies renamed)
     // is passed over: a case's bodies are known by their names.
-    let taken = body_names(host)?;
+    let list = components(host)?;
+    let taken = body_names(&list);
     let id = loop {
         let id = store.new_id();
         if !store.holds(&id) && !taken.contains(&build::base_name(&id)) && !taken.contains(&build::cover_name(&id)) {
@@ -122,7 +132,7 @@ fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     let (place, owner) = free_place(asked.footprint(), &store.footprints());
     let spec = asked.with(&POS_X, place.x0);
     let plan = Plan::default();
-    let built = build::case(host, &id, &spec, &plan)?;
+    let built = build::case(host, &id, &spec, &plan, &Design { list: &list })?;
     store.put(&id, &stored(&built, spec, Vec::new(), 1));
     store.save(host)?;
 
@@ -204,8 +214,9 @@ fn rebuild_and_store(
     next_opening: u32,
     plan: &Plan,
     raw: &Value,
+    list: &Value,
 ) -> Result<Value, EntryError> {
-    let built = build::rebuild(host, id, old, &spec, plan, ticked(raw, "rebuild_anyway"))?;
+    let built = build::rebuild(host, id, old, &spec, plan, ticked(raw, "rebuild_anyway"), list)?;
     store.put(id, &stored(&built, spec, openings.clone(), next_opening));
     store.save(host)?;
     Ok(case_reply(id, &built, &spec, &openings, plan, Vec::new()))
@@ -219,7 +230,8 @@ fn edit(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     let (id, old, _) = find_case(&store, raw)?;
     let spec = read_case_over(raw, &old.spec)?.settled()?;
     let plan = spec.openings_plan(&old.openings)?;
-    let mut reply = rebuild_and_store(host, &mut store, &id, &old, spec, old.openings.clone(), old.next_opening, &plan, raw)?;
+    let list = host.run("component.list", json!({}))?;
+    let mut reply = rebuild_and_store(host, &mut store, &id, &old, spec, old.openings.clone(), old.next_opening, &plan, raw, &list)?;
     // an edited case stays where it is; one that now reaches into another is told
     let place = spec.footprint();
     let others: Vec<String> = store
@@ -243,12 +255,17 @@ fn opening(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     fields_of(raw, "Add Opening")?;
     let mut store = Store::load(host)?;
     let (id, old, pick) = find_case(&store, raw)?;
-    // the wall named, else the one the picked face is on
+    // the wall named, else the one the picked face is on: a world point, which is the case's own
+    // only while its component stands where it was made (else that is refused first)
+    let mut listed = None;
     let wall = match (read_wall(raw)?, pick.and_then(|p| p.point)) {
         (Some(wall), _) => wall,
-        (None, Some(point)) => old.spec.wall_at(point).ok_or_else(|| {
-            refused("wall", "The picked face is the case's underside: pick a wall or the top, or choose the wall.".into())
-        })?,
+        (None, Some(point)) => {
+            let list = listed.insert(host.run("component.list", json!({}))?);
+            build::find_component(list, &id, &old)?;
+            old.spec.wall_at(point)
+        }
+        .ok_or_else(|| refused("wall", "The picked face is the case's underside: pick a wall or the top, or choose the wall.".into()))?,
         (None, None) => {
             let names: Vec<String> = Wall::ALL.iter().map(|w| w.name().to_string()).collect();
             return Err(refused(
@@ -261,7 +278,11 @@ fn opening(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     let mut openings = old.openings.clone();
     openings.push(new);
     let plan = old.spec.openings_plan(&openings)?;
-    let mut reply = rebuild_and_store(host, &mut store, &id, &old, old.spec, openings, old.next_opening + 1, &plan, raw)?;
+    let list = match listed {
+        Some(list) => list,
+        None => host.run("component.list", json!({}))?,
+    };
+    let mut reply = rebuild_and_store(host, &mut store, &id, &old, old.spec, openings, old.next_opening + 1, &plan, raw, &list)?;
     reply["opening"] = json!(new.number);
     Ok(reply)
 }
@@ -285,7 +306,8 @@ fn remove_opening(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError>
     };
     let openings: Vec<Opening> = old.openings.iter().filter(|o| u64::from(o.number) != number).copied().collect();
     let plan = old.spec.openings_plan(&openings)?;
-    let mut reply = rebuild_and_store(host, &mut store, &id, &old, old.spec, openings, old.next_opening, &plan, raw)?;
+    let list = host.run("component.list", json!({}))?;
+    let mut reply = rebuild_and_store(host, &mut store, &id, &old, old.spec, openings, old.next_opening, &plan, raw, &list)?;
     reply["removed"] = json!(number);
     Ok(reply)
 }
@@ -696,6 +718,52 @@ mod tests {
             refusal(&mut host, "opening", json!({})),
             "Choose the wall (Front, Back, Left, Right or Top), or pick a face of the case in the view."
         );
+    }
+
+    fn moved(x: f64, y: f64, z: f64) -> Value {
+        json!([[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [x, y, z, 1.0]])
+    }
+
+    /// The review's case: a sub-component moved by 30, 20, 5 and active. The case's component
+    /// is made in the design itself, its picks are world points there, and the sub-component is
+    /// active again afterwards, in its placement.
+    #[test]
+    fn a_case_made_while_a_moved_sub_component_is_active_stands_in_the_design() {
+        let mut host = FakeHost { components: vec!["Sub".into()], depth: 1, ..FakeHost::default() };
+        host.placed.insert(1, (0, moved(30.0, 20.0, 5.0)));
+        let reply = run(&mut host, "create", json!({}));
+        assert_eq!(host.all("component.create")[0]["parent"], 0);
+        assert_eq!(host.feature("c1 Base Corners")["edges"][0], json!([0.0, 0.0, 4.3]));
+        assert_eq!(host.all("component.activate").last().unwrap(), &&json!({"component": 1, "occurrence": 101, "path": [101]}));
+        assert!(!host.commands().contains(&"component.activate.parent"));
+        assert_eq!(host.depth, 1, "Sub is active again");
+        assert_eq!(reply["position"], json!({"x": 0.0, "y": 0.0}));
+    }
+
+    /// A case whose component the person moved: building it again there would fail half way,
+    /// so Edit, Add Opening (also by a picked face) and Remove Opening refuse it in words,
+    /// before anything changes.
+    #[test]
+    fn a_moved_case_is_refused_before_anything_changes() {
+        let mut host = FakeHost::default();
+        run(&mut host, "create", json!({}));
+        run(&mut host, "opening", json!({"wall": "Front", "position": 30}));
+        host.placed.insert(1, (0, moved(30.0, 20.0, 5.0)));
+        let message = "Case c1's component (c1 Case 91 x 62 x 26.6) has been moved or turned from where Casewright made it (its origin is now at X 30, Y 20, Z 5 mm), and Casewright cannot build it again there: move it back, unturned, to the design's origin to change the case, or make a new one with Create Case.";
+        let face = json!({"face": [{"type": "face", "body": "c1 Cover", "index": 4, "point": [121.0, 50.0, 20.0]}], "position": 28});
+        for (entry, params) in [
+            ("edit", json!({"wall": 2.5})),
+            ("opening", json!({"wall": "Back", "position": 30})),
+            ("opening", face),
+            ("remove-opening", json!({"opening": 1})),
+        ] {
+            let before = host.calls.len();
+            assert_eq!(refusal(&mut host, entry, params), message, "{entry}");
+            assert_eq!(host.since(before), ["storage.get", "component.list"], "{entry}");
+        }
+        // back at the origin it is built again
+        host.placed.clear();
+        run(&mut host, "edit", json!({"wall": 2.5}));
     }
 
     #[test]

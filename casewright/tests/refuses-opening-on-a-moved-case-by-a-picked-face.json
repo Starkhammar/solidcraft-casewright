@@ -1,0 +1,27 @@
+{
+  "description": "A face picked on a moved case: refused in words before the wall is read from the pick.",
+  "entry": "opening",
+  "params": {
+    "face": [
+      {
+        "type": "face",
+        "body": "c1 Cover",
+        "index": 4,
+        "point": [
+          121.0,
+          50.0,
+          20.0
+        ]
+      }
+    ],
+    "position": 28,
+    "width": 10,
+    "above": 5,
+    "height": 5
+  },
+  "design": "moved-case.sc",
+  "expect": {
+    "error": "invalid_input",
+    "message": "Case c1's component (c1 Case 91 x 62 x 26.6) has been moved or turned from where Casewright made it (its origin is now at X 30, Y 20, Z 5 mm), and Casewright cannot build it again there: move it back, unturned, to the design's origin to change the case, or make a new one with Create Case."
+  }
+}

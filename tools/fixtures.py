@@ -49,6 +49,12 @@ FIXTURES = {
         {"command": "solid.hole", "params": {"position": ["45.5 mm", "31 mm", "26.6 mm"], "diameter": "3 mm", "depth": "2 mm",
                                              "targets": ["c1 Cover"], "name": "My Vent"}},
     ]),
+    # a default case whose component the person moved by 30, 20, 5
+    "moved-case.sc": (None, [
+        run("create"),
+        {"command": "occurrence.ground", "params": {"occurrence": "c1 Case 91 x 62 x 26.6:1", "grounded": False}},
+        {"command": "occurrence.move", "params": {"occurrence": "c1 Case 91 x 62 x 26.6:1", "space": "world", "translate": [30, 20, 5]}},
+    ]),
     # a default case in a design whose unit is the inch
     "inch-case.sc": ("inch-design.sc", [run("create")]),
 }

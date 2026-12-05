@@ -62,6 +62,21 @@ WITH_OPENINGS = {
     ], False),
 }
 
+# Commands run before Create Case, for a case made in a design that is not empty.
+BEFORE = {
+    # the review's case: a sub-component moved by 30, 20, 5 and active (the case is made in the
+    # design itself and stands at the origin; a hole by a picked face follows)
+    "made while a moved sub-component is active": [
+        {"command": "component.create", "params": {"name": "Sub", "grounded": False}},
+        {"command": "occurrence.move", "params": {"occurrence": "Sub:1", "space": "world", "translate": [30, 20, 5]}},
+        {"command": "component.activate", "params": {"component": "Sub"}},
+    ],
+}
+WITH_OPENINGS["made while a moved sub-component is active"] = ({}, [
+    ("opening", {"face": [{"type": "face", "body": "c1 Cover", "index": 4, "point": [91.0, 30.0, 15.0]}],
+                 "position": 28, "width": 10, "above": 5, "height": 5}),
+], False)
+
 # The Raspberry Pi 4 B as blocks, in the board's own frame (x along its length from the corner
 # the holes are measured from, y across, z up from the board's top surface), from the maker's
 # drawing and DXF (docs: catalogue data, raspberry-pi-4b). Where the maker gives no depth or
@@ -123,7 +138,8 @@ def check(name, params, steps, with_model, approved):
     run = lambda entry, p: {"command": "plugin.run", "params": {
         "path": PLUGIN, "approval": approved, "entry": entry, "preview": False, "params": p}}
     sideways = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]
-    script = [run("create", params)] + [run(entry, p) for entry, p in steps]
+    before = BEFORE.get(name, [])
+    script = before + [run("create", params)] + [run(entry, p) for entry, p in steps]
     script += [
         {"command": "inspect.measure", "params": {}},
         {"command": "inspect.clearance", "params": {"bodies": ["c1 Base"], "against": ["c1 Cover"]}},
@@ -142,11 +158,12 @@ def check(name, params, steps, with_model, approved):
         sweeps.append(sweep([0, 0, 1], 25.0, model, 0.25))
     script += sweeps
     out = subprocess.run(["solidcraft-cli", "run", "-", "--results"], input=json.dumps(script), capture_output=True, text=True)
-    first = 1 + len(steps)
+    first = len(before) + 1 + len(steps)
     try:
         results = json.loads(out.stdout)
         results = results["results"] if isinstance(results, dict) else results
         bodies = [b["name"] for b in results[first]["bodies"]]
+        corners = {b["name"]: b["bbox"]["min"] for b in results[first]["bodies"]}
         overlaps = results[first + 1]["overlaps"]
         tail = results[-len(sweeps):]
         contact = [r["pairs"][0]["first_contact"] if r["pairs"] else None for r in tail[:6]]
@@ -155,6 +172,9 @@ def check(name, params, steps, with_model, approved):
     faults = []
     if sorted(bodies) != ["c1 Base", "c1 Cover"]:
         faults.append(f"the case is not one base and one cover: {bodies}")
+    at = corners.get("c1 Base", [None, None])
+    if at[0] is None or abs(at[0] - params.get("pos_x", 0)) > 1e-6 or abs(at[1] - params.get("pos_y", 0)) > 1e-6:
+        faults.append(f"the base does not stand at its position: its corner is at {at}")
     if overlaps:
         faults.append(f"base and cover overlap: {json.dumps(overlaps)[:200]}")
     for direction, at in zip(("+X", "-X", "+Y", "-Y"), contact[:4]):
