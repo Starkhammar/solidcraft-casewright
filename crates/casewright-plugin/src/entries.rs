@@ -456,7 +456,7 @@ fn edit(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
         Some((_, _, own)) if !own.is_empty() && spec.layout(&openings.iter().filter(|o| !own.contains(&o.number)).copied().collect::<Vec<_>>()).is_ok() => {
             board_refusal(&r, &spec, own)
         }
-        _ => edit_refusal(&r, &openings),
+        _ => edit_refusal(&r, &spec, &openings),
     })?;
     let spec = spec.growth_kept();
     let list = host.run("component.list", json!({}))?;
@@ -564,7 +564,7 @@ fn board_refusal(refusal: &Refusal, spec: &CaseSpec, own: &[u32]) -> EntryError 
 /// An opening's refusal as Edit Case gives it: Edit has no opening fields, so what it asks for
 /// is what Edit can change (a Room above the board, when that would do) or to take the
 /// opening away first.
-fn edit_refusal(refusal: &Refusal, openings: &[Opening]) -> EntryError {
+fn edit_refusal(refusal: &Refusal, spec: &CaseSpec, openings: &[Opening]) -> EntryError {
     let (head, alternatives) = refusal.message.rsplit_once(": use ").unwrap_or((refusal.message.trim_end_matches('.'), ""));
     let head = head.split(": move ").next().unwrap_or(head);
     let numbers: Vec<String> = openings
@@ -572,6 +572,18 @@ fn edit_refusal(refusal: &Refusal, openings: &[Opening]) -> EntryError {
         .filter(|o| refusal.message.contains(&format!("pening {} ", o.number)) || refusal.message.contains(&format!("{} on ", o.number)))
         .map(|o| o.number.to_string())
         .collect();
+    // no opening named: the refusal is not an opening's (the tenth review: a Custom case without
+    // openings given the ItsyBitsy was told to remove "the openings named"); a board of the
+    // catalogue's holes are not the person's to change in Edit Case
+    if numbers.is_empty() {
+        return EntryError::Refused(match spec.board {
+            Some(board) if refusal.field == case_math::field::HOLE_LIST_KEY => Refusal {
+                field: case_math::catalogue::BOARD_KEY,
+                message: format!("{head}: the {} cannot be held this way with the case's other sizes; choose {} to change its numbers, or keep the board.", board.name, board.custom_from()),
+            },
+            _ => refusal.clone(),
+        });
+    }
     let which = if numbers.len() == 1 { format!("opening {}", numbers[0]) } else { "the openings named".to_string() };
     let room = alternatives.trim_end_matches('.').split(", or ").find(|a| a.contains("Room above the board"));
     let (field, message) = match room {
@@ -1186,6 +1198,18 @@ mod tests {
 
     /// Create Case with a board of the catalogue: its fields from the board, an opening for each
     /// connector, all in the one run; every board within the host calls of a run.
+    /// A refusal that names no opening is not told as an opening's (the tenth review: a Custom
+    /// case without openings given the ItsyBitsy in Edit Case was told to remove "the openings
+    /// named").
+    #[test]
+    fn an_edit_refused_for_no_opening_names_none() {
+        let mut host = FakeHost::default();
+        execute(&mut host, "create", &json!({})).expect("the case builds");
+        let message = refusal(&mut host, "edit", json!({"case": "c1", "board": "Adafruit ItsyBitsy (size and holes)"}));
+        assert!(!message.contains("openings named") && !message.contains("Remove Opening"), "{message}");
+        assert!(message.contains("choose Custom (from Adafruit ItsyBitsy)"), "{message}");
+    }
+
     #[test]
     fn a_board_from_the_catalogue_comes_with_its_openings() {
         let mut host = FakeHost::default();
