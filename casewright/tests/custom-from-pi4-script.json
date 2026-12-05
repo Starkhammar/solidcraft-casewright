@@ -1,0 +1,74 @@
+{
+  "description": "A script that names Custom (from Raspberry Pi 4 Model B) and a longer board: the case starts from the Pi 4s holes, thickness and hole size, 90 long (the review of 2026-12-05, N2).",
+  "entry": "create",
+  "params": {
+    "board": "Custom (from Raspberry Pi 4 Model B)",
+    "board_length": 90
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board": "Custom (from Raspberry Pi 4 Model B)",
+        "case": "c1",
+        "component": "c1 Case 96 x 62 x 26.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "Custom (from Raspberry Pi 4 Model B): the board's fields are yours, and the case has no ready-made openings, header rows or parts of the Raspberry Pi 4 Model B; Add Opening offers its connectors by name, placed as on the Raspberry Pi 4 Model B."
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 96.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 16648.657548,
+          "cover": 23166.063041
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 16648.657548,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -4.693117523512557e-15
+            ],
+            "max": [
+              96.0,
+              62.0,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 23166.063041,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              96.0,
+              62.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

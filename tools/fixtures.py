@@ -92,6 +92,8 @@ FIXTURES = {
     "no-holes-clearance-10.sc": (None, [run("create", {"holes": "none", "clearance": 10})]),
     "narrow-no-holes-clearance-10.sc": (None, [run("create", {"holes": "none", "clearance": 10, "board_length": 21.2, "board_width": 59.86}),
                                                run("opening", {"wall": "Left", "position": 30, "width": 8, "above": 4, "height": 4})]),
+    # the review of 2026-12-05 (N3): a case started from the Pi 4, none of its connectors open
+    "custom-from-pi4.sc": (None, [run("create", {"board": "Custom (from Raspberry Pi 4 Model B)"})]),
     # a default case whose base and cover the person removed (solid.remove), its component kept
     "bodies-removed.sc": (None, [run("create"), {"command": "solid.remove", "params": {"bodies": ["c1 Base", "c1 Cover"]}}]),
     # a default case tilted 30 degrees about X, and grounded there

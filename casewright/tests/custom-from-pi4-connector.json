@@ -1,0 +1,84 @@
+{
+  "description": "A case started from the Pi 4 with none of its connectors open takes its Ethernet opening by name: the hook tries every connector of the board (the review of 2026-12-05, N3).",
+  "entry": "opening",
+  "design": "custom-from-pi4.sc",
+  "params": {
+    "connector": "Ethernet RJ45"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
+        "opening": 1,
+        "openings": [
+          {
+            "above": -0.5,
+            "height": 14.5,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 45.75,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 17.01
+          }
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15843.160548,
+          "cover": 21803.861048
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15843.160548,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -4.693117523512557e-15
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.100000000000001
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 21803.861048,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              91.00000000000003,
+              62.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

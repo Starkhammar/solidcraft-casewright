@@ -93,15 +93,31 @@ fn opening_patches(reply: &mut Map<String, Value>, values: &Value, case: &Stored
         Some(b) => {
             let mut offered = vec![OWN];
             let mut open = Vec::new();
+            let mut refused = Vec::new();
+            // only a connector whose opening builds as it is: the case laid out with it
+            let kept = kept_growth(spec, &case.openings);
             for name in connector_choices().into_iter().skip(1) {
                 let Some(o) = b.opening_of(name, 0, thickness) else { continue };
                 let same = |h: &&Opening| h.wall == o.wall && (h.position - o.position).abs() < 0.01 && (h.width - o.width).abs() < 0.01 && (h.above - o.above).abs() < 0.01;
-                match case.openings.iter().find(same) {
-                    Some(have) => open.push(format!("{name} (opening {})", have.number)),
-                    None => offered.push(name),
+                if let Some(have) = case.openings.iter().find(same) {
+                    open.push(format!("{name} (opening {})", have.number));
+                    continue;
+                }
+                let mut with = case.openings.clone();
+                with.push(Opening { number: case.next_opening, ..o });
+                match kept.layout(&with) {
+                    Ok(_) => offered.push(name),
+                    Err(r) => refused.push(format!("{name}: {}", first_sentence(&r.message))),
                 }
             }
-            let hint = if open.is_empty() { format!("The connectors of the {}.", b.name) } else { format!("The connectors of the {}; already open: {}.", b.name, open.join(", ")) };
+            let mut hint = format!("The connectors of the {}", b.name);
+            if !open.is_empty() {
+                hint += &format!("; already open: {}", open.join(", "));
+            }
+            if !refused.is_empty() {
+                hint += &format!("; not offered: {}", refused.join(" · "));
+            }
+            hint += ".";
             let mut connector = json!({"choices": offered, "hint": cut(&hint)});
             let asked = values.get(CONNECTOR_KEY).and_then(Value::as_str);
             if asked.is_some_and(|a| !offered.contains(&a)) {
@@ -655,6 +671,27 @@ mod tests {
                 let reply = update_fields("create", &json!({"board": board.id, "addon": addon}), &json!(null));
                 check_reply(&reply);
                 assert!(!reply["room_above"]["hint"].as_str().unwrap().contains("use"), "{} {addon}: {}", board.id, reply["room_above"]);
+            }
+        }
+    }
+
+    /// The review of 2026-12-05, N3: only connectors whose opening builds are offered; the
+    /// others are named with the reason.
+    #[test]
+    fn add_opening_offers_only_connectors_that_build() {
+        for given in [json!({"board": "Custom (from Raspberry Pi 4 Model B)", "board_length": 70, "holes": "none"}), json!({"board": "Custom (from Raspberry Pi 4 Model B)"})] {
+            let mut host = FakeHost::default();
+            crate::entries::execute(&mut host, "create", &given).unwrap();
+            let stored = storage(&mut host);
+            let reply = update_fields("opening", &json!({}), &stored);
+            let offered: Vec<String> = reply["connector"]["choices"].as_array().unwrap().iter().map(|c| c.as_str().unwrap().to_string()).collect();
+            assert!(offered.len() > 1, "{given}: {}", reply["connector"]);
+            for name in offered.iter().skip(1) {
+                let mut h2 = host.clone();
+                assert!(crate::entries::execute(&mut h2, "opening", &json!({"connector": name})).is_ok(), "{given}: {name}");
+            }
+            if offered.len() < 9 {
+                assert!(reply["connector"]["hint"].as_str().unwrap().contains("not offered: "), "{}", reply["connector"]);
             }
         }
     }

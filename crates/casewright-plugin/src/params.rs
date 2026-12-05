@@ -20,7 +20,17 @@ pub fn fields_of<'a>(raw: &'a Value, entry: &str) -> Result<&'a Map<String, Valu
 /// does not know are left alone.
 pub fn read_case(raw: &Value) -> Result<CaseSpec, Refusal> {
     fields_of(raw, "Create Case")?;
-    read_case_over(raw, &CaseSpec::default())
+    read_case_over(raw, &start_of(raw))
+}
+
+/// What Create Case starts from: the defaults, or for "Custom (from <board>)" the board's own
+/// values (outline, holes, thickness, screw), each then the person's to change (the review of
+/// 2026-12-05, N2: a script that named it got the defaults).
+pub fn start_of(raw: &Value) -> CaseSpec {
+    match raw.get(BOARD_KEY).and_then(Value::as_str).and_then(Board::find_from) {
+        Some(board) => CaseSpec { board: None, from: Some(board), ..CaseSpec { board: Some(board), ..CaseSpec::default() }.board_applied() },
+        None => CaseSpec::default(),
+    }
 }
 
 /// A case's fields laid over `stored`: a field left out (or null) keeps its stored value.
@@ -302,6 +312,11 @@ mod tests {
         let spec = CaseSpec { screw: Screw::M2, ..CaseSpec::default() }.with(&WALL, 2.31).with(&POS_X, -12.5).with(&BOARD_LENGTH, 51.0);
         assert_eq!(read_case(&case_params(&spec)), Ok(spec));
         assert_eq!(case_params(&CaseSpec::default())["board_screw"], "M2.5");
+        // "Custom (from X)" in a script starts from X's fields; what is given is laid over them
+        let from = read_case(&json!({"board": "Custom (from Raspberry Pi 4 Model B)", "board_length": 90})).unwrap();
+        assert_eq!((from.board_length(), from.board_width(), from.kind, from.from.map(|b| b.id)), (90.0, 56.0, HoleKind::List, Some("raspberry-pi-4b")));
+        assert_eq!(from.list.text(), "3.5, 3.5; 61.5, 3.5; 3.5, 52.5; 61.5, 52.5");
+        assert_eq!(from.hole_diameter(), 2.7);
         assert_eq!(case_params(&CaseSpec::default()).as_object().unwrap().len(), FIELDS.len() + 8);
         let vented = CaseSpec { vents: Some(Wall::Top), ..spec };
         assert_eq!(case_params(&vented)["vents"], "Top");
@@ -319,7 +334,9 @@ mod tests {
         let from = CaseSpec { from: Board::find("raspberry-pi-5"), ..CaseSpec::default() };
         assert_eq!(case_params(&from)["board"], "Custom (from Raspberry Pi 5)");
         assert_eq!(read_case(&case_params(&from)), Ok(from));
-        assert_eq!(read_case(&json!({"board": "Custom (from raspberry-pi-5)"})), Ok(from));
+        // named alone, it starts from the board's own fields
+        let named = read_case(&json!({"board": "Custom (from raspberry-pi-5)"})).unwrap();
+        assert_eq!((named.from, named.board_thickness(), named.hole_diameter(), named.kind), (from.from, 1.34, 2.7, HoleKind::List));
         assert_eq!(read_case_over(&json!({"board": "Custom"}), &from).unwrap().from, None);
         assert_eq!(
             read_case(&json!({"board": "Custom (from Pi 9)"})).unwrap_err().message,
