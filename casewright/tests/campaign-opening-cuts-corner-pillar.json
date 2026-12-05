@@ -1,0 +1,19 @@
+{
+  "description": "The ninth review's campaigns: No board whose extra room at the Front holds the corner columns; an opening on the Front over a corner pillar is refused naming the opening and its places (it was refused with \"growing there no longer holds the cover\").",
+  "entry": "opening",
+  "design": "campaign-no-board-extra-front.sc",
+  "params": {
+    "above": -8.5,
+    "height": 5.04,
+    "position": 7.59,
+    "rounding": 0.0,
+    "shape": "rectangle",
+    "wall": "Front",
+    "width": 9.59,
+    "case": "c1"
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Opening 1 on the Front wall would cut the corner pillar that touches the wall from 0 to 5.5 mm: use a position along the wall of 10.32 to 98.17 mm, or a lower edge of 0 mm or more above the board."
+  }
+}

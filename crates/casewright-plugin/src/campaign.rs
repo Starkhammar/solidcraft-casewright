@@ -252,10 +252,10 @@ fn catalogue_campaign() {
         let offered = laid.vents_offered(&openings);
         if !offered.is_empty() && rng.chance(35) {
             let place = offered[(rng.next() % offered.len() as u64) as usize];
-            spec.vents = Some(place);
-            if spec.layout(&openings).is_err() {
-                continue;
-            }
+            // as Create Case does: the growth decided with the vents (decided without them, a
+            // wall the vents then moved it to was taken for openings, the ninth review)
+            let Ok((with_vents, _)) = CaseSpec { vents: Some(place), ..asked.settled().expect("settled above") }.layout(&openings) else { continue };
+            spec = with_vents.growth_kept();
             given["vents"] = json!(place.name());
         }
         let mut extra = Vec::new();

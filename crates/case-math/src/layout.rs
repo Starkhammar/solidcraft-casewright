@@ -118,7 +118,12 @@ impl CaseSpec {
                 });
             }
         }
-        let spec = self.arranged(openings)?;
+        self.arranged(openings)?.with_openings_planned(openings)
+    }
+
+    /// The vents' slots and the plan of every opening, on a case arranged (`arranged`).
+    fn with_openings_planned(self, openings: &[Opening]) -> Result<(CaseSpec, Plan), Refusal> {
+        let spec = self;
         let slots = match self.vents {
             Some(wall) => {
                 let slots = spec.vent_slots(wall, openings, crate::opening::MOST_SLOTS);
@@ -175,10 +180,17 @@ impl CaseSpec {
         let spec = CaseSpec { layout: Layout::default(), ..*self };
         // the way of holding the cover depends on which walls have openings only, not on where
         // along them they are: so a refusal's places along a wall are the case's own
-        let Some(chosen) = spec.with_corner_columns(&spec.opened(openings), openings) else {
+        let Some((chosen, held)) = spec.with_corner_columns(&spec.opened(openings), openings) else {
             return Err(spec.no_room_for_corner_columns(openings));
         };
-        if chosen.board_screws() >= 2 || chosen.no_board {
+        chosen.board_held(openings, held)
+    }
+
+    /// A way of holding the cover chosen (`with_corner_columns`), with the pressers and ledges
+    /// placed for these openings (`held`: they already are).
+    fn board_held(self, openings: &[Opening], held: bool) -> Result<CaseSpec, Refusal> {
+        let chosen = self;
+        if held || chosen.board_screws() >= 2 || chosen.no_board {
             return Ok(chosen);
         }
         if let Some(laid) = chosen.supports_placed(openings) {
@@ -213,8 +225,15 @@ impl CaseSpec {
 
     /// The case as laid out for these openings with its growth kept: Grow at set to the walls
     /// it grew at (none when it did not grow).
+    ///
+    /// The walls are those of the way of holding the cover (`Layout::mask`), the walls it grew
+    /// at by nothing included (their extra room holds the columns): kept as the walls it grew
+    /// by more than nothing, the way with the columns where they were was no longer among
+    /// Grow at's, and the next opening was refused with "growing there no longer holds the
+    /// cover" (the ninth review's campaigns).
     pub fn growth_kept(&self) -> CaseSpec {
-        let mask = self.grown_mask();
+        let columns = self.layout.corner_columns.iter().any(|&c| c);
+        let mask = if columns && self.layout.mask != 0 { self.layout.mask } else { self.grown_mask() };
         CaseSpec { grow_at: (mask != 0).then_some(mask), ..*self }
     }
 
@@ -227,12 +246,16 @@ impl CaseSpec {
             return Vec::new();
         }
         let mut masks: Vec<u8> = Vec::new();
-        for spec in free.corner_candidates(&free.opened(openings)) {
-            let mask = spec.grown_mask();
-            if masks.contains(&mask) {
+        let mut tried: Vec<u8> = Vec::new();
+        // each way is asked whether it works only when its Grow at is tried (`first_way`)
+        let ways: Vec<CaseSpec> = free.corner_candidates(&free.opened(openings));
+        for spec in ways.iter() {
+            let mask = spec.layout.mask;
+            if tried.contains(&mask) {
                 continue;
             }
-            if (CaseSpec { grow_at: Some(mask), layout: Layout::default(), ..*self }).layout(openings).is_ok() {
+            tried.push(mask);
+            if self.lays_out_growing_at(mask, &ways, openings) {
                 masks.push(mask);
             }
         }
@@ -243,23 +266,42 @@ impl CaseSpec {
         grow_choices().into_iter().filter(|c| c == GROW_AUTOMATIC || names.contains(c)).collect()
     }
 
+    /// Whether the case lays out with Grow at `mask`, as `layout` would with it, from the ways
+    /// of holding the cover worked out once (`ways`, of the case with Grow at automatic): Grow
+    /// at's choices are each such a layout, and working the ways out again for each was most of
+    /// the dialog hook's fuel (the ninth review).
+    fn lays_out_growing_at(&self, mask: u8, ways: &[CaseSpec], openings: &[Opening]) -> bool {
+        let spec = CaseSpec { grow_at: Some(mask), layout: Layout::default(), ..*self };
+        if let Some(wall) = spec.vents {
+            if WALLS.iter().any(|(w, named)| *named == wall && mask & (1 << w) != 0 && !spec.extra_holds_columns(*w)) {
+                return false;
+            }
+        }
+        let mine: Vec<CaseSpec> = ways.iter().filter(|w| w.layout.mask == mask).map(|w| CaseSpec { grow_at: Some(mask), ..*w }).collect();
+        let Some((chosen, held)) = spec.first_way(&mine, openings) else { return false };
+        chosen.board_held(openings, held).and_then(|held| held.with_openings_planned(openings)).is_ok()
+    }
+
     /// The walls that have openings.
     fn opened(&self, openings: &[Opening]) -> [bool; 4] {
         WALLS.map(|(_, wall)| openings.iter().any(|o| o.wall == wall) || self.vents == Some(wall))
     }
 
-    /// The case with the fewest corner columns that hold the cover, and the least growth for
-    /// them at walls without openings; none when no way does.
     /// Whether the extra room at a wall is at least what the case would grow there for corner
     /// columns: they stand in it, and the wall does not grow.
     pub fn extra_holds_columns(&self, wall: usize) -> bool {
         self.extra(wall) > 0.0 && self.extra(wall) + 1e-9 >= self.corner_column_place().1
     }
 
-    fn with_corner_columns(&self, opened: &[bool; 4], openings: &[Opening]) -> Option<CaseSpec> {
-        // a way that grows (by nothing) at a wall with openings whose extra room holds the
-        // columns only if those openings keep clear of the columns' corner blocks: asked lazily,
-        // in order, as each costs a plan of openings
+    /// The case with the fewest corner columns that hold the cover, and the least growth for
+    /// them at walls without openings; none when no way does.
+    fn with_corner_columns(&self, opened: &[bool; 4], openings: &[Opening]) -> Option<(CaseSpec, bool)> {
+        self.first_way(&self.corner_candidates(opened), openings)
+    }
+
+    /// Of ways of holding the cover in order (`corner_candidates`), the one taken, and whether
+    /// its pressers are already placed for these openings (`board_held` then keeps them).
+    fn first_way(&self, candidates: &[CaseSpec], openings: &[Opening]) -> Option<(CaseSpec, bool)> {
         let clear = |spec: &CaseSpec| {
             let on_free: Vec<Opening> = openings
                 .iter()
@@ -268,15 +310,47 @@ impl CaseSpec {
                 .collect();
             on_free.is_empty() || spec.openings_plan(&on_free).is_ok()
         };
-        let candidates: Vec<CaseSpec> = self.corner_candidates(opened);
-        // for a board on pressers, the first way that leaves them room (asked one by one, in
-        // order: placing them is the costly part); else the first way
-        if self.board_screws() < 2 && !self.no_board {
-            if let Some(roomy) = candidates.iter().find(|spec| clear(spec) && spec.supports_placed(&[]).is_some()) {
-                return Some(*roomy);
+        // for a board on pressers, the first way that leaves them room without openings (asked
+        // one by one, in order: placing them is the costly part); else the first way. Its
+        // pressers are then placed with the openings and kept, for `board_held` (the ninth
+        // review's fuel); a way without room for them without openings has none with them.
+        // Ways that differ only in walls grown by nothing (their extra room holds the columns)
+        // stand alike: one found not to hold the cover, or without room for the pressers, is
+        // not asked again (the ninth review's campaigns: a board with no room for its pressers
+        // asked all 40 ways twice, over the dialog hook's fuel)
+        let pressers = self.board_screws() < 2 && !self.no_board;
+        let on_walls = openings.iter().any(|o| o.wall != Wall::Top);
+        let mut failed: Vec<([bool; 4], [f64; 4])> = Vec::new();
+        let mut first: Option<CaseSpec> = None;
+        for spec in candidates {
+            let alike = (spec.layout.corner_columns, spec.layout.grow);
+            if failed.contains(&alike) {
+                continue;
             }
+            if !spec.way_works() {
+                failed.push(alike);
+                continue;
+            }
+            if !clear(spec) {
+                continue;
+            }
+            if !pressers {
+                return Some((*spec, false));
+            }
+            first.get_or_insert(*spec);
+            let Some(roomy) = spec.supports_placed(&[]) else {
+                failed.push(alike);
+                continue;
+            };
+            if !on_walls {
+                return Some((roomy, true));
+            }
+            return Some(match spec.supports_placed(openings) {
+                Some(held) => (held, true),
+                None => (roomy, false),
+            });
         }
-        candidates.into_iter().find(|spec| clear(spec))
+        first.map(|spec| (spec, false))
     }
 
     /// The ways of holding the cover, best first: none added when the holes hold it; else the
@@ -320,9 +394,6 @@ impl CaseSpec {
                     continue;
                 }
                 let spec = CaseSpec { layout, ..*self };
-                if !spec.cover_held() || !spec.corner_columns_clear() {
-                    continue;
-                }
                 let added = hundredths(spec.inside_length() * spec.inside_width() - area);
                 // on a wall with openings only when nothing else holds the cover
                 // (a wall whose extra room holds the columns does not grow: no matter; the
@@ -340,6 +411,13 @@ impl CaseSpec {
         }
         found.sort_by_key(|a| a.0);
         found.into_iter().map(|(_, spec)| spec).collect()
+    }
+
+    /// Whether a way of `corner_candidates` holds the cover with its columns clear of the rest:
+    /// asked of the ways in order only as far as needed (asked of every way, it was most of a
+    /// layout's cost, the ninth review: the dialog hook ran out of fuel).
+    fn way_works(&self) -> bool {
+        self.cover_held() && self.corner_columns_clear()
     }
 
     /// Whether the corner columns and their pillars keep clear of the holes' standoffs, columns
@@ -400,6 +478,16 @@ impl CaseSpec {
             let grown = grow_name(mask);
             let on = openings.iter().find(|o| WALLS.iter().any(|(w, wall)| mask & (1 << w) != 0 && !self.extra_holds_columns(*w) && *wall == o.wall));
             let walls = if mask.count_ones() == 1 { "wall" } else { "walls" };
+            // an opening on a wall whose extra room holds the columns, in the way of their
+            // corner blocks: its own refusal, with the places it has (the ninth review's
+            // campaigns: "growing there no longer holds the cover" did not say which opening)
+            if on.is_none() {
+                let spec = CaseSpec { layout: Layout::default(), ..*self };
+                let way = spec.corner_candidates(&spec.opened(openings)).into_iter().find(|w| w.way_works());
+                if let Some(Err(why)) = way.map(|w| w.openings_plan(openings)) {
+                    return why;
+                }
+            }
             let (field, message) = match on {
                 Some(o) => {
                     let elsewhere = if free.layout(openings).is_ok() {
@@ -498,10 +586,10 @@ impl CaseSpec {
             .collect()
     }
 
-    /// What of the case's own parts a presser and ledge on a wall must keep clear of, as spans
-    /// along the wall from the board's corner.
-    fn part_blocks(&self, wall: usize) -> Vec<(f64, f64)> {
-        let strip = self.support_rect(wall, 0.0, self.support_reach_at(wall));
+    /// The case's own parts a presser and ledge keep clear of, as rectangles (worked out once
+    /// for the four walls: the dialog hook places pressers for many trials, the eighth review's
+    /// fuel).
+    fn part_rects(&self) -> Vec<Rect> {
         let (bx, by) = self.board_corner();
         let mut parts: Vec<Rect> = self.pillar_rects().into_iter().map(|(_, r)| r).collect();
         parts.extend(self.hold_rects());
@@ -518,6 +606,13 @@ impl CaseSpec {
         for z in self.rows() {
             parts.push(Rect { x0: bx + z.x0, x1: bx + z.x1, y0: by + z.y0, y1: by + z.y1 });
         }
+        parts
+    }
+
+    /// Of these parts, the spans along `wall` its pressers and ledges keep clear of.
+    fn blocks_of(&self, parts: &[Rect], wall: usize) -> Vec<(f64, f64)> {
+        let strip = self.support_rect(wall, 0.0, self.support_reach_at(wall));
+        let (bx, by) = self.board_corner();
         let mut blocked = Vec::new();
         for r in parts {
             if wall == LEFT || wall == RIGHT {
@@ -531,9 +626,10 @@ impl CaseSpec {
         blocked
     }
 
-    /// The case's own parts on each wall (Front, Back, Left, Right), worked out once.
-    fn all_part_blocks(&self) -> [Vec<(f64, f64)>; 4] {
-        [self.part_blocks(FRONT), self.part_blocks(BACK), self.part_blocks(LEFT), self.part_blocks(RIGHT)]
+    /// The case's own parts on each wall (Front, Back, Left, Right), each wall's worked out
+    /// when first asked for.
+    fn all_part_blocks(&self) -> PartBlocks {
+        PartBlocks { rects: self.part_rects(), walls: Default::default() }
     }
 
     /// The centres on an end wall, each as near its nominal place as it can stand, among spans
@@ -555,13 +651,13 @@ impl CaseSpec {
     /// The pressers and ledges for these openings: each end on its end wall, or when that has
     /// no room (or the end is an overhang) on the long walls near it; none when an end finds
     /// no room either way.
-    fn supports_among(&self, parts: &[Vec<(f64, f64)>; 4], openings: &[Opening]) -> Option<Layout> {
+    fn supports_among(&self, parts: &PartBlocks, openings: &[Opening]) -> Option<Layout> {
         let mut layout = Layout { supports: [[None; 2]; 2], sides: [None; 2], ..self.layout };
         let h = SUPPORT_WIDTH / 2.0;
         let mut on_sides: Vec<(f64, f64)> = Vec::new();
         for (end, wall) in [(0, LEFT), (1, RIGHT)] {
             if !(end == 1 && self.overhang() > 0.0) {
-                let mut blocked = parts[wall].clone();
+                let mut blocked = parts.on(self, wall).clone();
                 blocked.extend(self.opening_blocks(wall, openings));
                 if let Some(placed) = self.place_among(&blocked) {
                     for (i, u) in placed.into_iter().enumerate() {
@@ -572,7 +668,7 @@ impl CaseSpec {
             }
             let mut blocked = on_sides.clone();
             for side in [FRONT, BACK] {
-                blocked.extend(parts[side].iter().copied());
+                blocked.extend(parts.on(self, side).iter().copied());
                 blocked.extend(self.opening_blocks(side, openings));
             }
             let (nominal, (lo, hi)) = self.side_bounds(end);
@@ -631,7 +727,9 @@ impl CaseSpec {
         if spans.is_empty() {
             return false;
         }
-        if self.board_screws() >= 2 || o.wall == Wall::Top {
+        // (no board has no pressers: the campaigns of the ninth review, Add Opening's hook
+        // tried every place of a No board case against pressers it has not, over its fuel)
+        if self.board_screws() >= 2 || self.no_board || o.wall == Wall::Top {
             return true;
         }
         let others: Vec<Opening> = openings.iter().filter(|p| p.number != o.number).copied().collect();
@@ -654,11 +752,45 @@ impl CaseSpec {
         if samples.iter().any(|&k| clear(k)) {
             return true;
         }
+        // An opening in an end wall moves only that end's pressers (the other end and the long
+        // walls do not see it): when that end can be held from the long walls, any place does;
+        // else a place does where the end wall keeps room for its pressers, asked of the end
+        // wall alone (the campaigns of the ninth review: asked with every presser at every
+        // quarter millimetre, Add Opening's hook ran over its fuel)
+        let end = match wall {
+            LEFT => Some(0),
+            RIGHT => Some(1),
+            _ => None,
+        };
+        if let Some(end) = end {
+            let span = self.board_width();
+            let blocker = Opening { position: span / 2.0, width: span + 2.0 * self.margin(FRONT) + 2.0 * self.margin(BACK) + 20.0, ..*o };
+            let mut with = others.clone();
+            with.push(blocker);
+            if self.supports_among(&parts, &with).is_some() {
+                return true;
+            }
+            if end == 1 && self.overhang() > 0.0 {
+                return false;
+            }
+            let own = parts.on(self, wall);
+            let mut with = others.clone();
+            with.push(*o);
+            let last = with.len() - 1;
+            return samples.iter().any(|&k| {
+                with[last] = Opening { position: k as f64 / 100.0, ..*o };
+                let mut blocked = own.clone();
+                blocked.extend(self.opening_blocks(wall, &with));
+                self.place_among(&blocked).is_some()
+            });
+        }
         !self.support_filter(o, openings, spans, false).is_empty()
     }
 
     pub(crate) fn support_filter(&self, o: &Opening, openings: &[Opening], spans: &[(f64, f64)], across: bool) -> Vec<(f64, f64)> {
-        if self.board_screws() >= 2 || o.wall == Wall::Top {
+        // (no board has no pressers: the campaigns of the ninth review, Add Opening's hook
+        // tried every place of a No board case against pressers it has not, over its fuel)
+        if self.board_screws() >= 2 || self.no_board || o.wall == Wall::Top {
             return spans.to_vec();
         }
         let parts = self.all_part_blocks();
@@ -1251,6 +1383,68 @@ pub(crate) mod tests {
     }
 }
 #[cfg(test)]
+mod ninth_review_tests {
+    use super::*;
+    use crate::field::*;
+    use crate::opening::Shape;
+
+    /// The boards on pressers, with their own openings and extra room: `wall_fits`' quick answer
+    /// for an end wall (asked of that wall alone) is the one the full search gives (the ninth
+    /// review's campaigns: the full search ran Add Opening's hook out of fuel).
+    #[test]
+    fn an_end_wall_fits_as_its_places_say_with_other_openings() {
+        let mut checked = 0;
+        for b in crate::catalogue::BOARDS {
+            for pins in b.pins_offered() {
+                for extra in [0.0, 12.0] {
+                    let spec = CaseSpec { board: Some(b), pins, ..CaseSpec::default() }.board_applied();
+                    let spec = spec.with(&STANDOFF_HEIGHT, spec.standoff_height().max(spec.standoff_needed())).with(&EXTRA_FRONT, extra);
+                    let Ok(spec) = spec.settled() else { continue };
+                    if spec.board_screws() >= 2 {
+                        continue;
+                    }
+                    let own = b.openings(spec.board_thickness());
+                    let Ok((laid, _)) = spec.layout(&own) else { continue };
+                    for wall in [Wall::Left, Wall::Right] {
+                        for (width, above) in [(3.0, 0.0), (6.0, 2.0), (12.0, -2.0), (30.0, 1.0)] {
+                            let o = Opening { number: 90, wall, shape: Shape::Rectangle, width, height: 3.0, position: 5.0, above, ..Opening::default() };
+                            let Ok(o) = o.settled() else { continue };
+                            let mut all = own.clone();
+                            all.push(o);
+                            assert_eq!(laid.wall_fits(&o, &all), !laid.wall_places(&o, &all).is_empty(), "{} {pins:?} {extra} {wall:?} {width}", b.id);
+                            checked += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(checked > 40, "{checked}");
+    }
+
+    /// The growth kept is the way's walls, those grown by nothing (extra room holds the columns)
+    /// included: laid out again with it, the case keeps its corner columns (the ninth review's
+    /// campaigns: kept as the walls grown by more than nothing, the next opening was refused
+    /// with "growing there no longer holds the cover").
+    #[test]
+    fn the_growth_kept_keeps_the_way() {
+        let mut checked = 0;
+        for (l, w) in [(57.29, 81.07), (108.49, 60.93), (55.51, 21.55)] {
+            for (f, e) in [(&EXTRA_FRONT, 10.0), (&EXTRA_BACK, 11.0), (&EXTRA_LEFT, 12.0), (&EXTRA_RIGHT, 19.0)] {
+                let spec = CaseSpec { no_board: true, kind: HoleKind::None, ..CaseSpec::default() }.with(&BOARD_LENGTH, l).with(&BOARD_WIDTH, w).with(f, e);
+                let Ok(spec) = spec.settled() else { continue };
+                let Ok((laid, _)) = spec.layout(&[]) else { continue };
+                let kept = laid.growth_kept();
+                let Ok((again, _)) = CaseSpec { layout: Layout::default(), ..kept }.layout(&[]) else { panic!("{l} {w} {} {e}: refused with its growth kept", f.key) };
+                assert_eq!(again.layout.corner_columns, laid.layout.corner_columns, "{l} {w} {} {e}", f.key);
+                assert_eq!(again.layout.grow, laid.layout.grow, "{l} {w} {} {e}", f.key);
+                checked += 1;
+            }
+        }
+        assert!(checked >= 8, "{checked}");
+    }
+}
+
+#[cfg(test)]
 mod extra_room_tests {
     use super::*;
     use crate::field::*;
@@ -1285,4 +1479,17 @@ mod extra_room_tests {
 /// Whether a corner column stands by this wall (FRONT, BACK, LEFT, RIGHT).
 fn grown_for_columns(spec: &CaseSpec, wall: usize) -> bool {
     (0..4).any(|i| spec.layout.corner_columns[i] && [if i & 1 == 1 { RIGHT } else { LEFT }, if i & 2 == 2 { BACK } else { FRONT }].contains(&wall))
+}
+
+/// The case's own parts a presser and ledge keep clear of, and their spans on each wall as
+/// asked for (`CaseSpec::supports_among`).
+struct PartBlocks {
+    rects: Vec<Rect>,
+    walls: [std::cell::OnceCell<Vec<(f64, f64)>>; 4],
+}
+
+impl PartBlocks {
+    fn on(&self, spec: &CaseSpec, wall: usize) -> &Vec<(f64, f64)> {
+        self.walls[wall].get_or_init(|| spec.blocks_of(&self.rects, wall))
+    }
 }

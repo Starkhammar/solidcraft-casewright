@@ -45,6 +45,7 @@ fn cut(text: &str) -> String {
 /// takes a default the hook gives as the value of a script's run (a case moved by 30, 20, 5 got
 /// its opening in the Top that way, the picked point read as the case's own).
 pub fn update_fields(entry: &str, values: &Value, storage: &Value) -> Value {
+    TRIALS.with(|t| t.borrow_mut().clear());
     let mut reply = Map::new();
     let found = if entry == "create" { None } else { Store::read(storage).ok().and_then(|store| find_case(&store, values).ok()) };
     if let Some((id, case, _)) = &found {
@@ -206,7 +207,25 @@ fn works(spec: &CaseSpec, openings: &[case_math::Opening], lay_out: bool) -> Res
     laid_out(spec, openings, lay_out).map_err(|r| r.message)
 }
 
+type Trial = (CaseSpec, Vec<case_math::Opening>, bool, Result<CaseSpec, Refusal>);
+
+thread_local! {
+    /// The trials of one run of the hook: the same case is often tried twice (a header choice
+    /// and the live line, Grow at's automatic), and a layout of a board on pressers is dear in
+    /// fuel (the ninth review: Edit Case to the Pico ran out of the hook's 10 million).
+    static TRIALS: std::cell::RefCell<Vec<Trial>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 fn laid_out(spec: &CaseSpec, openings: &[case_math::Opening], lay_out: bool) -> Result<CaseSpec, Refusal> {
+    if let Some(found) = TRIALS.with(|t| t.borrow().iter().find(|(s, o, l, _)| s == spec && o.as_slice() == openings && *l == lay_out).map(|(_, _, _, r)| r.clone())) {
+        return found;
+    }
+    let result = lay_out_once(spec, openings, lay_out);
+    TRIALS.with(|t| t.borrow_mut().push((*spec, openings.to_vec(), lay_out, result.clone())));
+    result
+}
+
+fn lay_out_once(spec: &CaseSpec, openings: &[case_math::Opening], lay_out: bool) -> Result<CaseSpec, Refusal> {
     let spec = spec.with(&field::STANDOFF_HEIGHT, spec.standoff_height().max(spec.board_applied().standoff_needed()));
     let settled = spec.settled()?;
     if lay_out {

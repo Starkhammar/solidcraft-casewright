@@ -1,0 +1,114 @@
+{
+  "description": "The ninth review's campaigns: the ItsyBitsy with a fan or heatsink and extra room; with headers its pressers find no room in any of the 40 ways of holding the cover, and the hook asked every way for each header choice (over 10 million fuel). Ways that stand alike are asked once; the hook needs about 8.1 million.",
+  "entry": "create",
+  "params": {
+    "addon": "fan or heatsink",
+    "addon_height": 22.65,
+    "board": "Adafruit ItsyBitsy (size and holes)",
+    "clearance": 2.26,
+    "extra_back": 9.82,
+    "extra_front": 0.83,
+    "extra_left": 6.0,
+    "floor": 1.79,
+    "headers": "none",
+    "room_above": 11.22,
+    "standoff_height": 10.59,
+    "vents": "Top"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board": "Adafruit ItsyBitsy (size and holes)",
+        "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
+          "x": 10.26,
+          "y": 5.09,
+          "z": 12.38
+        },
+        "case": "c1",
+        "component": "c1 Case 50.08 x 36.95 x 39.13",
+        "cover": "c1 Cover",
+        "notes": [
+          "Room above the board raised from 11.22 to 23.15 mm for the fan or heatsink and the board's openings: the case is 39.13 mm high outside.",
+          "The maker of the Adafruit ItsyBitsy gives no board thickness: the case takes 1.6 mm; measure yours and edit the case if it differs.",
+          "The cover is held by columns in the case's back left and back right corners, with M2.5 screws from below through the base's corners, since the board has no holes. They stand in the extra room at the Back and Left walls.",
+          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Front and Back walls at 3.5 mm along and on the Right wall at 3.5 and 14.28 mm across from the board's corner.",
+          "Pressers and ledges were moved from their places (3.5 mm from the board's corners on the end walls) to keep clear of openings, columns or standoffs: those of the Left end to the Front and Back walls at 3.5 mm."
+        ],
+        "openings": [
+          {
+            "above": -2.4,
+            "height": 7.5,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 8.89,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Left",
+            "width": 11.0
+          }
+        ],
+        "outside": {
+          "height": 39.13,
+          "length": 50.08,
+          "width": 36.95
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "vents": {
+          "apart": 2.0,
+          "lie": "across the board",
+          "place": "Top",
+          "slot_width": 2.0,
+          "slots": 6
+        },
+        "volume_mm3": {
+          "base": 10295.815421,
+          "cover": 13906.045694
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 10295.815421,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              -3.909925242257567e-14
+            ],
+            "max": [
+              50.08,
+              36.95,
+              15.48
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 13906.045694,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              13.98
+            ],
+            "max": [
+              50.08,
+              36.95,
+              39.129999999999995
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

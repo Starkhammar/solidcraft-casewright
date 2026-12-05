@@ -19,7 +19,7 @@
         "component": "c1 Case 46.3 x 37.4 x 26.6",
         "cover": "c1 Cover",
         "notes": [
-          "The cover is held by a column in the case's front left corner, with M2 screws from below through the base's corners, since the board's holes give no two columns 17.15 mm or more apart along it. It stands in the extra room at the Left wall."
+          "The cover is held by a column in the case's back left corner, with M2 screws from below through the base's corners, since the board's holes give no two columns 17.15 mm or more apart along it. It stands in the extra room at the Back and Left walls."
         ],
         "opening": 3,
         "openings": [
@@ -83,7 +83,7 @@
             "min": [
               -5.551115123125783e-17,
               -5.551115123125783e-17,
-              -1.6744347256641704e-15
+              -1.674434725664171e-15
             ],
             "max": [
               46.3,

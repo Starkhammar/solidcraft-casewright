@@ -42,7 +42,7 @@ hook-check: build
     mkdir -p $pkg/tests
     cp casewright/casewright.wasm $pkg/
     jq '.runtime.limits.fuel = 6666666' casewright/plugin.json > $pkg/plugin.json
-    for case in mega-2560 catalogue-pi4-hat edit-own-feature-refused own-feature-refused pi4-remove-opening opening-no-holes-clearance-10 opening-narrow-no-holes-clearance-10 custom-from-pi4-connector edit-no-board-to-pi4 manual-close-with-no-page; do
+    for case in mega-2560 catalogue-pi4-hat edit-own-feature-refused own-feature-refused pi4-remove-opening opening-no-holes-clearance-10 opening-narrow-no-holes-clearance-10 custom-from-pi4-connector edit-no-board-to-pi4 edit-to-custom-from-pico-hook edit-to-custom-from-nano-every-hook edit-to-nano-every-hook manual-close-with-no-page; do
         cp casewright/tests/$case.json $pkg/tests/
         design=$(jq -r '.design // empty' casewright/tests/$case.json)
         if [ -n "$design" ]; then cp casewright/tests/$design $pkg/tests/; fi

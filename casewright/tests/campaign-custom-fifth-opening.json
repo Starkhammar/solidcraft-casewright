@@ -1,0 +1,157 @@
+{
+  "description": "The ninth review's campaigns: a fifth opening on a board of your own on pressers. Add Opening's hook tried each place on the end walls against every presser (over 10 million fuel); now an end wall is asked alone, and the case is laid out once with its growth kept.",
+  "entry": "opening",
+  "design": "campaign-custom-four-openings.sc",
+  "params": {
+    "above": 2.81,
+    "height": 4.68,
+    "position": 68.88,
+    "rounding": 2.34,
+    "shape": "slot",
+    "wall": "Front",
+    "width": 26.4,
+    "case": "c1"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
+          "x": -11.67,
+          "y": 68.02,
+          "z": 6.68
+        },
+        "case": "c1",
+        "component": "c1 Case 124.36 x 69.85 x 36.66",
+        "cover": "c1 Cover",
+        "merged": [
+          {
+            "openings": [
+              3,
+              4,
+              5
+            ],
+            "wall": "Front"
+          }
+        ],
+        "notes": [
+          "The cover is held by columns in the case's front left and front right corners, with M2 screws from below through the base's corners, since the board has no holes. They stand in the extra room at the Front wall.",
+          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 11.06 and 40.14 mm across and on the Right wall at 3.5 and 40.14 mm across from the board's corner.",
+          "Pressers and ledges were moved from their places (3.5 mm from the board's corners on the end walls) to keep clear of openings, columns or standoffs: 11.06 mm on the Left wall.",
+          "Openings 3, 4 and 5 on the Front wall are cut as one notch 47.99 mm wide: the legs of wall between them would be under 4 mm."
+        ],
+        "opening": 5,
+        "openings": [
+          {
+            "above": 4.76,
+            "height": 5.16,
+            "made": "hole in the cover",
+            "number": 1,
+            "position": 111.84,
+            "rounding": 2.58,
+            "shape": "round",
+            "wall": "Back",
+            "width": 5.16
+          },
+          {
+            "above": 3.52,
+            "height": 7.92,
+            "made": "notch in the cover",
+            "number": 2,
+            "position": 5.09,
+            "rounding": 3.96,
+            "shape": "round",
+            "wall": "Left",
+            "width": 7.92
+          },
+          {
+            "above": -0.71,
+            "height": 14.79,
+            "made": "notch in base and cover",
+            "number": 3,
+            "position": 82.78,
+            "rounding": 2.05,
+            "shape": "rounded rectangle",
+            "wall": "Front",
+            "width": 7.41
+          },
+          {
+            "above": 0.62,
+            "height": 7.7,
+            "made": "notch in base and cover",
+            "number": 4,
+            "position": 93.31,
+            "rounding": 3.85,
+            "shape": "slot",
+            "wall": "Front",
+            "width": 20.71
+          },
+          {
+            "above": 2.81,
+            "height": 4.68,
+            "made": "notch in base and cover",
+            "number": 5,
+            "position": 68.88,
+            "rounding": 2.34,
+            "shape": "slot",
+            "wall": "Front",
+            "width": 26.4
+          }
+        ],
+        "outside": {
+          "height": 36.66,
+          "length": 124.36,
+          "width": 69.85
+        },
+        "position": {
+          "x": -16.01,
+          "y": 46.15
+        },
+        "volume_mm3": {
+          "base": 26198.63763,
+          "cover": 37441.642016
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 26198.63763,
+          "bbox": {
+            "min": [
+              -16.01,
+              46.15,
+              -2.009321670796998e-14
+            ],
+            "max": [
+              108.35,
+              116.0,
+              9.78
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 37441.642016,
+          "bbox": {
+            "min": [
+              -16.01,
+              46.14999999999999,
+              8.28
+            ],
+            "max": [
+              108.35,
+              116.00000000000003,
+              36.66
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

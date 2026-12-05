@@ -789,10 +789,17 @@ impl CaseSpec {
                 message: format!("A case takes at most {MOST} openings; this would be number {own}: remove one first."),
             });
         }
+        // nothing to cut, nothing to refuse (the walls' facts are dear in the dialog hook's fuel)
+        if openings.is_empty() {
+            return Ok(Plan::default());
+        }
         let mut plan = Plan::default();
         let mut made: Vec<(u32, Made)> = Vec::new();
         for wall in [Wall::Front, Wall::Back, Wall::Left, Wall::Right] {
             let mut groups = Vec::new();
+            if !openings.iter().any(|o| o.wall == wall) {
+                continue;
+            }
             let facts = self.facts(wall);
             for o in openings.iter().filter(|o| o.wall == wall) {
                 self.fits_wall(o, &facts, openings)?;

@@ -1,0 +1,126 @@
+{
+  "description": "The ninth review's campaigns: the QT Py with a fan or heatsink, headers down and extra room. Its board is short enough that the posts under its two ends meet; the base's volume counted them twice (3.9 mm\u00b3 more than the base has). The model's volumes are checked against the reply's.",
+  "entry": "create",
+  "params": {
+    "addon": "fan or heatsink",
+    "addon_height": 4.95,
+    "board": "Adafruit QT Py (size and holes)",
+    "clearance": 2.12,
+    "corner_radius": 0.0,
+    "extra_back": 5.29,
+    "extra_left": 3.56,
+    "floor": 1.81,
+    "headers": "down",
+    "pos_x": -16.05,
+    "pos_y": -52.27,
+    "standoff_height": 11.57,
+    "top": 2.13,
+    "vents": "Front"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board": "Adafruit QT Py (size and holes)",
+        "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
+          "x": -8.37,
+          "y": -48.15,
+          "z": 13.38
+        },
+        "case": "c1",
+        "component": "c1 Case 32.5 x 31.97 x 33.11",
+        "cover": "c1 Cover",
+        "notes": [
+          "The maker of the Adafruit QT Py gives no board thickness: the case takes 1.6 mm; measure yours and edit the case if it differs.",
+          "The cover is held by columns in the case's back left and back right corners, with M2.5 screws from below through the base's corners, since the board has no holes. For them, the case is 0.66 mm larger at the Back wall. They stand in the extra room at the Left wall.",
+          "The board's Left end is held by a pad from the cover's top that ends 0.2 mm above the part at 2, 8.89 mm on the board (3.2 mm high), and a post under the board at 9 mm along: the pin rows along its long edges leave no room for pressers there.",
+          "The board's Right end is held by a pad from the cover's top that ends 0.2 mm above the part at 18.7, 7.01 mm on the board (4.5 mm high), and a post under the board at 11.7 mm along: the pin rows along its long edges leave no room for pressers there."
+        ],
+        "openings": [
+          {
+            "above": -1.9,
+            "height": 7.0,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 8.89,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Left",
+            "width": 12.5
+          },
+          {
+            "above": -1.0,
+            "height": 6.5,
+            "made": "notch in base and cover",
+            "number": 2,
+            "position": 7.01,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 8.1
+          }
+        ],
+        "outside": {
+          "height": 33.11,
+          "length": 32.5,
+          "width": 31.97
+        },
+        "position": {
+          "x": -16.05,
+          "y": -52.27
+        },
+        "vents": {
+          "apart": 2.0,
+          "lie": "up the wall",
+          "place": "Front",
+          "slot_width": 2.0,
+          "slots": 3
+        },
+        "volume_mm3": {
+          "base": 6783.068799,
+          "cover": 6537.831961
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 6783.068799,
+          "bbox": {
+            "min": [
+              -16.05,
+              -52.27,
+              -9.608279651950137e-15
+            ],
+            "max": [
+              16.45,
+              -20.300000000000004,
+              16.480000000000004
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 6537.831961,
+          "bbox": {
+            "min": [
+              -16.05,
+              -52.27,
+              14.98
+            ],
+            "max": [
+              16.45,
+              -20.300000000000004,
+              33.11
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

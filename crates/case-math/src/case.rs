@@ -93,6 +93,13 @@ pub struct Rect {
 }
 
 impl Rect {
+    /// The area two rectangles share (0 when they do not meet).
+    pub fn overlap_area(&self, other: &Rect) -> f64 {
+        let w = self.x1.min(other.x1) - self.x0.max(other.x0);
+        let h = self.y1.min(other.y1) - self.y0.max(other.y0);
+        if w > 0.0 && h > 0.0 { w * h } else { 0.0 }
+    }
+
     /// Whether two rectangles come nearer than `gap` to each other.
     pub fn near(&self, other: &Rect, gap: f64) -> bool {
         hundredths(self.x0) < hundredths(other.x1 + gap)
@@ -980,7 +987,12 @@ impl CaseSpec {
         for (wall, _) in self.supports() {
             volume += self.support_reach_at(wall) * SUPPORT_WIDTH * self.standoff_height();
         }
-        volume += self.press_rects().len() as f64 * PAD * PAD * self.standoff_height();
+        // the posts, as one where they meet (on a board as short as the QT Py the two ends'
+        // posts overlap: counted twice, the reply said 1.7 to 3.9 mm³ more than the base has,
+        // the ninth review's campaigns)
+        let posts: Vec<Rect> = self.press_rects().into_iter().map(|(_, _, post)| post).collect();
+        let shared: f64 = posts.iter().enumerate().flat_map(|(i, a)| posts[i + 1..].iter().map(move |b| a.overlap_area(b))).sum();
+        volume += (posts.len() as f64 * PAD * PAD - shared) * self.standoff_height();
         volume += self.stop_rects().iter().map(|(_, r)| (r.x1 - r.x0) * (r.y1 - r.y0)).sum::<f64>() * (self.split() - self.floor());
         volume
     }
@@ -1011,7 +1023,10 @@ impl CaseSpec {
         }
         let column_volume: f64 =
             columns.iter().map(|c| circle(screw.column) * self.length_of(c) - circle(screw.pilot) * self.pilot_of(c)).sum();
-        let pad: f64 = self.press_rects().iter().map(|(_, foot, _)| PAD * PAD * (self.ceiling() - foot)).sum();
+        let pads = self.press_rects();
+        // two pads that meet are one where they share (as the posts in the base)
+        let shared: f64 = pads.iter().enumerate().flat_map(|(i, (a, fa, _))| pads[i + 1..].iter().map(move |(b, fb, _)| a.overlap_area(b) * (self.ceiling() - fa.max(*fb)))).sum();
+        let pad: f64 = pads.iter().map(|(_, foot, _)| PAD * PAD * (self.ceiling() - foot)).sum::<f64>() - shared;
         let pressers: f64 = self
             .supports()
             .iter()
@@ -1739,6 +1754,23 @@ pub const SUPPORT_HOLD: f64 = 1.0;
 mod tests {
     use super::*;
     use crate::field::*;
+
+    /// The QT Py is short enough that the posts under its two ends meet: the base's volume
+    /// counts them once where they do (the ninth review's campaigns: 1.7 to 3.9 mm³ too much).
+    #[test]
+    fn posts_that_meet_count_once() {
+        let b: &'static crate::catalogue::Board = crate::catalogue::BOARDS.iter().find(|b| b.name.contains("QT Py")).expect("the QT Py");
+        let spec = CaseSpec { board: Some(b), ..case() }.board_applied().settled().unwrap();
+        let (laid, _) = spec.layout(&b.openings(spec.board_thickness())).unwrap();
+        let posts: Vec<Rect> = laid.press_rects().into_iter().map(|(_, _, p)| p).collect();
+        assert_eq!(posts.len(), 2);
+        let shared = posts[0].overlap_area(&posts[1]);
+        assert!(shared > 0.3, "{shared}");
+        let apart = CaseSpec { layout: Layout { press: [true, false], ..laid.layout }, ..laid }.base_volume()
+            + CaseSpec { layout: Layout { press: [false, true], ..laid.layout }, ..laid }.base_volume()
+            - CaseSpec { layout: Layout { press: [false, false], ..laid.layout }, ..laid }.base_volume();
+        assert!((apart - laid.base_volume() - shared * laid.standoff_height()).abs() < 1e-9, "{apart} {}", laid.base_volume());
+    }
 
     fn case() -> CaseSpec {
         CaseSpec::default()
