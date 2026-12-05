@@ -253,6 +253,35 @@ mod tests {
         assert!(refusals > 10_000 && checked > 50_000, "{refusals} refusals, {checked} values");
     }
 
+    /// The review (N1): a value far outside a field's own range was told that range, though the
+    /// other fields narrowed it. For cases the rules take, each field set far below and far
+    /// above its range: refused for that field, and every value suggested is not refused for
+    /// it again.
+    #[test]
+    fn a_far_out_value_of_any_field_is_told_the_range_the_other_fields_leave() {
+        let mut rng = Rng::new(5122026);
+        let (mut cases, mut checked) = (0, 0);
+        while cases < 5_000 {
+            let Ok(spec) = random_case(&mut rng).settled() else { continue };
+            cases += 1;
+            for f in &FIELDS {
+                for far in [f.min - 1000.0, f.max + 1000.0] {
+                    let refusal = spec.with(f, far).settled().expect_err("far out of range");
+                    assert_eq!(refusal.field, f.key, "{far}: {}", refusal.message);
+                    assert_eq!(upside_down(&refusal.message), None, "{}", refusal.message);
+                    let ranges = suggested(&refusal.message).expect("a range");
+                    for value in tries(&mut rng, &ranges) {
+                        checked += 1;
+                        if let Err(again) = spec.with(f, value).settled() {
+                            assert_ne!(again.field, f.key, "{}\n  {value} gives: {}\n  case: {spec:?}", refusal.message, again.message);
+                        }
+                    }
+                }
+            }
+        }
+        assert!(checked > 100_000, "{checked} values");
+    }
+
     /// Every case the rules take is laid out without openings: the cover held by two columns
     /// half the board's length apart, the board by two screws or by pressers and ledges.
     #[test]
@@ -321,7 +350,7 @@ mod tests {
     #[test]
     fn every_value_an_opening_refusal_suggests_is_accepted_for_its_field() {
         let mut rng = Rng::new(5122026);
-        let (mut refusals, mut checked) = (0, 0);
+        let (mut refusals, mut checked, mut rooms) = (0, 0, 0);
         let mut cases = 0;
         while cases < 6_000 {
             let Ok(spec) = random_case(&mut rng).settled() else { continue };
@@ -331,6 +360,13 @@ mod tests {
             let Err(refusal) = spec.layout(&openings) else { continue };
             refusals += 1;
             assert_eq!(upside_down(&refusal.message), None, "{}", refusal.message);
+            // a larger Room above the board, when offered, lets the openings be cut (N1b)
+            if let Some((_, rest)) = refusal.message.split_once("a Room above the board of at least ") {
+                let room = numbers(rest)[0];
+                let bigger = spec.with(field("room_above").unwrap(), room);
+                rooms += 1;
+                assert!(bigger.settled().and_then(|b| b.layout(&openings)).is_ok(), "{}\n  case: {spec:?}\n  openings: {openings:?}", refusal.message);
+            }
             let Some(ranges) = suggested(&refusal.message) else { continue };
             // the opening it is about: the message starts with its label
             let Some(at) = openings.iter().position(|o| {
@@ -360,6 +396,6 @@ mod tests {
                 }
             }
         }
-        assert!(refusals > 1_000 && checked > 3_000, "{refusals} refusals, {checked} values");
+        assert!(refusals > 1_000 && checked > 3_000 && rooms > 50, "{refusals} refusals, {checked} values, {rooms} rooms");
     }
 }

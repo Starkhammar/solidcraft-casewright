@@ -32,25 +32,28 @@ pub const HOLE_OFFSET_ACROSS: Field = field(6, "hole_offset_across", "First hole
 /// Micro's 1.2) no board screw goes through: the standoff carries a locating pin instead. The
 /// default takes any board screw offered (an M3 clearance hole, as on the Arduino boards).
 pub const HOLE_DIAMETER: Field = field(7, "hole_diameter", "Board hole diameter", 1.0, 6.0, 3.2);
-pub const STANDOFF_HEIGHT: Field = field(8, "standoff_height", "Standoff height", 1.0, 50.0, 5.0);
-pub const ROOM_ABOVE: Field = field(9, "room_above", "Room above the board", 5.0, 300.0, 16.0);
-pub const CLEARANCE: Field = field(10, "clearance", "Clearance round the board", 0.2, 10.0, 1.0);
+/// The part of the board's length at its far (Right) end that nothing may press on, such as an
+/// ESP32 module's antenna past the board: pressers hold that end from the long sides inside it.
+pub const OVERHANG: Field = field(8, "overhang", "Overhang at the far end", 0.0, 30.0, 0.0);
+pub const STANDOFF_HEIGHT: Field = field(9, "standoff_height", "Standoff height", 1.0, 50.0, 5.0);
+pub const ROOM_ABOVE: Field = field(10, "room_above", "Room above the board", 5.0, 300.0, 16.0);
+pub const CLEARANCE: Field = field(11, "clearance", "Clearance round the board", 0.2, 10.0, 1.0);
 /// The joint needs 1.6 mm of wall and the gap (see `CaseSpec::settled`), so with the smallest
 /// gap the thinnest wall is 1.7.
-pub const WALL: Field = field(11, "wall", "Wall", 1.7, 10.0, 2.0);
-pub const FLOOR: Field = field(12, "floor", "Floor", 0.8, 10.0, 2.0);
-pub const TOP: Field = field(13, "top", "Top", 0.8, 10.0, 2.0);
+pub const WALL: Field = field(12, "wall", "Wall", 1.7, 10.0, 2.0);
+pub const FLOOR: Field = field(13, "floor", "Floor", 0.8, 10.0, 2.0);
+pub const TOP: Field = field(14, "top", "Top", 0.8, 10.0, 2.0);
 pub const CORNER_RADIUS: Field = Field {
     range_note: ", and no more than the outline and the screw columns leave room for",
-    ..field(14, "corner_radius", "Outside corner radius", 0.0, 50.0, 3.0)
+    ..field(15, "corner_radius", "Outside corner radius", 0.0, 50.0, 3.0)
 };
-pub const JOINT_GAP: Field = field(15, "joint_gap", "Joint gap", 0.1, 0.5, 0.2);
-pub const POS_X: Field = field(16, "pos_x", "Position X", -10000.0, 10000.0, 0.0);
-pub const POS_Y: Field = field(17, "pos_y", "Position Y", -10000.0, 10000.0, 0.0);
+pub const JOINT_GAP: Field = field(16, "joint_gap", "Joint gap", 0.1, 0.5, 0.2);
+pub const POS_X: Field = field(17, "pos_x", "Position X", -10000.0, 10000.0, 0.0);
+pub const POS_Y: Field = field(18, "pos_y", "Position Y", -10000.0, 10000.0, 0.0);
 
 /// The number fields, in the order they are checked in (the dialog's order; the board screw,
 /// which is a choice, stands between the hole fields and the standoff height there).
-pub const FIELDS: [Field; 18] = [
+pub const FIELDS: [Field; 19] = [
     BOARD_LENGTH,
     BOARD_WIDTH,
     BOARD_THICKNESS,
@@ -59,6 +62,7 @@ pub const FIELDS: [Field; 18] = [
     HOLE_OFFSET_ALONG,
     HOLE_OFFSET_ACROSS,
     HOLE_DIAMETER,
+    OVERHANG,
     STANDOFF_HEIGHT,
     ROOM_ABOVE,
     CLEARANCE,
@@ -187,6 +191,7 @@ mod tests {
                 ("hole_offset_along", 3.5),
                 ("hole_offset_across", 3.5),
                 ("hole_diameter", 3.2),
+                ("overhang", 0.0),
                 ("standoff_height", 5.0),
                 ("room_above", 16.0),
                 ("clearance", 1.0),

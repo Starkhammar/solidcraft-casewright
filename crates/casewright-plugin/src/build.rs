@@ -8,7 +8,7 @@ use crate::entries::EntryError;
 use crate::host::{Host, HostError};
 use crate::placement::Design;
 use crate::store::StoredCase;
-use case_math::case::{Column, GROOVE_DEPTH, LEFT, LIP_HEIGHT};
+use case_math::case::{Column, FRONT, GROOVE_DEPTH, LEFT, LIP_HEIGHT, RIGHT};
 use case_math::opening::{Part, Plan, Tool};
 use case_math::{CaseSpec, Fix, Rect, Refusal};
 use serde_json::{json, Value};
@@ -302,10 +302,11 @@ fn cover(host: &mut dyn Host, id: &str, spec: &CaseSpec) -> Result<String, HostE
     let gap = spec.joint_gap();
     for (k, (wall, u)) in spec.supports().into_iter().enumerate() {
         let rect = spec.support_rect(wall, u, spec.support_reach_at(wall));
-        let (rib, strip) = if wall == LEFT {
-            (Rect { x0: rect.x0 + gap, ..rect }, Rect { x1: rect.x0 + gap, ..rect })
-        } else {
-            (Rect { x1: rect.x1 - gap, ..rect }, Rect { x0: rect.x1 - gap, ..rect })
+        let (rib, strip) = match wall {
+            LEFT => (Rect { x0: rect.x0 + gap, ..rect }, Rect { x1: rect.x0 + gap, ..rect }),
+            RIGHT => (Rect { x1: rect.x1 - gap, ..rect }, Rect { x0: rect.x1 - gap, ..rect }),
+            FRONT => (Rect { y0: rect.y0 + gap, ..rect }, Rect { y1: rect.y0 + gap, ..rect }),
+            _ => (Rect { y1: rect.y1 - gap, ..rect }, Rect { y0: rect.y1 - gap, ..rect }),
         };
         box_join(host, &body, &rib, spec.column_foot(), spec.ceiling(), format!("{part} Presser {}", k + 1))?;
         box_join(host, &body, &strip, spec.web_bottom(), spec.ceiling(), format!("{part} Presser {} Strip", k + 1))?;

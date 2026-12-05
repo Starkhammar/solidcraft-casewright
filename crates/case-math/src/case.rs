@@ -202,6 +202,10 @@ pub struct Layout {
     /// The pressers in the cover, each with a ledge under it in the base, on the Left and the
     /// Right wall: the centre along the wall, from the board's corner.
     pub supports: [[Option<f64>; 2]; 2],
+    /// For each end of the board (Left, Right), when its end wall has no room for them or the
+    /// end is an overhang nothing may press on: a presser and ledge on the Front and on the Back
+    /// wall instead, their centre along the board from its corner.
+    pub sides: [Option<f64>; 2],
 }
 
 /// One column's place as the rules see it, in the frame of its own corner: the origin at the
@@ -325,6 +329,7 @@ impl CaseSpec {
         hole_spacing_along => HOLE_SPACING_ALONG, hole_spacing_across => HOLE_SPACING_ACROSS,
         hole_offset_along => HOLE_OFFSET_ALONG, hole_offset_across => HOLE_OFFSET_ACROSS,
         hole_diameter => HOLE_DIAMETER,
+        overhang => OVERHANG,
         standoff_height => STANDOFF_HEIGHT, room_above => ROOM_ABOVE, clearance => CLEARANCE,
         wall => WALL, floor => FLOOR, top => TOP, corner_radius => CORNER_RADIUS, joint_gap => JOINT_GAP,
         pos_x => POS_X, pos_y => POS_Y,
@@ -787,12 +792,16 @@ impl CaseSpec {
         self.margin(wall) + SUPPORT_HOLD + self.clearance()
     }
 
-    /// The pressers and ledges: the wall (`LEFT` or `RIGHT`) and the centre along it.
+    /// The pressers and ledges: the wall and the centre along it from the board's corner.
     pub fn supports(&self) -> Vec<(usize, f64)> {
         let mut out = Vec::new();
-        for (side, wall) in [(0, LEFT), (1, RIGHT)] {
-            for u in self.layout.supports[side].iter().flatten() {
+        for (end, wall) in [(0, LEFT), (1, RIGHT)] {
+            for u in self.layout.supports[end].iter().flatten() {
                 out.push((wall, *u));
+            }
+            if let Some(x) = self.layout.sides[end] {
+                out.push((FRONT, x));
+                out.push((BACK, x));
             }
         }
         out
@@ -801,12 +810,13 @@ impl CaseSpec {
     /// A support's box on the ground, from its wall's inside to its reach.
     pub fn support_rect(&self, wall: usize, u: f64, reach: f64) -> Rect {
         let inside = self.inside();
-        let (_, by) = self.board_corner();
-        let (y0, y1) = (by + u - SUPPORT_WIDTH / 2.0, by + u + SUPPORT_WIDTH / 2.0);
-        if wall == LEFT {
-            Rect { x0: inside.x0, x1: inside.x0 + reach, y0, y1 }
-        } else {
-            Rect { x0: inside.x1 - reach, x1: inside.x1, y0, y1 }
+        let (bx, by) = self.board_corner();
+        let h = SUPPORT_WIDTH / 2.0;
+        match wall {
+            LEFT => Rect { x0: inside.x0, x1: inside.x0 + reach, y0: by + u - h, y1: by + u + h },
+            RIGHT => Rect { x0: inside.x1 - reach, x1: inside.x1, y0: by + u - h, y1: by + u + h },
+            FRONT => Rect { x0: bx + u - h, x1: bx + u + h, y0: inside.y0, y1: inside.y0 + reach },
+            _ => Rect { x0: bx + u - h, x1: bx + u + h, y0: inside.y1 - reach, y1: inside.y1 },
         }
     }
 
@@ -926,14 +936,28 @@ impl CaseSpec {
                 // Out of its own range: if the nearest value in it is refused too, by the rules
                 // that tie it to the other fields, their range is the one to give (a spacing of
                 // 395 on a 400 board, told 8 to 390, was refused again at 390).
+                // Either end may be narrowed (a wall of 1.7 is too thin for a gap of 0.32), so
+                // the nearest end is asked first, then the other; the board hole's range has a
+                // gap in it (pins under 2 mm, screws from their size up).
                 let value = spec.value(field);
                 if value.is_finite() {
                     let nearest = value.clamp(field.min, field.max);
-                    if let Err(again) = spec.with(field, nearest).settled() {
-                        if again.field == field.key {
-                            let wrong = if value < field.min { "too small" } else { "too large" };
-                            let (_, range) = again.message.rsplit_once(": use ").expect("a refusal gives a range");
-                            return Err(field.refuse(value, wrong, range.trim_end_matches('.')));
+                    let other = if nearest == field.min { field.max } else { field.min };
+                    // and a board hole of 2 mm, between the pins' sizes and the screws'
+                    let between = if field.key == field::HOLE_DIAMETER.key { vec![PIN_BELOW] } else { vec![] };
+                    // the radius's range is found by trying radii (the holes' rules may refuse
+                    // the largest one first)
+                    if field.key == field::CORNER_RADIUS.key {
+                        let wrong = if value < field.min { "too small" } else { "too large" };
+                        return Err(field.refuse(value, wrong, &radius_range(spec.largest_corner_radius())));
+                    }
+                    for end in [nearest, other].into_iter().chain(between) {
+                        if let Err(again) = spec.with(field, end).settled() {
+                            if again.field == field.key {
+                                let wrong = if value < field.min { "too small" } else { "too large" };
+                                let (_, range) = again.message.rsplit_once(": use ").expect("a refusal gives a range");
+                                return Err(field.refuse(value, wrong, range.trim_end_matches('.')));
+                            }
                         }
                     }
                 }
@@ -941,6 +965,16 @@ impl CaseSpec {
             }
         }
         let name = spec.screw.name();
+
+        // An overhang the pressers stand just inside of, no further in than the board's middle.
+        let longest_overhang = step_down(spec.board_length() / 2.0 - SUPPORT_WIDTH / 2.0 - 0.5);
+        if hundredths(spec.overhang()) > hundredths(longest_overhang) {
+            return Err(field::OVERHANG.refuse(
+                spec.overhang(),
+                &format!("too large for a board {} mm long (the pressers stand inside it, in the board's far half)", shown(spec.board_length())),
+                &range_text(0.0, longest_overhang.max(0.0)),
+            ));
+        }
 
         // The joint: the lip and the cover's wall beside the groove share what the gap leaves
         // of the wall, and each needs two lines of a 0.4 mm nozzle. A printing rule: SolidCraft
@@ -987,6 +1021,19 @@ impl CaseSpec {
             ));
         }
 
+        // A radius larger than the outline allows is told first: what holds a column in a
+        // corner depends on the radius, so the holes' rules would be refused for it instead.
+        let radius = spec.corner_radius();
+        if 2 * hundredths(radius) > hundredths(spec.outside_length().min(spec.outside_width())) {
+            let (side, name) =
+                if spec.outside_width() <= spec.outside_length() { (spec.outside_width(), "width") } else { (spec.outside_length(), "length") };
+            return Err(field::CORNER_RADIUS.refuse(
+                radius,
+                &format!("too large for the {} mm outside {name}", shown(side)),
+                &radius_range(spec.largest_corner_radius()),
+            ));
+        }
+
         match spec.kind {
             HoleKind::Pattern => spec.pattern_rules()?,
             HoleKind::List => spec.list_rules()?,
@@ -995,7 +1042,6 @@ impl CaseSpec {
 
         // The corner radius: 0 or a real round, and no more than the outline and the columns
         // leave room for.
-        let radius = spec.corner_radius();
         if hundredths(radius) != 0 {
             // the largest radius is found by trying each step, so only for a refusal's message
             if hundredths(radius) < hundredths(field::SMALLEST_RADIUS) {
@@ -1382,6 +1428,8 @@ mod tests {
             ("hole_diameter", 0.99, "Board hole diameter 0.99 mm is too small: use 1 to 6 mm."),
             ("hole_diameter", 6.01, "Board hole diameter 6.01 mm is too large: use 1 to 6 mm."),
             ("standoff_height", 0.99, "Standoff height 0.99 mm is too small: use 1 to 50 mm."),
+            ("overhang", -0.01, "Overhang at the far end -0.01 mm is too small: use 0 to 30 mm."),
+            ("overhang", 30.01, "Overhang at the far end 30.01 mm is too large: use 0 to 30 mm."),
             ("standoff_height", 50.01, "Standoff height 50.01 mm is too large: use 1 to 50 mm."),
             ("room_above", 4.99, "Room above the board 4.99 mm is too small: use 5 to 300 mm."),
             ("room_above", 300.01, "Room above the board 300.01 mm is too large: use 5 to 300 mm."),
@@ -1479,7 +1527,7 @@ mod tests {
         assert_eq!((built.wall(), built.floor(), built.corner_radius(), built.pos_x()), (2.0, 2.0, 2.0, 10.0));
         // 10.004 is 10; 10.005 is 10.01 and out of range
         assert_eq!(settled(case().with(&WALL, 10.004)), Ok(()));
-        assert_eq!(message(case().with(&WALL, 10.006)), "Wall 10.01 mm is too large: use 1.7 to 10 mm.");
+        assert_eq!(message(case().with(&WALL, 10.006)), "Wall 10.01 mm is too large: use 1.8 to 10 mm.");
     }
 
     /// Printing rule, with builds at the limit: wall 1.8 with gap 0.2 and wall 1.7 with gap 0.1

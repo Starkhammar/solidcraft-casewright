@@ -61,6 +61,14 @@ fn free_centres(lo: f64, hi: f64, half: f64, blocked: &[(f64, f64)]) -> Vec<(f64
     spans
 }
 
+/// The free centre nearest `nominal` from `lo` to `hi`, none when there is none.
+fn nearest_free(lo: f64, hi: f64, half: f64, blocked: &[(f64, f64)], nominal: f64) -> Option<f64> {
+    free_centres(lo, hi, half, blocked)
+        .iter()
+        .map(|&(s0, s1)| nominal.clamp(s0, s1))
+        .min_by(|a, b| (a - nominal).abs().partial_cmp(&(b - nominal).abs()).expect("numbers"))
+}
+
 fn spans_text(spans: &[(f64, f64)]) -> String {
     let parts: Vec<String> = spans.iter().map(|&(a, b)| range_text(a, b)).collect();
     parts.join(", or ")
@@ -101,35 +109,25 @@ impl CaseSpec {
         if let Some(laid) = chosen.supports_placed(openings) {
             return Ok(laid);
         }
-        let wall = chosen.failing_wall(openings);
-        // the first opening at the ends or in the top that leaves the pressers no room
-        let named = if wall == LEFT { Wall::Left } else { Wall::Right };
-        let ends: Vec<Opening> = openings.iter().filter(|o| o.wall == named).copied().collect();
-        let free = chosen.place_supports(wall, &[]).is_some();
-        if let Some(k) = (1..=ends.len()).find(|&k| free && chosen.place_supports(wall, &ends[..k]).is_none()) {
-            return Err(chosen.no_room_for_supports(Some(&ends[k - 1]), wall, openings));
+        // the first opening that leaves the pressers no room, when without openings they have it
+        let free = chosen.supports_placed(&[]).is_some();
+        if let Some(k) = (1..=openings.len()).find(|&k| free && chosen.supports_placed(&openings[..k]).is_none()) {
+            let o = &openings[k - 1];
+            if o.wall != Wall::Top {
+                return Err(chosen.no_room_for_supports(Some(o), openings));
+            }
         }
         // else the growth that openings on the long walls asked for took the room
         match openings.iter().rev().find(|o| matches!(o.wall, Wall::Front | Wall::Back)) {
-            Some(o) => Err(Refusal {
+            Some(o) if !free => Err(Refusal {
                 field: "wall",
                 message: format!(
-                    "{} keeps the case from growing at {} for the columns in its corners, and growing elsewhere leaves the pressers and ledges on {} no room: put it on another wall, or remove it.",
+                    "{} keeps the case from growing at {} for the columns in its corners, and growing elsewhere leaves the pressers and ledges no room: put it on another wall, or remove it.",
                     o.label(),
                     o.wall.phrase(),
-                    if wall == LEFT { Wall::Left.phrase() } else { Wall::Right.phrase() }
                 ),
             }),
-            None => Err(chosen.no_room_for_supports(None, wall, openings)),
-        }
-    }
-
-    /// The end wall where a presser and ledge find no room, for these openings.
-    fn failing_wall(&self, openings: &[Opening]) -> usize {
-        if self.place_supports(LEFT, openings).is_none() {
-            LEFT
-        } else {
-            RIGHT
+            _ => Err(chosen.no_room_for_supports(None, openings)),
         }
     }
 
@@ -274,32 +272,42 @@ impl CaseSpec {
         (step_up(h.max(r - self.margin(FRONT) + h)), step_down(w - h.max(r - self.margin(BACK) + h)))
     }
 
-    /// What a presser and ledge on an end wall must keep clear of, as spans along it from the
-    /// board's corner, with the opening each is for (none for the case's own parts).
-    fn support_blocked(&self, wall: usize, openings: &[Opening]) -> Vec<(f64, f64, Option<u32>)> {
-        let mut blocked = self.opening_blocks(wall, openings);
-        blocked.extend(self.part_blocks(wall));
-        blocked
-    }
-
-    /// What the openings take from a presser and ledge on an end wall.
-    fn opening_blocks(&self, wall: usize, openings: &[Opening]) -> Vec<(f64, f64, Option<u32>)> {
-        let mut blocked = Vec::new();
-        let named = if wall == LEFT { Wall::Left } else { Wall::Right };
-        for o in openings {
-            let [u0, u1, ..] = o.extent();
-            if o.wall == named {
-                blocked.push((u0 - SUPPORT_CLEAR, u1 + SUPPORT_CLEAR, Some(o.number)));
-            }
+    /// Where on the long walls the pair that holds an end (0 Left, 1 Right) may stand, its
+    /// nominal centre and the span its centre may take: within a quarter of the board's length
+    /// from that end; at an end with an overhang, just inside it, and no further in than the
+    /// middle.
+    fn side_bounds(&self, end: usize) -> (f64, (f64, f64)) {
+        let (l, h, r) = (self.board_length(), SUPPORT_WIDTH / 2.0, self.inside_corner_radius());
+        let lo = step_up(h.max(r - self.margin(LEFT) + h));
+        let hi = step_down(l - h.max(r - self.margin(RIGHT) + h));
+        if end == 0 {
+            (rounded(SUPPORT_INSET + h), (lo, step_down(l / 4.0).min(hi)))
+        } else if self.overhang() > 0.0 {
+            let nominal = step_down(l - self.overhang() - h - SUPPORT_CLEAR);
+            (nominal, (step_up(l / 2.0).max(lo), nominal.min(hi)))
+        } else {
+            (rounded(l - SUPPORT_INSET - h), (step_up(3.0 * l / 4.0).max(lo), hi))
         }
-        blocked
     }
 
-    /// What of the case's own parts a presser and ledge on an end wall must keep clear of.
-    fn part_blocks(&self, wall: usize) -> Vec<(f64, f64, Option<u32>)> {
+    /// What the openings on a wall take from a presser and ledge there.
+    fn opening_blocks(&self, wall: usize, openings: &[Opening]) -> Vec<(f64, f64)> {
+        let named = WALLS.iter().find(|(w, _)| *w == wall).map(|(_, n)| *n).expect("a wall");
+        openings
+            .iter()
+            .filter(|o| o.wall == named)
+            .map(|o| {
+                let [u0, u1, ..] = o.extent();
+                (u0 - SUPPORT_CLEAR, u1 + SUPPORT_CLEAR)
+            })
+            .collect()
+    }
+
+    /// What of the case's own parts a presser and ledge on a wall must keep clear of, as spans
+    /// along the wall from the board's corner.
+    fn part_blocks(&self, wall: usize) -> Vec<(f64, f64)> {
         let strip = self.support_rect(wall, 0.0, self.support_reach_at(wall));
-        let (_, by) = self.board_corner();
-        let mut blocked = Vec::new();
+        let (bx, by) = self.board_corner();
         let mut parts: Vec<Rect> = self.pillar_rects().into_iter().map(|(_, r)| r).collect();
         parts.extend(self.hold_rects());
         let screw = self.screw_sizes();
@@ -311,33 +319,33 @@ impl CaseSpec {
             let (x, y) = self.hole_centre(&hole);
             parts.push(Rect::round(x, y, self.standoff_diameter()));
         }
+        let mut blocked = Vec::new();
         for r in parts {
-            if hundredths(r.x0) < hundredths(strip.x1 + APART) && hundredths(strip.x0 - APART) < hundredths(r.x1) {
-                blocked.push((r.y0 - by - APART, r.y1 - by + APART, None));
+            if wall == LEFT || wall == RIGHT {
+                if hundredths(r.x0) < hundredths(strip.x1 + APART) && hundredths(strip.x0 - APART) < hundredths(r.x1) {
+                    blocked.push((r.y0 - by - APART, r.y1 - by + APART));
+                }
+            } else if hundredths(r.y0) < hundredths(strip.y1 + APART) && hundredths(strip.y0 - APART) < hundredths(r.y1) {
+                blocked.push((r.x0 - bx - APART, r.x1 - bx + APART));
             }
         }
         blocked
     }
 
-    /// The centres of the pressers and ledges on an end wall, each as near its nominal place as
-    /// it can stand; none when one cannot stand.
-    fn place_supports(&self, wall: usize, openings: &[Opening]) -> Option<Vec<f64>> {
-        let blocked: Vec<(f64, f64)> = self.support_blocked(wall, openings).into_iter().map(|(a, b, _)| (a, b)).collect();
-        self.place_among(&blocked)
+    /// The case's own parts on each wall (Front, Back, Left, Right), worked out once.
+    fn all_part_blocks(&self) -> [Vec<(f64, f64)>; 4] {
+        [self.part_blocks(FRONT), self.part_blocks(BACK), self.part_blocks(LEFT), self.part_blocks(RIGHT)]
     }
 
-    /// The centres as `place_supports` finds them, among spans already known to be blocked.
+    /// The centres on an end wall, each as near its nominal place as it can stand, among spans
+    /// known to be blocked; none when one cannot stand.
     fn place_among(&self, blocked: &[(f64, f64)]) -> Option<Vec<f64>> {
         let h = SUPPORT_WIDTH / 2.0;
         let (lo, hi) = self.support_bounds();
         let mut blocked = blocked.to_vec();
         let mut placed = Vec::new();
         for nominal in self.support_nominal() {
-            let spans = free_centres(lo, hi, h, &blocked);
-            let best = spans
-                .iter()
-                .map(|&(s0, s1)| nominal.clamp(s0, s1))
-                .min_by(|a, b| (a - nominal).abs().partial_cmp(&(b - nominal).abs()).expect("numbers"))?;
+            let best = nearest_free(lo, hi, h, &blocked, nominal)?;
             blocked.push((best - h - APART, best + h + APART));
             placed.push(rounded(best));
         }
@@ -345,78 +353,92 @@ impl CaseSpec {
         Some(placed)
     }
 
-    /// The case with its pressers and ledges; none when one finds no room.
-    fn supports_placed(&self, openings: &[Opening]) -> Option<CaseSpec> {
-        let mut spec = *self;
-        for (side, wall) in [(0, LEFT), (1, RIGHT)] {
-            for (i, u) in self.place_supports(wall, openings)?.into_iter().enumerate() {
-                spec.layout.supports[side][i] = Some(u);
+    /// The pressers and ledges for these openings: each end on its end wall, or when that has
+    /// no room (or the end is an overhang) on the long walls near it; none when an end finds
+    /// no room either way.
+    fn supports_among(&self, parts: &[Vec<(f64, f64)>; 4], openings: &[Opening]) -> Option<Layout> {
+        let mut layout = Layout { supports: [[None; 2]; 2], sides: [None; 2], ..self.layout };
+        let h = SUPPORT_WIDTH / 2.0;
+        let mut on_sides: Vec<(f64, f64)> = Vec::new();
+        for (end, wall) in [(0, LEFT), (1, RIGHT)] {
+            if !(end == 1 && self.overhang() > 0.0) {
+                let mut blocked = parts[wall].clone();
+                blocked.extend(self.opening_blocks(wall, openings));
+                if let Some(placed) = self.place_among(&blocked) {
+                    for (i, u) in placed.into_iter().enumerate() {
+                        layout.supports[end][i] = Some(u);
+                    }
+                    continue;
+                }
             }
+            let mut blocked = on_sides.clone();
+            for side in [FRONT, BACK] {
+                blocked.extend(parts[side].iter().copied());
+                blocked.extend(self.opening_blocks(side, openings));
+            }
+            let (nominal, (lo, hi)) = self.side_bounds(end);
+            let x = rounded(nearest_free(lo, hi, h, &blocked, nominal)?);
+            on_sides.push((x - h - APART, x + h + APART));
+            layout.sides[end] = Some(x);
         }
-        Some(spec)
+        Some(layout)
     }
 
-    /// The refusal when a presser and ledge find no room on an end wall: of the opening that
-    /// took it, with where it could go instead; else of the holes.
-    fn no_room_for_supports(&self, blamed: Option<&Opening>, wall: usize, openings: &[Opening]) -> Refusal {
-        let named = if wall == LEFT { Wall::Left } else { Wall::Right };
-        let (lo, hi) = self.support_bounds();
-        let h = SUPPORT_WIDTH / 2.0;
+    /// The case with its pressers and ledges; none when one finds no room.
+    fn supports_placed(&self, openings: &[Opening]) -> Option<CaseSpec> {
+        let layout = self.supports_among(&self.all_part_blocks(), openings)?;
+        Some(CaseSpec { layout, ..*self })
+    }
+
+    /// The refusal when an end of the board finds no room for its pressers and ledges: of the
+    /// opening that took the last of it, with where it could go instead; else of the holes.
+    fn no_room_for_supports(&self, blamed: Option<&Opening>, openings: &[Opening]) -> Refusal {
         let Some(o) = blamed else {
             return Refusal {
                 field: field::HOLE_LIST_KEY,
                 message: format!(
-                    "The board's holes and the corner columns leave no room on {} for the presser and ledge that hold the board at that end ({} mm wide, from {} to {} mm along it): use holes further from that end.",
-                    named.phrase(),
+                    "The board's holes and the corner columns leave no room for the pressers and ledges ({} mm wide) that hold the board at an end, on the end wall or on the long walls near it: use holes further from the board's ends.",
                     shown(SUPPORT_WIDTH),
-                    shown(lo - h),
-                    shown(hi + h)
                 ),
             };
         };
-        // where the opening may go on its own wall and leave the pressers room (the filter
-        // works for a case that has them; this one is still being laid out)
-        let with_supports = CaseSpec { layout: Layout { supports: [[Some(0.0), None], [None, None]], ..self.layout }, ..*self };
-        let spans = with_supports.wall_places(o, openings);
-        let fit = if spans.is_empty() { "move another opening on that wall first".to_string() } else { format!("use a {} of {}", POSITION.title.to_lowercase(), spans_text(&spans)) };
+        let spans = self.wall_places(o, openings);
+        let fit = if spans.is_empty() { "move another opening first".to_string() } else { format!("use a {} of {}", POSITION.title.to_lowercase(), spans_text(&spans)) };
         Refusal {
             field: POSITION.key,
             message: format!(
-                "{} leaves no room on {} for the presser and ledge that hold the board at that end ({} mm wide, {} mm clear of openings, from {} to {} mm along it): {fit}.",
+                "{} leaves no room for the pressers and ledges that hold the board at its ends ({} mm wide, {} mm clear of openings, on the end walls or else on the Front and Back walls near the ends): {fit}.",
                 o.label(),
-                named.phrase(),
                 shown(SUPPORT_WIDTH),
                 shown(SUPPORT_CLEAR),
-                shown(lo - h),
-                shown(hi + h)
             ),
         }
     }
 
-    /// Of these spans of positions (or of places across the Top, with `across`), the ones where
-    /// the opening leaves the pressers and ledges room, the other openings kept. All of them
-    /// for a case without pressers.
+    /// Of these spans of positions along the opening's wall, the ones where the opening leaves
+    /// the pressers and ledges room, the other openings kept. All of them for a case whose board
+    /// is held by screws, and for an opening in the top (it keeps clear of the pressers).
     pub(crate) fn support_filter(&self, o: &Opening, openings: &[Opening], spans: &[(f64, f64)], across: bool) -> Vec<(f64, f64)> {
-        let walls: &[usize] = match o.wall {
-            _ if self.supports().is_empty() => return spans.to_vec(),
-            Wall::Left => &[LEFT],
-            Wall::Right => &[RIGHT],
-            _ => return spans.to_vec(),
-        };
-        let others: Vec<Opening> = openings.iter().filter(|p| p.number != o.number).copied().collect();
-        let rest: Vec<Vec<(f64, f64)>> =
-            walls.iter().map(|&w| self.support_blocked(w, &others).into_iter().map(|(a, b, _)| (a, b)).collect()).collect();
+        if self.board_screws() >= 2 || o.wall == Wall::Top {
+            return spans.to_vec();
+        }
+        let parts = self.all_part_blocks();
+        let mut others: Vec<Opening> = openings.iter().filter(|p| p.number != o.number).copied().collect();
+        // without the opening: where it does not come near these, they stand as they are
+        let Some(alone) = self.supports_among(&parts, &others) else { return Vec::new() };
+        let wall = WALLS.iter().find(|(_, w)| *w == o.wall).map(|(w, _)| *w).expect("a wall");
+        let h = SUPPORT_WIDTH / 2.0;
+        let near: Vec<f64> = CaseSpec { layout: alone, ..*self }.supports().into_iter().filter(|(w, _)| *w == wall).map(|(_, u)| u).collect();
+        others.push(*o);
+        let last = others.len() - 1;
         let mut kept: Vec<(f64, f64)> = Vec::new();
         for &(from, to) in spans {
             let mut at = from;
             while at <= to + 1e-9 {
-                let moved = if across { Opening { across: at, ..*o } } else { Opening { position: at, ..*o } };
-                let fits = walls.iter().zip(&rest).all(|(&w, rest)| {
-                    let mut blocked = rest.clone();
-                    blocked.extend(self.opening_blocks(w, &[moved]).into_iter().map(|(a, b, _)| (a, b)));
-                    self.place_among(&blocked).is_some()
-                });
-                if fits {
+                others[last] = if across { Opening { across: at, ..*o } } else { Opening { position: at, ..*o } };
+                let [u0, u1, ..] = others[last].extent();
+                let clear = near.iter().all(|c| c + h + 0.02 < u0 - SUPPORT_CLEAR || c - h - 0.02 > u1 + SUPPORT_CLEAR);
+                if clear || self.supports_among(&parts, &others).is_some() {
                     match kept.last_mut() {
                         Some(last) if hundredths(at - last.1) <= 1 => last.1 = at,
                         _ => kept.push((at, at)),
@@ -476,11 +498,15 @@ impl CaseSpec {
         }
         let supports = self.supports();
         if !supports.is_empty() {
-            let nominal = self.support_nominal();
             let mut where_: Vec<String> = Vec::new();
-            for (side, name) in [(0, "Left"), (1, "Right")] {
-                let at: Vec<String> = self.layout.supports[side].iter().flatten().map(|u| shown(*u)).collect();
-                where_.push(format!("on the {name} wall at {} mm", crate::opening::and_list(&at)));
+            for (end, name) in [(0, "Left"), (1, "Right")] {
+                let at: Vec<String> = self.layout.supports[end].iter().flatten().map(|u| shown(*u)).collect();
+                if !at.is_empty() {
+                    where_.push(format!("on the {name} wall at {} mm across", crate::opening::and_list(&at)));
+                }
+                if let Some(x) = self.layout.sides[end] {
+                    where_.push(format!("on the Front and Back walls at {} mm along", shown(x)));
+                }
             }
             notes.push(format!(
                 "The board is held by fewer than two screws: it rests on {n} ledges and is held down by {n} pressers that come to {} mm above it, {} from the board's corner.",
@@ -488,14 +514,29 @@ impl CaseSpec {
                 where_.join(" and "),
                 n = supports.len()
             ));
-            let moved: Vec<String> = supports
-                .iter()
-                .filter(|(_, u)| !nominal.iter().any(|n| hundredths(*n) == hundredths(*u)))
-                .map(|(w, u)| format!("{} mm on the {} wall", shown(*u), if *w == LEFT { "Left" } else { "Right" }))
-                .collect();
+            if self.overhang() > 0.0 {
+                notes.push(format!(
+                    "Nothing presses on the board's last {} mm at the Right end (the overhang): that end is held from the Front and Back walls just inside it.",
+                    shown(self.overhang())
+                ));
+            }
+            let nominal = self.support_nominal();
+            let mut moved: Vec<String> = Vec::new();
+            for (end, name) in [(0, "Left"), (1, "Right")] {
+                for u in self.layout.supports[end].iter().flatten() {
+                    if !nominal.iter().any(|n| hundredths(*n) == hundredths(*u)) {
+                        moved.push(format!("{} mm on the {name} wall", shown(*u)));
+                    }
+                }
+                if let Some(x) = self.layout.sides[end] {
+                    if !(end == 1 && self.overhang() > 0.0) {
+                        moved.push(format!("those of the {name} end to the Front and Back walls at {} mm", shown(x)));
+                    }
+                }
+            }
             if !moved.is_empty() {
                 notes.push(format!(
-                    "Pressers and ledges were moved from their places ({} mm from the board's corners) to keep clear of openings, columns or standoffs: {}.",
+                    "Pressers and ledges were moved from their places ({} mm from the board's corners on the end walls) to keep clear of openings, columns or standoffs: {}.",
                     shown(nominal[0]),
                     crate::opening::and_list(&moved)
                 ));
@@ -608,15 +649,36 @@ mod tests {
     }
 
     #[test]
-    fn an_opening_that_leaves_a_presser_no_room_is_refused_with_where_it_fits() {
+    fn an_end_wall_without_room_holds_its_end_from_the_long_walls() {
         // a narrow board: one presser in the middle of each end; an opening as wide as the end
         let spec = no_holes(30.0, 12.0).settled().unwrap();
         let wide = opening(1, Wall::Right, 6.0, 12.0);
-        let refusal = spec.arranged(&[wide]).unwrap_err();
+        let laid = spec.arranged(&[wide]).unwrap();
+        assert_eq!(laid.layout.supports[1], [None, None]);
+        let x = laid.layout.sides[1].unwrap();
+        assert!((22.5..=28.5).contains(&x), "{x}");
+        assert!(laid.layout_notes().iter().any(|n| n.contains("those of the Right end to the Front and Back walls")), "{:?}", laid.layout_notes());
+        // with the long walls taken there too, the last opening is refused with where it fits
+        let front = opening(2, Wall::Front, 26.0, 8.0);
+        let refusal = spec.arranged(&[wide, front]).unwrap_err();
         assert_eq!(refusal.field, "position");
-        assert!(refusal.message.starts_with("Opening 1 on the Right wall leaves no room on the Right wall for the presser and ledge"), "{}", refusal.message);
-        let narrow = opening(1, Wall::Right, 6.0, 4.0);
-        assert!(spec.arranged(&[narrow]).is_ok());
+        assert!(refusal.message.starts_with("Opening 2 on the Front wall leaves no room for the pressers and ledges"), "{}", refusal.message);
+        let (_, range) = refusal.message.rsplit_once(": use a position along the wall of ").unwrap();
+        let first: f64 = range.split(' ').next().unwrap().parse().unwrap();
+        assert!(spec.arranged(&[wide, Opening { position: first, ..front }]).is_ok());
+    }
+
+    #[test]
+    fn an_overhang_is_held_from_the_long_walls_just_inside_it() {
+        // the ESP32-DevKitC: 48.26 board, the module's antenna 6.04 past it
+        let spec = no_holes(54.3, 27.94).with(&OVERHANG, 6.04).settled().unwrap().arranged(&[]).unwrap();
+        assert_eq!(spec.layout.supports[1], [None, None]);
+        assert_eq!(spec.layout.sides[1], Some(46.26));
+        assert!(spec.layout.supports[0][0].is_some());
+        assert_eq!(
+            no_holes(40.0, 27.94).with(&OVERHANG, 30.0).settled().unwrap_err().message,
+            "Overhang at the far end 30 mm is too large for a board 40 mm long (the pressers stand inside it, in the board's far half): use 0 to 18 mm."
+        );
     }
 
     #[test]

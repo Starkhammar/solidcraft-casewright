@@ -124,6 +124,13 @@
               ],
               "default": "M2.5"
             },
+            "overhang": {
+              "type": "number",
+              "title": "Overhang at the far end",
+              "description": "The part of the board's length at its Right end that nothing may press on, such as an ESP32 module's antenna past the board; for a board held by pressers, that end is then held from the Front and Back walls just inside it (0 to 30 mm).",
+              "default": 0,
+              "unit": "mm"
+            },
             "standoff_height": {
               "type": "number",
               "title": "Standoff height",
@@ -302,6 +309,12 @@
                 "M2.5",
                 "M3"
               ]
+            },
+            "overhang": {
+              "type": "number",
+              "title": "Overhang at the far end",
+              "description": "The part of the board's length at its Right end that nothing may press on, such as an ESP32 module's antenna past the board; for a board held by pressers, that end is then held from the Front and Back walls just inside it (0 to 30 mm).",
+              "unit": "mm"
             },
             "standoff_height": {
               "type": "number",

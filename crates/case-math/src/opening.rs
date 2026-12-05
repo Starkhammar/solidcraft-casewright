@@ -662,6 +662,19 @@ impl CaseSpec {
         Ok(plan)
     }
 
+    /// The plan for a suggestion's sake: none while a suggestion is already being checked (its
+    /// own refusals' suggestions are not checked again, so that two openings never ask after
+    /// each other without end).
+    fn checked_plan(&self, openings: &[Opening]) -> Option<Result<Plan, Refusal>> {
+        thread_local!(static CHECKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+        if CHECKING.with(|c| c.replace(true)) {
+            return None;
+        }
+        let plan = self.openings_plan(openings);
+        CHECKING.with(|c| c.set(false));
+        Some(plan)
+    }
+
     /// The rules one wall opening must keep on its own.
     fn fits_wall(&self, o: &Opening, facts: &Facts, openings: &[Opening]) -> Result<(), Refusal> {
         let [u0, u1, v0, v1] = o.extent();
@@ -710,22 +723,37 @@ impl CaseSpec {
             });
         }
         if hundredths(v1) > hundredths(highest) {
-            let tallest = step_down(highest - v0);
             let (field, what) = if o.shape == Shape::Round { (WIDTH.key, "diameter") } else { (HEIGHT.key, "height") };
-            let fit = if hundredths(tallest) >= hundredths(HEIGHT.min) {
-                format!("use a {what} of at most {} mm, or", shown(tallest))
-            } else {
-                "use".into()
+            // the tallest that keeps the strip, and keeps it too when the opening is then taken
+            // into a notch beside it (which needs the wider strip)
+            let sized = |tall: f64| {
+                let mut with: Vec<Opening> = openings.to_vec();
+                for p in with.iter_mut().filter(|p| p.number == o.number) {
+                    if o.shape == Shape::Round { p.width = tall } else { p.height = tall }
+                }
+                with
+            };
+            let refused_again = |tall: f64| matches!(self.checked_plan(&sized(tall)), Some(Err(r)) if r.field == field);
+            let tallest = [step_down(highest - v0), step_down(self.room_above() - NOTCH_STRIP - v0)]
+                .into_iter()
+                .find(|&tall| hundredths(tall) >= hundredths(HEIGHT.min) && !refused_again(tall));
+            // a larger room only when it alone lets the openings be cut
+            let room = rounded(v1 + strip);
+            let room_fits = !matches!(self.with(&crate::field::ROOM_ABOVE, room).checked_plan(openings), Some(Err(_)));
+            let room = |or: &str| if room_fits { format!("{or}a Room above the board of at least {} mm", shown(room)) } else { String::new() };
+            let fit = match tallest {
+                Some(tall) => format!("use a {what} of at most {} mm{}", shown(tall), room(", or ")),
+                None if room_fits => format!("use {}", room("")),
+                None => "move it lower, or remove an opening beside it".to_string(),
             };
             return Err(Refusal {
                 field,
                 message: format!(
-                    "{label}: {} {} mm with its lower edge {} mm above the board leaves less than {} mm of wall under the cover's top: {fit} a Room above the board of at least {} mm.",
+                    "{label}: {} {} mm with its lower edge {} mm above the board leaves less than {} mm of wall under the cover's top: {fit}.",
                     if o.shape == Shape::Round { o.width_title() } else { HEIGHT.title.into() },
                     shown(o.height),
                     shown(v0),
                     shown(strip),
-                    shown(rounded(v1 + strip))
                 ),
             });
         }
@@ -766,13 +794,15 @@ impl CaseSpec {
         // a closed hole taken into a notch may reach higher than a notch may
         let highest = rounded(self.room_above() - NOTCH_STRIP);
         if group.notch && hundredths(group.v1) > hundredths(highest) {
+            let room = rounded(group.v1 + NOTCH_STRIP);
+            let fit = if !matches!(self.with(&crate::field::ROOM_ABOVE, room).checked_plan(openings), Some(Err(_))) {
+                format!("use a Room above the board of at least {} mm, or move them 4 mm or more apart", shown(room))
+            } else {
+                "move them 4 mm or more apart".to_string()
+            };
             return Err(Refusal {
                 field: HEIGHT.key,
-                message: format!(
-                    "{who} would leave less than {} mm of wall over the notch, under the cover's top: use a Room above the board of at least {} mm, or move them 4 mm or more apart.",
-                    shown(NOTCH_STRIP),
-                    shown(rounded(group.v1 + NOTCH_STRIP))
-                ),
+                message: format!("{who} would leave less than {} mm of wall over the notch, under the cover's top: {fit}.", shown(NOTCH_STRIP)),
             });
         }
         if hundredths(group.v1) > hundredths(GROOVE_DEPTH) {
