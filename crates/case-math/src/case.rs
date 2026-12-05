@@ -206,6 +206,9 @@ pub struct Layout {
     /// end is an overhang nothing may press on: a presser and ledge on the Front and on the Back
     /// wall instead, their centre along the board from its corner.
     pub sides: [Option<f64>; 2],
+    /// `corner_column_place` as worked out when the corner columns were chosen (it depends on
+    /// the values only, not on the layout): a search, kept so that it is done once.
+    pub corner_place: Option<(f64, f64)>,
 }
 
 /// One column's place as the rules see it, in the frame of its own corner: the origin at the
@@ -352,6 +355,7 @@ impl CaseSpec {
 
     /// The case with one field given another value.
     pub fn with(mut self, field: &Field, value: f64) -> CaseSpec {
+        self.layout.corner_place = None;
         self.values[field.index] = value;
         self
     }
@@ -553,6 +557,9 @@ impl CaseSpec {
     /// corner, and no corner of its block or pillar comes near the outside where the corner is
     /// round. On the step.
     pub fn corner_column_place(&self) -> (f64, f64) {
+        if let Some(place) = self.layout.corner_place {
+            return place;
+        }
         let screw = self.screw_sizes();
         let inner = self.inside_corner_radius();
         let least = screw.column / 2.0 + self.joint_gap();

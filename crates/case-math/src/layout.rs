@@ -157,7 +157,8 @@ impl CaseSpec {
         if self.cover_held() {
             return vec![*self];
         }
-        let (_, grow) = self.corner_column_place();
+        let place = self.corner_column_place();
+        let (_, grow) = place;
         let area = self.inside_length() * self.inside_width();
         let sets: [&[usize]; 8] = [&[0], &[1], &[2], &[3], &[0, 3], &[1, 2], &[0, 1], &[2, 3]];
         let mut found: Vec<(Rank, CaseSpec)> = Vec::new();
@@ -175,7 +176,7 @@ impl CaseSpec {
                 if !(0..4).filter(|&w| grown(w)).all(|w| set.iter().any(|&i| walls(i).contains(&w))) {
                     continue;
                 }
-                let mut layout = Layout::default();
+                let mut layout = Layout { corner_place: Some(place), ..Layout::default() };
                 for w in 0..4 {
                     layout.grow[w] = if grown(w) { grow } else { 0.0 };
                 }

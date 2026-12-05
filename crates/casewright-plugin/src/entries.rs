@@ -1176,5 +1176,3 @@ mod tests {
         assert_eq!(host.document["cases"]["c1"]["spec"]["wall"], 2.0);
     }
 }
-
-
