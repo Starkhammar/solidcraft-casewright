@@ -69,6 +69,8 @@ pub const PIN_INSET: f64 = 0.95;
 pub const PIN_AIR: f64 = 0.2;
 /// How long a stop in a grown strip is along its wall.
 pub const STOP_LENGTH: f64 = 6.0;
+/// The shortest a stop is made where a full one has no room: five lines of a 0.4 mm nozzle.
+pub const STOP_LEAST: f64 = 2.0;
 /// The most mounting holes a list takes.
 pub const MOST_HOLES: usize = 8;
 /// Two holes' standoffs, columns and what holds them stay this far apart, so that each is a
@@ -567,7 +569,8 @@ impl CaseSpec {
     /// clearance from the board's edge, `STOP_LENGTH` long, near the middle of the board's edge
     /// and clear of the pillars, ledges, standoffs and posts in the strip (the review of
     /// 2026-12-05, F1). With the wall: none where nothing is free. Extra room at a wall gets a
-    /// stop too, unless two or more holes hold the board.
+    /// stop too, for every board: screws hold a board, but a model without them (and a person
+    /// fitting the board) must still find it no more than the clearance from where it belongs.
     pub fn stop_rects(&self) -> Vec<(usize, Rect)> {
         let inside = self.inside();
         let (bx, by) = self.board_corner();
@@ -584,10 +587,10 @@ impl CaseSpec {
         if self.no_board {
             return Vec::new();
         }
-        // a board its holes do not hold could slide into extra room too
-        let held = self.holes().len() >= 2;
+        // extra room is a strip the board could slide into as well, whatever holds it: a board
+        // never slides more than the clearance (the coordinator's rule, 2026-12-05)
         for wall in [FRONT, BACK, LEFT, RIGHT] {
-            let grow = self.layout.grow[wall] + if held { 0.0 } else { self.extra(wall) };
+            let grow = self.layout.grow[wall] + self.extra(wall);
             if grow <= 0.0 {
                 continue;
             }
@@ -602,20 +605,26 @@ impl CaseSpec {
                 _ => (Rect { x0: inside.x1 - grow, x1: inside.x1 - shy, y0: inside.y0, y1: inside.y1 }, by, by + width, false),
             };
             let (w0, w1) = if along_x { (inside.x0, inside.x1) } else { (inside.y0, inside.y1) };
-            let half = (STOP_LENGTH / 2.0).min((hi - lo) / 2.0);
-            let (lo, hi) = (lo.max(w0 + radius) + half, hi.min(w1 - radius) - half);
-            if hi < lo {
-                continue;
-            }
             let blocked: Vec<(f64, f64)> = obstacles
                 .iter()
                 .filter(|r| r.near(&strip, 0.0))
                 .map(|r| if along_x { (r.x0 - APART, r.x1 + APART) } else { (r.y0 - APART, r.y1 + APART) })
                 .collect();
-            let middle = (lo + hi) / 2.0;
-            let Some(u) = crate::layout::nearest_free(lo, hi, half, &blocked, middle) else { continue };
-            let rect = if along_x { Rect { x0: u - half, x1: u + half, ..strip } } else { Rect { y0: u - half, y1: u + half, ..strip } };
-            stops.push((wall, rect));
+            // STOP_LENGTH long where it fits; else shorter, down to STOP_LEAST, between what
+            // stands in the strip (a Nano's ledges and corner column leave 3 mm gaps at its ends)
+            let mut length = STOP_LENGTH;
+            while length >= STOP_LEAST - 1e-9 {
+                let half = (length / 2.0).min((hi - lo) / 2.0);
+                let (lo, hi) = (lo.max(w0 + radius) + half, hi.min(w1 - radius) - half);
+                let found = if hi < lo { None } else { crate::layout::nearest_free(lo, hi, half, &blocked, (lo + hi) / 2.0) };
+                if let Some(u) = found {
+                    let rect =
+                        if along_x { Rect { x0: u - half, x1: u + half, ..strip } } else { Rect { y0: u - half, y1: u + half, ..strip } };
+                    stops.push((wall, rect));
+                    break;
+                }
+                length -= 0.5;
+            }
         }
         stops
     }

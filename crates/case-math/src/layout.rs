@@ -1089,11 +1089,49 @@ pub(crate) mod tests {
         assert_eq!(laid.board_corner().0, 2.0 + 1.0 + 20.0);
         // the room above the board for its parts is the field's; the cover is higher by the extra
         assert_eq!((laid.room_asked(), laid.room_above()), (16.0, 26.0));
-        assert!(laid.stop_rects().is_empty(), "four screws hold the board");
+        // a stop in the extra strip, whatever holds the board: it slides no more than the clearance
+        let stops = laid.stop_rects();
+        assert!(stops.iter().any(|(w, r)| *w == LEFT && (laid.board_corner().0 - r.x1 - laid.clearance()).abs() < 1e-9), "{stops:?}");
         // a board without holes on ledges gets a stop in the extra room
         let ledges = CaseSpec { vents: None, ..no_holes(60.0, 30.0) }.with(&EXTRA_BACK, 25.0).settled().unwrap().layout(&[]).unwrap().0;
         let stops = ledges.stop_rects();
         assert!(stops.iter().any(|(w, r)| *w == BACK && (r.y1 - r.y0 - (25.0 + ledges.layout.grow[BACK] - crate::case::STOP_SHY)).abs() < 1e-9), "{stops:?}");
+    }
+
+    /// The rule: a board never slides more than the clearance, whatever the extra room and
+    /// whatever holds it. Extra room at each wall in turn, on boards held by four screws, two,
+    /// pins and ledges: a stop stands in the strip, its face the clearance from the board's edge.
+    #[test]
+    fn extra_room_never_lets_a_board_slide_more_than_the_clearance() {
+        use crate::catalogue::Board;
+        let boards = ["raspberry-pi-4b", "uno-r3", "nano-classic", "esp32-devkitc-v4", "lolin-d1-mini"];
+        let mut specs = vec![("default".to_string(), CaseSpec::default())];
+        let mut missing = Vec::new();
+        for name in boards {
+            let board = Board::find(name).unwrap_or_else(|| panic!("no board {name}"));
+            specs.push((name.to_string(), CaseSpec { board: Some(board), ..CaseSpec::default() }.board_applied()));
+        }
+        for (name, spec) in specs {
+            for (wall, field) in [(FRONT, &EXTRA_FRONT), (BACK, &EXTRA_BACK), (LEFT, &EXTRA_LEFT), (RIGHT, &EXTRA_RIGHT)] {
+                for extra in [3.0, 20.0] {
+                    let Ok(settled) = spec.with(field, extra).settled() else { continue };
+                    let Ok((laid, _)) = settled.layout(&[]) else { continue };
+                    let (bx, by) = laid.board_corner();
+                    let (bx1, by1) = (bx + laid.board_length(), by + laid.board_width());
+                    let gap = |r: &Rect| match wall {
+                        FRONT => by - r.y1,
+                        BACK => r.y0 - by1,
+                        LEFT => bx - r.x1,
+                        _ => r.x0 - bx1,
+                    };
+                    let stops: Vec<Rect> = laid.stop_rects().into_iter().filter(|(w, _)| *w == wall).map(|(_, r)| r).collect();
+                    if !stops.iter().any(|r| (gap(r) - laid.clearance()).abs() < 1e-6) {
+                        missing.push(format!("{name}, extra {extra} at wall {wall}: stops {stops:?}"));
+                    }
+                }
+            }
+        }
+        assert!(missing.is_empty(), "{missing:#?}");
     }
 
     #[test]
