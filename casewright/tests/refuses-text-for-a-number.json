@@ -1,11 +1,11 @@
 {
-  "description": "Text in a number field is refused, with the field's range.",
+  "description": "Text in a number field is refused, by SolidCraft's check of the schema before the dialog hook runs (its own words; the plugin's message with the field's range is in the native tests).",
   "entry": "create",
   "params": {
     "wall": "thick"
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Wall must be a number: use 1.7 to 10 mm."
+    "message": "must be of type number"
   }
 }

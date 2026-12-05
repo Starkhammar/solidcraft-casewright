@@ -1,0 +1,94 @@
+{
+  "description": "Teensy 4.1, chosen from the catalogue (complete numbers): its outline, holes and thickness set by the board, and an opening for each of its 1 connectors made in the same run.",
+  "entry": "create",
+  "params": {
+    "board": "Teensy 4.1 (complete)"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board": "Teensy 4.1 (complete)",
+        "board_corner": {
+          "x": 3.0,
+          "y": 8.95,
+          "z": 7.0
+        },
+        "case": "c1",
+        "component": "c1 Case 66.96 x 29.73 x 26.57",
+        "cover": "c1 Cover",
+        "notes": [
+          "The cover is held by columns in the case's front left and front right corners, with M2.5 screws from below through the base's corners, since the board has no holes. For them, the case is 5.95 mm larger at the Front wall.",
+          "The board is held by fewer than two screws: it rests on 2 ledges and is held down by 2 pressers that come to 0.2 mm above it, on the Right wall at 4.25 and 13.53 mm across from the board's corner.",
+          "Pressers and ledges were moved from their places (3.5 mm from the board's corners on the end walls) to keep clear of openings, columns or standoffs: 4.25 mm on the Right wall and 13.53 mm on the Right wall.",
+          "The board's Left end is held by a pad from the cover's top that ends 0.2 mm above the part at 2, 8.89 mm on the board (2.5 mm high), and a post under the board at 9 mm along: the pin rows along its long edges leave no room for pressers there."
+        ],
+        "openings": [
+          {
+            "above": -2.5,
+            "height": 7.5,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 8.89,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Left",
+            "width": 11.0
+          }
+        ],
+        "outside": {
+          "height": 26.57,
+          "length": 66.96,
+          "width": 29.73
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 6988.429959,
+          "cover": 10502.299443
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 6988.429959,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              -3.4988193572167532e-15
+            ],
+            "max": [
+              66.96,
+              29.73,
+              10.07
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 10502.299443,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              8.57
+            ],
+            "max": [
+              66.96,
+              29.73,
+              26.57
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

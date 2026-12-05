@@ -1,0 +1,166 @@
+{
+  "description": "Raspberry Pi 3 Model B+, chosen from the catalogue (complete numbers): its outline, holes and thickness set by the board, and an opening for each of its 7 connectors made in the same run.",
+  "entry": "create",
+  "params": {
+    "board": "Raspberry Pi 3 Model B+ (complete)"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board": "Raspberry Pi 3 Model B+ (complete)",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 28.6",
+        "cover": "c1 Cover",
+        "merged": [
+          {
+            "openings": [
+              4,
+              5,
+              6
+            ],
+            "wall": "Right"
+          }
+        ],
+        "notes": [
+          "Room above the board raised from 16 to 18 mm for the Raspberry Pi 3 Model B+'s parts and its openings: the case is 28.6 mm high outside.",
+          "The maker of the Raspberry Pi 3 Model B+ gives no board thickness: the case takes 1.6 mm; measure yours and edit the case if it differs.",
+          "A screw column stands 1.75 mm behind opening 1 on the Front wall, from 5.1 to 6.25 mm along it: what passes through there must clear it.",
+          "Openings 4, 5 and 6 on the Right wall are cut as one notch 53.22 mm wide: the legs of wall between them would be under 4 mm.",
+          "The notch of openings 4, 5 and 6 leaves only the corner legs of the Right wall beside it: the wall over it hangs from the strip under the top."
+        ],
+        "openings": [
+          {
+            "above": -2.4,
+            "height": 7.5,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 10.6,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Front",
+            "width": 11.0
+          },
+          {
+            "above": -2.25,
+            "height": 11.0,
+            "made": "notch in base and cover",
+            "number": 2,
+            "position": 32.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Front",
+            "width": 21.0
+          },
+          {
+            "above": -0.5,
+            "height": 7.0,
+            "made": "notch in base and cover",
+            "number": 3,
+            "position": 53.5,
+            "rounding": 0.0,
+            "shape": "round",
+            "wall": "Front",
+            "width": 7.0
+          },
+          {
+            "above": -0.5,
+            "height": 14.5,
+            "made": "notch in base and cover",
+            "number": 4,
+            "position": 10.25,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 17.01
+          },
+          {
+            "above": -0.5,
+            "height": 17.0,
+            "made": "notch in base and cover",
+            "number": 5,
+            "position": 29.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 15.92
+          },
+          {
+            "above": -0.5,
+            "height": 17.0,
+            "made": "notch in base and cover",
+            "number": 6,
+            "position": 47.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 15.92
+          },
+          {
+            "above": -5.6,
+            "height": 4.0,
+            "made": "notch in the base",
+            "number": 7,
+            "position": 28.0,
+            "rounding": 0.0,
+            "shape": "rectangle",
+            "wall": "Left",
+            "width": 14.0
+          }
+        ],
+        "outside": {
+          "height": 28.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15375.440548,
+          "cover": 21580.27241
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15375.440548,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              -5.551115123125783e-17,
+              -4.693117523512557e-15
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.100000000000001
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 21580.27241,
+          "bbox": {
+            "min": [
+              0.0,
+              -5.551115123125783e-17,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              28.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

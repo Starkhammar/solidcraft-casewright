@@ -8,6 +8,7 @@ use crate::store::{Store, StoredCase};
 use case_math::field::{POS_X, POS_Y};
 use case_math::opening::{Opening, Plan};
 use case_math::place::{free_place, Footprint, BETWEEN};
+use case_math::catalogue::Addon;
 use case_math::{CaseSpec, Fix, Refusal, Wall};
 use serde_json::{json, Value};
 
@@ -156,9 +157,12 @@ fn openings_reply(openings: &[Opening], plan: &Plan) -> Value {
 /// Everything that can be refused is refused before the first host call, since a command
 /// SolidCraft refuses ends the run and cannot be caught.
 fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
-    let asked = read_case(raw)?.settled()?;
+    let given = read_case(raw)?;
+    let asked = given.settled()?;
+    // a board from the catalogue brings an opening for each of its connectors
+    let openings = asked.board.map(|b| b.openings(asked.board_thickness())).unwrap_or_default();
     // laid out before anything is built (its size with any corner columns)
-    let asked = asked.layout(&[])?.0;
+    let asked = asked.layout(&openings)?.0;
     let mut store = Store::load(host)?;
     // An id whose body names other bodies have (the person's own, or a case's bodies renamed)
     // is passed over: a case's bodies are known by their names.
@@ -190,12 +194,12 @@ fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
             .into());
         }
     }
-    let (spec, plan) = asked.with(&POS_X, place.x0).layout(&[])?;
+    let (spec, plan) = asked.with(&POS_X, place.x0).layout(&openings)?;
     let built = build::case(host, &id, &spec, &plan, &Design { list: &list })?;
-    store.put(&id, &stored(&built, spec, Vec::new(), 1));
+    store.put(&id, &stored(&built, spec, openings.clone(), openings.len() as u32 + 1));
     store.save(host)?;
 
-    let mut notes: Vec<String> = Vec::new();
+    let mut notes: Vec<String> = room_notes(&given, &spec);
     if !forgotten.is_empty() {
         notes.push(format!(
             "{} no longer in the design (its base and cover deleted): forgotten, {} no place any more.",
@@ -210,7 +214,68 @@ fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
             tidy(BETWEEN)
         ));
     }
-    Ok(case_reply(&id, &built, &spec, &[], &plan, notes))
+    let mut reply = case_reply(&id, &built, &spec, &openings, &plan, notes);
+    if let Some(board) = spec.board {
+        reply["board"] = json!(board.choice());
+    }
+    Ok(reply)
+}
+
+/// What the person should know of the board and the add-on: the room above raised to what they
+/// need, a thickness the maker gives none of.
+pub(crate) fn room_notes(given: &CaseSpec, spec: &CaseSpec) -> Vec<String> {
+    let mut notes = Vec::new();
+    if case_math::rounded(spec.room_above()) > case_math::rounded(given.room_above()) {
+        let what = match (spec.board, spec.addon) {
+            (_, Addon::None) => format!("the {}'s parts and its openings", spec.board.map_or("board", |b| b.name)),
+            (_, addon) => format!("the {} and the board's openings", addon.name()),
+        };
+        notes.push(format!(
+            "{} raised from {} to {} mm for {what}: the case is {} mm high outside.",
+            case_math::field::ROOM_ABOVE.title,
+            tidy(given.room_above()),
+            tidy(spec.room_above()),
+            tidy(spec.outside_height())
+        ));
+    }
+    if case_math::rounded(spec.standoff_height()) > case_math::rounded(given.standoff_height()) {
+        let what = if spec.pins == case_math::catalogue::Pins::Down { "the pins of headers that point down".to_string() } else { format!("what hangs under the {}", spec.board.map_or("board", |b| b.name)) };
+        notes.push(format!(
+            "{} raised from {} to {} mm for {what}.",
+            case_math::field::STANDOFF_HEIGHT.title,
+            tidy(given.standoff_height()),
+            tidy(spec.standoff_height())
+        ));
+    }
+    if spec.addon.stacked() && case_math::rounded(spec.addon_spacing()) > case_math::rounded(given.addon_spacing()) {
+        notes.push(format!(
+            "{} raised from {} to {} mm: the least a {} needs between the boards.",
+            case_math::field::ADDON_SPACING.title,
+            tidy(given.addon_spacing()),
+            tidy(spec.addon_spacing()),
+            spec.addon.name()
+        ));
+    }
+    if let Some(board) = spec.board {
+        if spec.screw != given.screw {
+            notes.push(format!(
+                "{} {} does not pass the {} mm holes of the {}: {} taken.",
+                case_math::field::BOARD_SCREW_TITLE,
+                given.screw.name(),
+                tidy(board.hole_diameter),
+                board.name,
+                spec.screw.name()
+            ));
+        }
+        if board.thickness.is_none() {
+            notes.push(format!(
+                "The maker of the {} gives no board thickness: the case takes {} mm; measure yours and edit the case if it differs.",
+                board.name,
+                tidy(spec.board_thickness())
+            ));
+        }
+    }
+    notes
 }
 
 fn stored(built: &Built, spec: CaseSpec, openings: Vec<Opening>, next_opening: u32) -> StoredCase {
@@ -340,6 +405,13 @@ fn edit(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
             spec.screw.name(),
             sentence(&changed)
         );
+        match reply["notes"].as_array_mut() {
+            Some(notes) => notes.push(json!(note)),
+            None => reply["notes"] = json!([note]),
+        }
+    }
+    // values raised to what the board and the add-on need
+    for note in room_notes(&asked, &spec).into_iter().filter(|n| !n.starts_with("The maker of")) {
         match reply["notes"].as_array_mut() {
             Some(notes) => notes.push(json!(note)),
             None => reply["notes"] = json!([note]),
@@ -548,7 +620,8 @@ mod tests {
         assert_eq!(stored["spec"]["wall"], 2.5);
         assert_eq!(stored["spec"]["board_screw"], "M3");
         assert_eq!(stored["spec"]["board_length"], 85.0);
-        assert_eq!(stored["spec"].as_object().unwrap().len(), case_math::FIELDS.len() + 3);
+        assert_eq!(stored["spec"].as_object().unwrap().len(), case_math::FIELDS.len() + 6);
+        assert_eq!((&stored["spec"]["board"], &stored["spec"]["headers"], &stored["spec"]["addon"]), (&json!("Custom"), &json!("up"), &json!("none")));
         assert_eq!(
             (&stored["component"], &stored["base"], &stored["cover"]),
             (&json!("c1 Case 92 x 63 x 26.6"), &json!("c1 Base"), &json!("c1 Cover"))
@@ -832,6 +905,52 @@ mod tests {
             refusal(&mut host, "opening", json!({"wall": "Top", "position": 100, "across": 28})),
             "A case takes at most 20 openings; this would be number 21: remove one first."
         );
+    }
+
+    /// Create Case with a board of the catalogue: its fields from the board, an opening for each
+    /// connector, all in the one run; every board within the host calls of a run.
+    #[test]
+    fn a_board_from_the_catalogue_comes_with_its_openings() {
+        let mut host = FakeHost::default();
+        let reply = created(&mut host, json!({"board": "Raspberry Pi 4 Model B (complete)", "board_length": 100}));
+        assert_eq!(reply["board"], "Raspberry Pi 4 Model B (complete)");
+        assert_eq!(reply["outside"], json!({"length": 91.0, "width": 62.0, "height": 28.6}));
+        let openings = reply["openings"].as_array().unwrap();
+        assert_eq!(openings.len(), 8);
+        assert_eq!(openings[0], json!({"number": 1, "wall": "Front", "shape": "rounded rectangle", "width": 12.5, "height": 7.0, "position": 11.2, "above": -1.9, "rounding": 1.0, "made": "notch in base and cover"}));
+        let notes: Vec<&str> = reply["notes"].as_array().unwrap().iter().map(|n| n.as_str().unwrap()).collect();
+        assert!(notes.contains(&"Room above the board raised from 16 to 18 mm for the Raspberry Pi 4 Model B's parts and its openings: the case is 28.6 mm high outside."), "{notes:?}");
+        assert!(notes.iter().any(|n| n.starts_with("The maker of the Raspberry Pi 4 Model B gives no board thickness")));
+        // the openings are the case's: a ninth gets number 9
+        let reply = run(&mut host, "opening", json!({"wall": "Back", "position": 30, "width": 10, "above": 5, "height": 5}));
+        assert_eq!(reply["openings"].as_array().unwrap().len(), 9);
+        assert_eq!(reply["openings"][8]["number"], 9);
+        // an edit keeps the board, its headers and add-on
+        let reply = run(&mut host, "edit", json!({"addon": "HAT", "addon_spacing": 8, "addon_height": 12, "board_length": 50}));
+        assert_eq!(reply["outside"]["height"], 32.7);
+        assert_eq!(host.document["cases"]["c1"]["spec"]["board"], "Raspberry Pi 4 Model B (complete)");
+        assert_eq!(host.document["cases"]["c1"]["spec"]["board_length"], 85.0);
+        // every board of the catalogue, with every header choice and add-on that works: under
+        // the run's host calls (the manifest's 196)
+        let mut heaviest = (0, String::new());
+        for board in case_math::catalogue::BOARDS {
+            let reply = crate::dialog::update_fields("create", &json!({"board": board.id}), &json!(null));
+            let addons = reply["addon"]["choices"].as_array().cloned().unwrap_or_else(|| vec![json!("none")]);
+            let pins = reply["headers"]["choices"].as_array().cloned().unwrap_or_else(|| vec![json!("none"), json!("up"), json!("down")]);
+            for addon in &addons {
+                for headers in &pins {
+                    let params = json!({"board": board.id, "addon": addon, "headers": headers, "board_screw": board.screw().name(),
+                        "standoff_height": 9.0_f64.max(board.least_standoff(case_math::catalogue::Pins::Down, 1.6)), "addon_spacing": 16});
+                    let mut host = FakeHost::default();
+                    let reply = execute(&mut host, "create", &params).unwrap_or_else(|e| panic!("{params}: {e:?}"));
+                    assert_eq!(reply["openings"].as_array().map_or(0, Vec::len), board.connectors.len(), "{}", board.id);
+                    if host.calls.len() > heaviest.0 {
+                        heaviest = (host.calls.len(), format!("{} {headers} {addon}", board.id));
+                    }
+                }
+            }
+        }
+        assert_eq!(heaviest, (58, "raspberry-pi-3a-plus \"up\" \"none\"".to_string()));
     }
 
     /// The coordinator's decision (2026-12-05): an old case keeps its stored screw sizes

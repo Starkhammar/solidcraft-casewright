@@ -220,6 +220,10 @@ fn base(host: &mut dyn Host, id: &str, spec: &CaseSpec) -> Result<String, HostEr
         let rect = spec.support_rect(wall, u, spec.support_reach_at(wall));
         box_join(host, &body, &rect, spec.floor(), standoff_top, format!("{part} Ledge {}", k + 1))?;
     }
+    // a post under a part the cover presses on
+    for (k, (_, _, post)) in spec.press_rects().into_iter().enumerate() {
+        box_join(host, &body, &post, spec.floor(), standoff_top, format!("{part} Post {}", k + 1))?;
+    }
     // the holes after everything joined, so that nothing fills a hole again
     for hole in &holes {
         let (x, y) = spec.hole_centre(hole);
@@ -289,13 +293,13 @@ fn cover(host: &mut dyn Host, id: &str, spec: &CaseSpec) -> Result<String, HostE
         host.run(
             "solid.cylinder",
             json!({
-                "base": point(x, y, spec.column_foot()), "diameter": mm(screw.column), "height": mm(spec.column_length()),
+                "base": point(x, y, spec.foot_of(column)), "diameter": mm(screw.column), "height": mm(spec.length_of(column)),
                 "operation": "join", "targets": [body], "name": column_name(&part, "Column", column, &mut corner_number)
             }),
         )?;
     }
-    for (n, rect) in spec.hold_rects().into_iter().enumerate() {
-        box_join(host, &body, &rect, spec.web_bottom(), spec.ceiling(), format!("{part} Web {}", n + 1))?;
+    for (n, (rect, bottom)) in spec.hold_rects().into_iter().zip(spec.hold_bottoms()).enumerate() {
+        box_join(host, &body, &rect, bottom, spec.ceiling(), format!("{part} Web {}", n + 1))?;
     }
     // a presser: the rib from a joint gap off the wall over the board, down to just above it,
     // and a strip that joins it to the wall above the groove (beside the lip it keeps the gap)
@@ -311,6 +315,10 @@ fn cover(host: &mut dyn Host, id: &str, spec: &CaseSpec) -> Result<String, HostE
         box_join(host, &body, &rib, spec.column_foot(), spec.ceiling(), format!("{part} Presser {}", k + 1))?;
         box_join(host, &body, &strip, spec.web_bottom(), spec.ceiling(), format!("{part} Presser {} Strip", k + 1))?;
     }
+    // a pad from the top down to just above a part of the board it presses on
+    for (k, (pad, foot, _)) in spec.press_rects().into_iter().enumerate() {
+        box_join(host, &body, &pad, foot, spec.ceiling(), format!("{part} Pad {}", k + 1))?;
+    }
     // the pilot holes last: a web joined after its column's hole fills part of the hole again
     // (seen in a build: the cover came out a quarter of a pilot hole heavier at each block)
     let mut corner_number = 0;
@@ -319,7 +327,7 @@ fn cover(host: &mut dyn Host, id: &str, spec: &CaseSpec) -> Result<String, HostE
         host.run(
             "solid.hole",
             json!({
-                "position": point(x, y, spec.column_foot()), "diameter": mm(screw.pilot), "depth": mm(spec.pilot_depth()),
+                "position": point(x, y, spec.foot_of(column)), "diameter": mm(screw.pilot), "depth": mm(spec.pilot_of(column)),
                 "targets": [body], "name": column_name(&part, "Pilot Hole", column, &mut corner_number)
             }),
         )?;

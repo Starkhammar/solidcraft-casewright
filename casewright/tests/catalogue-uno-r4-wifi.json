@@ -1,0 +1,108 @@
+{
+  "description": "Arduino Uno R4 WiFi, chosen from the catalogue (complete numbers): its outline, holes and thickness set by the board, and an opening for each of its 3 connectors made in the same run.",
+  "entry": "create",
+  "params": {
+    "board": "Arduino Uno R4 WiFi (complete)"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board": "Arduino Uno R4 WiFi (complete)",
+        "case": "c1",
+        "component": "c1 Case 74.58 x 59.34 x 26.61",
+        "cover": "c1 Cover",
+        "notes": [
+          "A screw column stands 0.79 mm behind opening 3 on the Right wall, from 10.35 to 10.37 mm along it: what passes through there must clear it."
+        ],
+        "openings": [
+          {
+            "above": -1.92,
+            "height": 7.0,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 37.87,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Left",
+            "width": 12.5
+          },
+          {
+            "above": 1.68,
+            "height": 10.0,
+            "made": "notch in the cover",
+            "number": 2,
+            "position": 8.31,
+            "rounding": 0.0,
+            "shape": "round",
+            "wall": "Left",
+            "width": 10.0
+          },
+          {
+            "above": -1.0,
+            "height": 4.96,
+            "made": "notch in base and cover",
+            "number": 3,
+            "position": 14.35,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 8.0
+          }
+        ],
+        "outside": {
+          "height": 26.61,
+          "length": 74.58,
+          "width": 59.34
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 12808.537075,
+          "cover": 18209.038616
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 12808.537075,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              -2.64362426232588e-14
+            ],
+            "max": [
+              74.58000000000001,
+              59.34,
+              10.11
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 18209.038616,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              8.61
+            ],
+            "max": [
+              74.58,
+              59.34,
+              26.610000000000007
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

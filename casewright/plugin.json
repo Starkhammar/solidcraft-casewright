@@ -34,12 +34,66 @@
       {
         "name": "create",
         "effect": "edit",
+        "dialog_hook": true,
         "input_schema": {
           "type": "object",
           "title": "Create Case",
           "description": "Makes a case for a board with mounting holes (a rectangle of four, a list of up to eight) or none: a base with standoffs and a cover with screw columns, built assembled in a component of their own.",
           "x-solidcraft-field-order": "declared",
           "properties": {
+            "board": {
+              "type": "string",
+              "title": "Board",
+              "description": "A board from the catalogue fills in its outline, holes and thickness (where its maker gives one) and adds an opening for each of its connectors, with room for the plug; how good its numbers are is in brackets: complete (every number from the maker), size and holes (connector sizes partly typical), typical (no maker's drawing). Custom: every field is yours.",
+              "enum": [
+                "Custom",
+                "Raspberry Pi 4 Model B (complete)",
+                "Raspberry Pi 5 (complete)",
+                "Raspberry Pi Zero 2 W, Zero W, Zero (size and holes)",
+                "Raspberry Pi Pico, Pico W, Pico 2 (complete)",
+                "Arduino Uno R3 (size and holes)",
+                "Arduino Uno R4 Minima (complete)",
+                "Arduino Uno R4 WiFi (complete)",
+                "Arduino Nano (complete)",
+                "Arduino Nano Every (size and holes)",
+                "Arduino Nano 33 IoT (size and holes)",
+                "Arduino Nano ESP32 (complete)",
+                "ESP32-DevKitC V4 (WROOM-32E) (size and holes)",
+                "LOLIN D1 mini V4 (size and holes)",
+                "Arduino Mega 2560 Rev3 (size and holes)",
+                "Adafruit Feather (size and holes)",
+                "Arduino Leonardo (size and holes)",
+                "Arduino Micro (size and holes)",
+                "Arduino Pro Mini (size and holes)",
+                "Arduino MKR WiFi 1010 (size and holes)",
+                "Arduino Due (complete)",
+                "Arduino Nano RP2040 Connect (size and holes)",
+                "Arduino Nano 33 BLE (size and holes)",
+                "Arduino GIGA R1 WiFi (size and holes)",
+                "ESP32-S3-DevKitC-1 (size and holes)",
+                "ESP32-C3-DevKitM-1 (size and holes)",
+                "ESP32-C6-DevKitC-1 (size and holes)",
+                "NodeMCU V2 (Amica) (size and holes)",
+                "ESP32 DevKit V1, 30 pins (typical)",
+                "Seeed Studio XIAO (size and holes)",
+                "LOLIN S2 mini (size and holes)",
+                "Teensy 4.0 (complete)",
+                "Teensy 4.1 (complete)",
+                "Adafruit ItsyBitsy (size and holes)",
+                "Adafruit QT Py (size and holes)",
+                "BBC micro:bit V2 (complete)",
+                "WeAct Black Pill (complete)",
+                "STM32 Blue Pill (typical)",
+                "ST Nucleo-64 (size and holes)",
+                "BeagleBone Black (size and holes)",
+                "Raspberry Pi 3 Model B+ (complete)",
+                "Raspberry Pi 3 Model A+ (size and holes)",
+                "Adafruit Perma-Proto half (size and holes)",
+                "Adafruit Perma-Proto full (size and holes)",
+                "Adafruit Perma-Proto quarter (size and holes)"
+              ],
+              "default": "Custom"
+            },
             "board_length": {
               "type": "number",
               "title": "Board length",
@@ -131,6 +185,17 @@
               "default": 0,
               "unit": "mm"
             },
+            "headers": {
+              "type": "string",
+              "title": "Headers",
+              "description": "How the board's pin headers point: up, down (the standoff then clears their pins, 8.5 mm and air), or none. No presser or ledge stands on a header row.",
+              "enum": [
+                "none",
+                "up",
+                "down"
+              ],
+              "default": "up"
+            },
             "standoff_height": {
               "type": "number",
               "title": "Standoff height",
@@ -141,9 +206,39 @@
             "room_above": {
               "type": "number",
               "title": "Room above the board",
-              "description": "From the board's top surface to the underside of the cover's top: the tallest part and some air (5 to 300 mm).",
+              "description": "From the board's top surface to the underside of the cover's top: the tallest part and some air; raised to what a catalogue board's parts and openings and the add-on need (5 to 300 mm).",
               "default": 16,
               "unit": "mm"
+            },
+            "addon": {
+              "type": "string",
+              "title": "Add-on",
+              "description": "What needs more room above the board: a board on spacers at the board's holes (a HAT, a shield, a FeatherWing, one of your own), whose top the cover's columns then come down onto, or a part standing on the board (the Active Cooler, a fan or heatsink). Only the add-ons that fit the board are offered.",
+              "enum": [
+                "none",
+                "HAT",
+                "HAT+ over the Active Cooler",
+                "Active Cooler",
+                "shield",
+                "FeatherWing",
+                "own board on spacers",
+                "fan or heatsink"
+              ],
+              "default": "none"
+            },
+            "addon_spacing": {
+              "type": "number",
+              "title": "Add-on spacing",
+              "description": "From the board's top surface to the underside of a board on spacers: the spacers' length (0 to 100 mm).",
+              "unit": "mm",
+              "default": 8
+            },
+            "addon_height": {
+              "type": "number",
+              "title": "Add-on height",
+              "description": "How tall the parts on a board on spacers stand above it; for the Active Cooler, a fan or a heatsink, its whole height above the board (0 to 200 mm).",
+              "unit": "mm",
+              "default": 5
             },
             "clearance": {
               "type": "number",
@@ -316,6 +411,16 @@
               "description": "The part of the board's length at its Right end that nothing may press on, such as an ESP32 module's antenna past the board; for a board held by pressers, that end is then held from the Front and Back walls just inside it (0 to 30 mm).",
               "unit": "mm"
             },
+            "headers": {
+              "type": "string",
+              "title": "Headers",
+              "description": "How the board's pin headers point: up, down (the standoff then clears their pins, 8.5 mm and air), or none. No presser or ledge stands on a header row.",
+              "enum": [
+                "none",
+                "up",
+                "down"
+              ]
+            },
             "standoff_height": {
               "type": "number",
               "title": "Standoff height",
@@ -325,7 +430,34 @@
             "room_above": {
               "type": "number",
               "title": "Room above the board",
-              "description": "From the board's top surface to the underside of the cover's top: the tallest part and some air (5 to 300 mm).",
+              "description": "From the board's top surface to the underside of the cover's top: the tallest part and some air; raised to what a catalogue board's parts and openings and the add-on need (5 to 300 mm).",
+              "unit": "mm"
+            },
+            "addon": {
+              "type": "string",
+              "title": "Add-on",
+              "description": "What needs more room above the board: a board on spacers at the board's holes (a HAT, a shield, a FeatherWing, one of your own), whose top the cover's columns then come down onto, or a part standing on the board (the Active Cooler, a fan or heatsink). Only the add-ons that fit the board are offered.",
+              "enum": [
+                "none",
+                "HAT",
+                "HAT+ over the Active Cooler",
+                "Active Cooler",
+                "shield",
+                "FeatherWing",
+                "own board on spacers",
+                "fan or heatsink"
+              ]
+            },
+            "addon_spacing": {
+              "type": "number",
+              "title": "Add-on spacing",
+              "description": "From the board's top surface to the underside of a board on spacers: the spacers' length (0 to 100 mm).",
+              "unit": "mm"
+            },
+            "addon_height": {
+              "type": "number",
+              "title": "Add-on height",
+              "description": "How tall the parts on a board on spacers stand above it; for the Active Cooler, a fan or a heatsink, its whole height above the board (0 to 200 mm).",
               "unit": "mm"
             },
             "clearance": {

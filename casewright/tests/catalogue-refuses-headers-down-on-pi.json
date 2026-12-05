@@ -1,0 +1,13 @@
+{
+  "description": "A Raspberry Pi's header is soldered on its top: headers down refused.",
+  "entry": "create",
+  "params": {
+    "board": "Raspberry Pi 4 Model B (complete)",
+    "headers": "down",
+    "standoff_height": 10
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Headers down is not offered for the Raspberry Pi 4 Model B: its headers are soldered on its top by its maker: use up."
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "description": "ESP32-DevKitC V4 with its pin headers up: no presser or ledge on the rows along its long edges; the Left end held on its end wall, the Right end by a pad on the module's shield and a post under it.",
+  "entry": "create",
+  "params": {
+    "board": "ESP32-DevKitC V4 (WROOM-32E) (size and holes)",
+    "headers": "up"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board": "ESP32-DevKitC V4 (WROOM-32E) (size and holes)",
+        "board_corner": {
+          "x": 3.0,
+          "y": 8.95,
+          "z": 7.0
+        },
+        "case": "c1",
+        "component": "c1 Case 60.3 x 39.89 x 26.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "The maker of the ESP32-DevKitC V4 (WROOM-32E) gives no board thickness: the case takes 1.6 mm; measure yours and edit the case if it differs.",
+          "The cover is held by columns in the case's front left and front right corners, with M2.5 screws from below through the base's corners, since the board has no holes. For them, the case is 5.95 mm larger at the Front wall.",
+          "The board is held by fewer than two screws: it rests on 2 ledges and is held down by 2 pressers that come to 0.2 mm above it, on the Left wall at 4.27 and 23.72 mm across from the board's corner.",
+          "Pressers and ledges were moved from their places (3.5 mm from the board's corners on the end walls) to keep clear of openings, columns or standoffs: 4.27 mm on the Left wall and 23.72 mm on the Left wall.",
+          "The board's Right end is held by a pad from the cover's top that ends 0.2 mm above the part at 35.8, 13.94 mm on the board (3.1 mm high), and a post under the board at 35.8 mm along: the pin rows along its long edges leave no room for pressers there."
+        ],
+        "openings": [
+          {
+            "above": -2.4,
+            "height": 7.5,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 14.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Left",
+            "width": 11.0
+          }
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 60.3,
+          "width": 39.89
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 7934.404103,
+          "cover": 11534.131843
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 7934.404103,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              -1.3329143614091922e-14
+            ],
+            "max": [
+              60.3,
+              39.89,
+              10.100000000000001
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 11534.131843,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              8.6
+            ],
+            "max": [
+              60.3,
+              39.89,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

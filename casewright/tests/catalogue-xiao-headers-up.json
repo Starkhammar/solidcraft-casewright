@@ -1,0 +1,97 @@
+{
+  "description": "Seeed Studio XIAO with headers up: the USB end held by a pad on the USB-C connector and a post under the board, the far end on its end wall.",
+  "entry": "create",
+  "params": {
+    "board": "Seeed Studio XIAO (size and holes)",
+    "headers": "up",
+    "board_screw": "M2"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board": "Seeed Studio XIAO (size and holes)",
+        "board_corner": {
+          "x": 3.0,
+          "y": 8.5,
+          "z": 7.0
+        },
+        "case": "c1",
+        "component": "c1 Case 26.96 x 29.28 x 26.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "The maker of the Seeed Studio XIAO gives no board thickness: the case takes 1.6 mm; measure yours and edit the case if it differs.",
+          "The cover is held by columns in the case's front left and front right corners, with M2 screws from below through the base's corners, since the board has no holes. For them, the case is 5.5 mm larger at the Front wall.",
+          "The board is held by fewer than two screws: it rests on 2 ledges and is held down by 2 pressers that come to 0.2 mm above it, on the Right wall at 4.25 and 13.53 mm across from the board's corner.",
+          "Pressers and ledges were moved from their places (3.5 mm from the board's corners on the end walls) to keep clear of openings, columns or standoffs: 4.25 mm on the Right wall and 13.53 mm on the Right wall.",
+          "The board's Left end is held by a pad from the cover's top that ends 0.2 mm above the part at 2, 8.89 mm on the board (3.2 mm high), and a post under the board at 9 mm along: the pin rows along its long edges leave no room for pressers there."
+        ],
+        "openings": [
+          {
+            "above": -1.9,
+            "height": 7.0,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 8.89,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Left",
+            "width": 12.5
+          }
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 26.96,
+          "width": 29.28
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 3406.256159,
+          "cover": 5560.100386
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 3406.256159,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              -6.697738902656683e-15
+            ],
+            "max": [
+              26.96,
+              29.28,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 5560.100386,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              8.6
+            ],
+            "max": [
+              26.96,
+              29.28,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

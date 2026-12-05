@@ -1,0 +1,122 @@
+{
+  "description": "Arduino Nano, chosen from the catalogue (complete numbers): its outline, holes and thickness set by the board, and an opening for each of its 1 connectors made in the same run.",
+  "entry": "create",
+  "params": {
+    "board": "Arduino Nano (complete)"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board": "Arduino Nano (complete)",
+        "board_corner": {
+          "x": 3.0,
+          "y": 8.95,
+          "z": 10.9
+        },
+        "case": "c1",
+        "component": "c1 Case 49.18 x 29.73 x 30.5",
+        "cover": "c1 Cover",
+        "holes": [
+          {
+            "across": 1.27,
+            "along": 1.27,
+            "held_by": "locating pin",
+            "hole": 1
+          },
+          {
+            "across": 16.51,
+            "along": 1.27,
+            "held_by": "locating pin",
+            "hole": 2
+          },
+          {
+            "across": 1.27,
+            "along": 41.91,
+            "held_by": "locating pin",
+            "hole": 3
+          },
+          {
+            "across": 16.51,
+            "along": 41.91,
+            "held_by": "locating pin",
+            "hole": 4
+          }
+        ],
+        "notes": [
+          "Standoff height raised from 5 to 8.9 mm for what hangs under the Arduino Nano.",
+          "The board's holes are under 2 mm: each standoff carries a locating pin 1.6 mm thick instead of a screw.",
+          "The cover is held by columns in the case's front left and front right corners, with M2.5 screws from below through the base's corners, since the board's holes give no two columns 21.59 mm or more apart along it. For them, the case is 5.95 mm larger at the Front wall.",
+          "The board is held by fewer than two screws: it rests on 2 ledges and is held down by 2 pressers that come to 0.2 mm above it, on the Right wall at 4.98 and 12.8 mm across from the board's corner.",
+          "Pressers and ledges were moved from their places (3.5 mm from the board's corners on the end walls) to keep clear of openings, columns or standoffs: 4.98 mm on the Right wall and 12.8 mm on the Right wall.",
+          "The board's Left end is held by a pad from the cover's top that ends 0.2 mm above the part at 2, 8.89 mm on the board (4.3 mm high), and a post under the board at 9 mm along: the pin rows along its long edges leave no room for pressers there."
+        ],
+        "openings": [
+          {
+            "above": -2.1,
+            "height": 8.5,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 8.89,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Left",
+            "width": 12.0
+          }
+        ],
+        "outside": {
+          "height": 30.5,
+          "length": 49.18,
+          "width": 29.73
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 7360.004408,
+          "cover": 8319.769443
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 7360.004408,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              -3.4988193572167532e-15
+            ],
+            "max": [
+              49.18,
+              29.73,
+              14.0
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 8319.769443,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              12.5
+            ],
+            "max": [
+              49.18,
+              29.73,
+              30.5
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

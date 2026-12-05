@@ -1,5 +1,5 @@
 {
-  "description": "Parameters that are not an object of fields are refused; read as nothing given they would build the default case.",
+  "description": "Parameters that are not an object of fields are refused, by SolidCraft's check before the dialog hook runs.",
   "entry": "create",
   "params": [
     1,
@@ -7,6 +7,6 @@
   ],
   "expect": {
     "error": "invalid_input",
-    "message": "Create Case takes its values as an object of fields, such as {\"wall\": 2}."
+    "message": "expected an object"
   }
 }

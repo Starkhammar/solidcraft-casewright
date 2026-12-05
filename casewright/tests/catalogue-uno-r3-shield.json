@@ -1,0 +1,102 @@
+{
+  "description": "Arduino Uno R3 with a shield on its sockets (8.5 mm) and parts 10 mm high: the columns end on the shield.",
+  "entry": "create",
+  "params": {
+    "board": "Arduino Uno R3 (size and holes)",
+    "addon": "shield",
+    "addon_spacing": 8.5,
+    "addon_height": 10
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board": "Arduino Uno R3 (size and holes)",
+        "case": "c1",
+        "component": "c1 Case 74.58 x 59.34 x 31.2",
+        "cover": "c1 Cover",
+        "notes": [
+          "Room above the board raised from 16 to 20.6 mm for the shield and the board's openings: the case is 31.2 mm high outside.",
+          "The maker of the Arduino Uno R3 gives no board thickness: the case takes 1.6 mm; measure yours and edit the case if it differs.",
+          "The shield stands on spacers 8.5 mm long at the board's holes (print them or buy M2.5 spacers); the screws from below go through floor, standoff, both boards and a spacer (18.9 mm) and then up to 9.8 mm into the column: use M2.5 screws 22 to 25 mm long."
+        ],
+        "openings": [
+          {
+            "above": -0.5,
+            "height": 12.0,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 38.1,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Left",
+            "width": 13.0
+          },
+          {
+            "above": 1.5,
+            "height": 10.0,
+            "made": "notch in the cover",
+            "number": 2,
+            "position": 8.31,
+            "rounding": 0.0,
+            "shape": "round",
+            "wall": "Left",
+            "width": 10.0
+          }
+        ],
+        "outside": {
+          "height": 31.2,
+          "length": 74.58,
+          "width": 59.34
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 12864.533948,
+          "cover": 19668.08472
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 12864.533948,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              -2.64362426232588e-14
+            ],
+            "max": [
+              74.58,
+              59.34,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 19668.08472,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              8.6
+            ],
+            "max": [
+              74.58,
+              59.34,
+              31.200000000000003
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

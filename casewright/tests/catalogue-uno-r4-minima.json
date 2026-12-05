@@ -1,0 +1,94 @@
+{
+  "description": "Arduino Uno R4 Minima, chosen from the catalogue (complete numbers): its outline, holes and thickness set by the board, and an opening for each of its 2 connectors made in the same run.",
+  "entry": "create",
+  "params": {
+    "board": "Arduino Uno R4 Minima (complete)"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board": "Arduino Uno R4 Minima (complete)",
+        "case": "c1",
+        "component": "c1 Case 74.58 x 59.34 x 26.6",
+        "cover": "c1 Cover",
+        "openings": [
+          {
+            "above": -1.92,
+            "height": 7.0,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 37.87,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Left",
+            "width": 12.5
+          },
+          {
+            "above": 0.31,
+            "height": 10.0,
+            "made": "notch in the cover and the base's lip",
+            "number": 2,
+            "position": 8.31,
+            "rounding": 0.0,
+            "shape": "round",
+            "wall": "Left",
+            "width": 10.0
+          }
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 74.58,
+          "width": 59.34
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 12816.708948,
+          "cover": 18283.100209
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 12816.708948,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              -2.64362426232588e-14
+            ],
+            "max": [
+              74.58,
+              59.34,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 18283.100209,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              8.6
+            ],
+            "max": [
+              74.58,
+              59.34,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

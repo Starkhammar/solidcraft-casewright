@@ -1,0 +1,88 @@
+{
+  "description": "Raspberry Pi Pico, Pico W, Pico 2, chosen from the catalogue (complete numbers): its outline, holes and thickness set by the board, and an opening for each of its 1 connectors made in the same run.",
+  "entry": "create",
+  "params": {
+    "board": "Raspberry Pi Pico, Pico W, Pico 2 (complete)"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board": "Raspberry Pi Pico, Pico W, Pico 2 (complete)",
+        "case": "c1",
+        "component": "c1 Case 57 x 27 x 26",
+        "cover": "c1 Cover",
+        "notes": [
+          "Board screw M2.5 does not pass the 2.1 mm holes of the Raspberry Pi Pico, Pico W, Pico 2: M2 taken.",
+          "A screw column stands 0.45 mm behind opening 1 on the Left wall, from 5 to 7.35 mm along it: what passes through there must clear it.",
+          "A screw column stands 0.45 mm behind opening 1 on the Left wall, from 13.65 to 16 mm along it: what passes through there must clear it."
+        ],
+        "openings": [
+          {
+            "above": -2.38,
+            "height": 7.5,
+            "made": "notch in base and cover",
+            "number": 1,
+            "position": 10.5,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Left",
+            "width": 11.0
+          }
+        ],
+        "outside": {
+          "height": 26.0,
+          "length": 57.0,
+          "width": 27.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 5405.509674,
+          "cover": 9564.588532
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 5405.509674,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              -2.6790955610626723e-14
+            ],
+            "max": [
+              57.0,
+              27.0,
+              9.5
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 9564.588532,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              0.0,
+              8.0
+            ],
+            "max": [
+              57.0,
+              27.0,
+              26.0
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

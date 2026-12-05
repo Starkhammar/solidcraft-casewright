@@ -3,6 +3,7 @@
 
 use crate::host::FakeHost;
 use case_math::field::{BOARD_SCREW_KEY, BOARD_SCREW_TITLE, HOLES_KEY, HOLES_TITLE, HOLE_LIST_KEY, HOLE_LIST_TITLE};
+use case_math::catalogue::{Addon, Board, Pins, BOARD_KEY, BOARD_TITLE, CUSTOM};
 use case_math::opening::{Shape, Wall, OPENING_FIELDS};
 use case_math::{HoleKind, Screw, FIELDS};
 use serde_json::{json, Value};
@@ -63,7 +64,7 @@ fn the_entries_are_create_edit_opening_remove_opening_and_list() {
     assert_eq!(entry(&manifest, "list")["effect"], "read");
     // the hook fills Edit Case with the case's values and Add Opening's wall from the pick
     let hooked: Vec<&str> = names.iter().copied().filter(|n| entry(&manifest, n)["dialog_hook"] == true).collect();
-    assert_eq!(hooked, ["edit", "opening"]);
+    assert_eq!(hooked, ["create", "edit", "opening"]);
     let titles: Vec<&str> = names.iter().map(|n| entry(&manifest, n)["input_schema"]["title"].as_str().unwrap()).collect();
     assert_eq!(titles, ["Create Case", "Edit Case", "Add Opening", "Remove Opening", "List Cases"]);
 }
@@ -135,7 +136,7 @@ fn create_case_shows_case_math_s_fields_in_order() {
     let keys: Vec<&str> = FIELDS.iter().map(|f| f.key).collect();
     assert!(declared("create", &keys), "the fields are not in case-math's order");
     let properties = schema["properties"].as_object().unwrap();
-    assert_eq!(properties.len(), FIELDS.len() + 3, "the number fields, the board screw, the holes and the hole list");
+    assert_eq!(properties.len(), FIELDS.len() + 6, "the number fields, the board, the board screw, the holes, the hole list, the headers, the add-on");
     for field in &FIELDS {
         number_field("create", &properties[field.key], field, true);
     }
@@ -152,6 +153,16 @@ fn create_case_shows_case_math_s_fields_in_order() {
     let list = &properties[HOLE_LIST_KEY];
     assert_eq!((&list["type"], &list["title"], &list["default"]), (&json!("string"), &json!(HOLE_LIST_TITLE), &json!("")));
     assert!(screw["description"].as_str().unwrap().ends_with(" (M2, M2.5 or M3)."));
+    // the board first, the headers before the standoff, the add-on after the room above
+    let board = &properties[BOARD_KEY];
+    assert_eq!((&board["type"], &board["title"], &board["default"]), (&json!("string"), &json!(BOARD_TITLE), &json!(CUSTOM)));
+    assert_eq!(board["enum"], json!(Board::choices()));
+    assert!(declared("create", &[BOARD_KEY, "board_length"]));
+    assert!(declared("create", &["overhang", Pins::KEY, "standoff_height", "room_above", Addon::KEY, "addon_spacing", "addon_height", "clearance"]));
+    let headers = &properties[Pins::KEY];
+    assert_eq!((&headers["title"], &headers["enum"], &headers["default"]), (&json!(Pins::TITLE), &json!(Pins::ALL.map(|p| p.name())), &json!("up")));
+    let addon = &properties[Addon::KEY];
+    assert_eq!((&addon["title"], &addon["enum"], &addon["default"]), (&json!(Addon::TITLE), &json!(Addon::ALL.map(|a| a.name())), &json!("none")));
 }
 
 /// Edit Case: the case, then every field of Create Case without a default (the hook fills in
@@ -162,7 +173,9 @@ fn edit_case_shows_every_field_of_create_case() {
     let schema = &entry(&manifest, "edit")["input_schema"];
     assert_eq!(schema["x-solidcraft-field-order"], "declared");
     let properties = schema["properties"].as_object().unwrap();
-    assert_eq!(properties.len(), FIELDS.len() + 6, "body, case, the fields, the board screw, the holes, the hole list, rebuild anyway");
+    assert_eq!(properties.len(), FIELDS.len() + 8, "body, case, the fields, the board screw, the holes, the hole list, the headers, the add-on, rebuild anyway");
+    // the board is the case's: another board is another case
+    assert!(properties.get(BOARD_KEY).is_none());
     let mut keys = vec!["body", "case"];
     keys.extend(FIELDS.iter().map(|f| f.key));
     keys.push("rebuild_anyway");
@@ -171,7 +184,7 @@ fn edit_case_shows_every_field_of_create_case() {
         number_field("edit", &properties[field.key], field, false);
     }
     let create = &entry(&manifest, "create")["input_schema"]["properties"];
-    for key in FIELDS.iter().map(|f| f.key).filter(|k| *k != "pos_x").chain([BOARD_SCREW_KEY, HOLES_KEY, HOLE_LIST_KEY]) {
+    for key in FIELDS.iter().map(|f| f.key).filter(|k| *k != "pos_x").chain([BOARD_SCREW_KEY, HOLES_KEY, HOLE_LIST_KEY, Pins::KEY, Addon::KEY]) {
         let mut theirs = create[key].clone();
         theirs.as_object_mut().unwrap().remove("default");
         assert_eq!(properties[key], theirs, "edit {key} is not create's without its default");
