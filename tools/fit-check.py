@@ -163,15 +163,9 @@ def catalogue_model(board, params):
     """The block model of a board of the catalogue, in the world, from the case's reply."""
     def made(reply):
         t = params.get("board_thickness", board["thickness"] or 1.6)
-        # the reply gives the board's corner when the case grew; else it is inside wall and
-        # clearance, on the standoffs (raised for what hangs under the board, as the notes say)
-        standoff = params.get("standoff_height", 5)
-        for note in reply.get("notes", []):
-            if note.startswith("Standoff height raised from"):
-                standoff = float(note.split(" to ")[1].split(" mm")[0])
-        inset = params.get("wall", 2) + params.get("clearance", 1)
-        at = reply.get("board_corner") or {"x": params.get("pos_x", 0) + inset, "y": params.get("pos_y", 0) + inset}
-        x0, y0, z0 = at["x"], at["y"], params.get("floor", 2) + standoff + t
+        # the board's corner and underside as built (List Cases, in check_board)
+        at = reply["board_corner"]
+        x0, y0, z0 = at["x"], at["y"], at["z"] + t
         L, W = board["length"], board["width"]
         boxes = []
         for k, c in enumerate(board["connectors"]):
@@ -395,20 +389,23 @@ def check_board(name, params, steps, connectors, approved, model=None):
     sweep = lambda occurrence, direction, to, against, step: {"command": "inspect.sweep_clearance", "params": {
         "occurrence": occurrence, "direction": direction, "against": against,
         "from": 0, "to": to, "step": step, "contact_tolerance": FOUND_WITHIN}}
-    # the case first, to read where the board stands in it
-    script = [run("create", params)] + [run(entry, p) for entry, p in steps]
+    # the case first, to read where the board stands in it; List Cases gives the board's corner
+    # and underside as built (since 0.1.1 the hook's defaults fill the fields left out, such as
+    # the standoff a board needs, so no note says it was raised)
+    script = [run("create", params)] + [run(entry, p) for entry, p in steps] + [run("list", {})]
     out = subprocess.run(["solidcraft-cli", "run", "-", "--results", "--save", os.path.join(WORK, f"{abs(hash(name))}.sc")],
                          input=json.dumps(script), capture_output=True, text=True)
     try:
         results = json.loads(out.stdout)
         results = results["results"] if isinstance(results, dict) else results
-        reply = results[-1]["result"]
-    except (ValueError, KeyError, IndexError, TypeError):
+        reply = results[-2]["result"]
+        listed = next(c for c in results[-1]["result"]["cases"] if c["case"] == "c1")["board_corner"]
+    except (ValueError, KeyError, IndexError, TypeError, StopIteration):
         return name, [f"the run failed: {(out.stdout + out.stderr)[-400:]}"], ""
     x, y, z = board_frame(params)
-    at = reply.get("board_corner")
-    if at:
-        x, y = at["x"], at["y"]
+    at = dict(listed)
+    reply = dict(reply, board_corner=at)
+    x, y, z = at["x"], at["y"], at["z"] + params.get("board_thickness", 1.6)
     corner = (x, y, z)
     held_by_case = params.get("holes") == "none" or params.get("hole_diameter", 3.2) < 2
     if model:
