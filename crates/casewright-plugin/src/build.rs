@@ -414,6 +414,30 @@ fn reactivate(host: &mut dyn Host, design: &Design, parent: u64) -> Result<(), H
 /// another frame than its picks are read in, and the build fails half way (the review's
 /// `no edge at [2, 2, 5.3]`, with picks in either frame). Casewright makes every case in the
 /// design itself, at the origin's frame, so only a move by the person leads here.
+/// Whether a body of this name is in the design, in whichever component.
+pub fn has_body(list: &Value, name: &str) -> bool {
+    list["components"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|component| component["bodies"].as_array().into_iter().flatten())
+        .any(|body| body.as_str() == Some(name) || body["name"].as_str() == Some(name))
+}
+
+/// Whether a stored case is gone from the design: neither its base nor its cover is there by
+/// name, and its component is not there or holds no body (bodies the person renamed stay in
+/// the component; bodies removed with solid.remove do not).
+pub fn case_gone(list: &Value, stored: &StoredCase) -> bool {
+    if has_body(list, &stored.base) || has_body(list, &stored.cover) {
+        return false;
+    }
+    let component = list["components"].as_array().into_iter().flatten().find(|c| match stored.component_id {
+        Some(id) => c["id"].as_u64() == Some(id),
+        None => c["name"].as_str() == Some(stored.component.as_str()),
+    });
+    component.is_none_or(|c| c["bodies"].as_array().is_none_or(|b| b.is_empty()))
+}
+
 pub fn find_component<'a>(list: &'a Value, id: &str, stored: &StoredCase) -> Result<&'a Value, EntryError> {
     let root = Design { list }.root();
     let components: Vec<&Value> = list["components"].as_array().into_iter().flatten().filter(|c| c["id"].as_u64() != Some(root)).collect();
@@ -432,6 +456,16 @@ pub fn find_component<'a>(list: &'a Value, id: &str, stored: &StoredCase) -> Res
             ),
         })
     })?;
+    // a case whose base and cover the person removed is gone, its component kept or not
+    if case_gone(list, stored) {
+        return Err(EntryError::Refused(Refusal {
+            field: "case",
+            message: format!(
+                "Case {id}'s base and cover ({}, {}) are no longer in the design, so the case is gone: make a new one with Create Case.",
+                stored.base, stored.cover
+            ),
+        }));
+    }
     // a move the person has not captured would be lost with the one the build makes
     let design = Design { list };
     let number = component["id"].as_u64().unwrap_or_default();
@@ -439,7 +473,7 @@ pub fn find_component<'a>(list: &'a Value, id: &str, stored: &StoredCase) -> Res
         return Err(EntryError::Refused(Refusal {
             field: "case",
             message: format!(
-                "Case {id}'s component ({}) has a move that is not captured yet: capture its position (Capture Position) or revert it, then change the case.",
+                "Case {id}'s component ({}) has a move or turn that is not captured yet: capture its position (Capture Position) or revert it, then change the case.",
                 component["name"].as_str().unwrap_or(&stored.component)
             ),
         }));

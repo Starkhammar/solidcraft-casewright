@@ -171,15 +171,8 @@ fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
         }
     };
     // A case whose component and bodies the person deleted holds no place any more.
-    let components: Vec<(Option<u64>, &str)> =
-        list["components"].as_array().into_iter().flatten().map(|c| (c["id"].as_u64(), c["name"].as_str().unwrap_or(""))).collect();
-    let forgotten = store.prune(|case| {
-        let component = components.iter().any(|(cid, name)| match case.component_id {
-            Some(id) => *cid == Some(id),
-            None => *name == case.component,
-        });
-        !component && !taken.contains(&case.base) && !taken.contains(&case.cover)
-    });
+    // A case whose bodies the person removed (its component kept or not) is gone too.
+    let forgotten = store.prune(|case| build::case_gone(&list, case));
     // A place another case stands on is not built on: the new case moves along X.
     let (place, owner) = free_place(asked.footprint(), &world_footprints(&store, &list));
     if let Some(owner) = &owner {
@@ -328,10 +321,30 @@ fn edit(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     fields_of(raw, "Edit Case")?;
     let mut store = Store::load(host)?;
     let (id, old, _) = find_case(&store, raw)?;
-    let spec = read_case_over(raw, &old.spec)?.settled()?;
+    // an edited case takes this version's screw sizes (Add and Remove Opening keep the stored)
+    let mut asked = read_case_over(raw, &old.spec)?;
+    let older = asked.sizes.take().filter(|sizes| *sizes != asked.screw.sizes());
+    let spec = asked.settled()?;
     let (spec, plan) = spec.layout(&old.openings).map_err(|r| edit_refusal(&r, &old.openings))?;
     let list = host.run("component.list", json!({}))?;
     let mut reply = rebuild_and_store(host, &mut store, &id, &old, spec, old.openings.clone(), old.next_opening, &plan, raw, &list)?;
+    if let Some(older) = older {
+        let now = spec.screw_sizes();
+        let note = format!(
+            "The screw holes now have this version's sizes for {} screws: countersink {} mm (was {}), clearance hole {} mm (was {}), pilot hole {} mm (was {}), so that standard countersunk heads sit flush.",
+            spec.screw.name(),
+            tidy(now.countersink),
+            tidy(older.countersink),
+            tidy(now.clearance),
+            tidy(older.clearance),
+            tidy(now.pilot),
+            tidy(older.pilot)
+        );
+        match reply["notes"].as_array_mut() {
+            Some(notes) => notes.push(json!(note)),
+            None => reply["notes"] = json!([note]),
+        }
+    }
     // an edited case stays where it is; one that now reaches into another is told
     let place = world_footprint(spec.footprint(), &list, old.component_id);
     let others: Vec<String> = world_footprints(&store, &list)
@@ -445,10 +458,15 @@ fn remove_opening(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError>
 /// List Cases: every case of the design with its id, sizes and openings. Changes nothing.
 fn list(host: &mut dyn Host) -> Result<Value, EntryError> {
     let store = Store::load(host)?;
+    let present = components(host)?;
     let mut cases = Vec::new();
     let mut unreadable = Vec::new();
+    let mut gone = Vec::new();
     for id in store.ids() {
         match store.case(&id) {
+            Ok(Some(case)) if build::case_gone(&present, &case) => {
+                gone.push(json!({"case": id, "reason": format!("its base and cover ({}, {}) are no longer in the design; the next Create Case forgets it", case.base, case.cover)}));
+            }
             Ok(Some(case)) => {
                 // how each opening comes out; if the stored openings no longer fit, why
                 let (spec, plan, refusal) = match case.spec.layout(&case.openings) {
@@ -487,6 +505,9 @@ fn list(host: &mut dyn Host) -> Result<Value, EntryError> {
         }
     }
     let mut reply = json!({"cases": cases});
+    if !gone.is_empty() {
+        reply["gone"] = json!(gone);
+    }
     if !unreadable.is_empty() {
         reply["unreadable"] = json!(unreadable);
     }
@@ -583,9 +604,28 @@ mod tests {
         assert!(host.document["cases"].get("c1").is_none());
         // a case with its bodies renamed but its component there stays
         host.bodies = host.bodies.iter().map(|b| b.replace("c2 ", "My ")).collect();
+        for made in host.made.iter_mut() {
+            made.1 = made.1.replace("c2 ", "My ");
+        }
         let reply = created(&mut host, json!({}));
         assert_eq!(reply["position"]["x"], 101.0);
         assert!(host.document["cases"].get("c2").is_some());
+        // a case whose bodies were removed (solid.remove), its component kept, is gone too
+        // (the review, N2)
+        host.bodies.retain(|b| !b.starts_with("c3 "));
+        for made in host.made.iter_mut().filter(|m| m.1.starts_with("c3 ")) {
+            made.1.clear();
+        }
+        let listed = run(&mut host, "list", json!({}));
+        assert_eq!(listed["gone"][0]["case"], "c3");
+        assert_eq!(
+            refusal(&mut host, "edit", json!({"case": "c3", "wall": 3})),
+            "Case c3's base and cover (c3 Base, c3 Cover) are no longer in the design, so the case is gone: make a new one with Create Case."
+        );
+        // the place it stood on is free again
+        let reply = created(&mut host, json!({}));
+        assert_eq!(reply["position"]["x"], 101.0);
+        assert!(host.document["cases"].get("c3").is_none());
     }
 
     #[test]
@@ -749,7 +789,7 @@ mod tests {
         };
         assert_eq!(count("edit", json!({})), 56);
         assert_eq!(count("edit", json!({"board_length": 95, "wall": 2.5})), 57);
-        assert_eq!(count("list", json!({})), 1);
+        assert_eq!(count("list", json!({})), 2);
     }
 
     /// The heaviest run: an edit that changes the size of the heaviest case (a floor and a top of
@@ -792,6 +832,29 @@ mod tests {
             refusal(&mut host, "opening", json!({"wall": "Top", "position": 100, "across": 28})),
             "A case takes at most 20 openings; this would be number 21: remove one first."
         );
+    }
+
+    /// The coordinator's decision (2026-12-05): an old case keeps its stored screw sizes
+    /// through Add and Remove Opening; Edit Case takes this version's and says so.
+    #[test]
+    fn edit_takes_this_version_s_screw_sizes_and_openings_keep_the_stored() {
+        let mut host = FakeHost::default();
+        run(&mut host, "create", json!({"floor": 3}));
+        // stored as a case of before 2026-12-05 (countersink 5 for M2.5)
+        host.document["cases"]["c1"]["screw_sizes"]["countersink"] = json!(5.0);
+        run(&mut host, "opening", json!({"wall": "Back", "position": 30, "width": 10, "above": 5, "height": 5}));
+        assert_eq!(host.document["cases"]["c1"]["screw_sizes"]["countersink"], 5.0);
+        let reply = run(&mut host, "remove-opening", json!({"opening": 1}));
+        assert!(reply.get("notes").is_none());
+        assert_eq!(host.document["cases"]["c1"]["screw_sizes"]["countersink"], 5.0);
+        let reply = run(&mut host, "edit", json!({"wall": 2.5}));
+        assert_eq!(host.document["cases"]["c1"]["screw_sizes"]["countersink"], 5.7);
+        assert_eq!(
+            reply["notes"].as_array().unwrap().last().unwrap(),
+            "The screw holes now have this version's sizes for M2.5 screws: countersink 5.7 mm (was 5), clearance hole 2.9 mm (was 2.9), pilot hole 2.1 mm (was 2.1), so that standard countersunk heads sit flush."
+        );
+        // a second edit has nothing to say about them
+        assert!(run(&mut host, "edit", json!({"wall": 2})).get("notes").is_none());
     }
 
     #[test]
@@ -1025,7 +1088,7 @@ mod tests {
         let before = host.calls.len();
         assert_eq!(
             refusal(&mut host, "edit", json!({"wall": 2.5})),
-            "Case c1's component (c1 Case 91 x 62 x 26.6) has a move that is not captured yet: capture its position (Capture Position) or revert it, then change the case."
+            "Case c1's component (c1 Case 91 x 62 x 26.6) has a move or turn that is not captured yet: capture its position (Capture Position) or revert it, then change the case."
         );
         assert_eq!(host.since(before), ["storage.get", "component.list"]);
     }
@@ -1092,7 +1155,11 @@ mod tests {
         let mut host = FakeHost::default();
         created(&mut host, json!({}));
         host.document["next_id"] = json!(1);
-        host.bodies.clear();
+        // its bodies renamed, still in its component
+        host.bodies = host.bodies.iter().map(|b| b.replace("c1 ", "My ")).collect();
+        for made in host.made.iter_mut() {
+            made.1 = made.1.replace("c1 ", "My ");
+        }
         let reply = created(&mut host, json!({"pos_y": 100}));
         assert_eq!(reply["case"], "c2");
         assert!(host.document["cases"].get("c1").is_some());
