@@ -234,6 +234,9 @@ CATALOGUE_CASES = {
     "catalogue: Uno R3 with a shield": ("uno-r3", {"addon": "shield", "addon_spacing": 11, "addon_height": 8}),
     "catalogue: Pi 4 with vents in its Back wall": ("raspberry-pi-4b", {"vents": "Back"}),
 }
+# the eighth review (B1): a board held by the case (a Teensy 4.1 with headers down has no screw
+# in its holes) slid into extra room at its Right end
+CATALOGUE_CASES["catalogue: Teensy 4.1, headers down, extra room Right 20"] = ("teensy-4-1", {"headers": "down", "extra_right": 20})
 for name, (board, extra) in CATALOGUE_CASES.items():
     WITH_OPENINGS[name] = (dict(extra, board=CATALOGUE[board]["choice"]), [], "catalogue")
 
@@ -410,6 +413,12 @@ def check_board(name, params, steps, connectors, approved, model=None):
     held_by_case = params.get("holes") == "none" or params.get("hole_diameter", 3.2) < 2
     if model:
         made, held_by_case = model(reply)
+    # what the reply says holds the board: fewer than two screws (ledges and pressers) or
+    # locating pins means the case holds it; otherwise its screws do, which the model has not
+    # (the review of 2026-12-05, eighth: a screwed board is not held to the slide check)
+    said = " ".join(n for n in reply.get("notes") or [] if isinstance(n, str))
+    if "held by fewer than two screws" in said or "locating pin" in said:
+        held_by_case = True
     else:
         made = board_steps(params, corner, connectors)
     sideways = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]
@@ -463,7 +472,7 @@ def check_board(name, params, steps, connectors, approved, model=None):
     if touching:
         faults.append(f"the cover does not lower straight over the board: {touching}")
     for direction, d in zip(("+X", "-X", "+Y", "-Y"), slides[:4]):
-        if d is None:
+        if d is None and (held_by_case or "large clearance" in name):
             faults.append(f"moved {direction} the board meets nothing within {reach} mm")
         elif (held_by_case or "large clearance" in name) and d > c + 0.01:
             faults.append(f"moved {direction} the board slides {d:.3f} mm, more than the clearance {c}")
