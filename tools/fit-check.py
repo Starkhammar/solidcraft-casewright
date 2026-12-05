@@ -92,9 +92,15 @@ PI4_BOXES = {
     "Pi USB 2": ([70.5, 1.65, 0], [88.0, 16.35, 16.0]),  # across its tabs; depth 17.5 assumed
     "Pi USB 3": ([70.5, 19.75, 0], [88.0, 34.25, 16.0]),  # across its tabs; depth 17.5 assumed
     "Pi Ethernet": ([66.65, 37.995, 0], [88.0, 53.505, 13.5]),
+    # the 40-pin GPIO header (J8), 8.5 high; the 4-pin PoE header (J14), its height not given:
+    # the Pi 5's pin header's 8.54 assumed
+    "Pi GPIO": ([7.1, 50.0, 0], [57.9, 55.0, 8.5]),
+    "Pi PoE": ([59.0, 43.86, 0], [64.0, 48.86, 8.54]),
     # under the board: the card in its slot, 1.45 thick (the Pi 5's tallest part below; not given)
     "Pi microSD": ([-2.265, 22.51, -BOARD_THICKNESS - 1.45], [1.685, 33.51, -BOARD_THICKNESS]),
 }
+# the board's corners are rounded, radius 3
+PI4_BOARD_RADIUS = 3.0
 # the audio jack's barrel past the board's edge: round, 6 across, its axis 3 above the board
 PI4_BARREL = ("Pi Audio Barrel", [54.0, -2.5, 3.0], 6.0, 2.5)
 
@@ -124,6 +130,11 @@ def model_steps(params):
         steps.append({"command": "solid.box", "params": {
             "corner": [x0 + lo[0], y0 + lo[1], z0 + lo[2]], "length": hi[0] - lo[0], "width": hi[1] - lo[1],
             "height": hi[2] - lo[2], "name": name, "body_name": name}})
+    (lo, hi) = PI4_BOXES["Pi Board"]
+    mid = z0 + (lo[2] + hi[2]) / 2
+    steps.append({"command": "solid.fillet", "params": {
+        "edges": [[x0 + x, y0 + y, mid] for x in (lo[0], hi[0]) for y in (lo[1], hi[1])],
+        "radius": PI4_BOARD_RADIUS, "body": "Pi Board", "name": "Pi Board Corners"}})
     name, (bx, by, bz), diameter, length = PI4_BARREL
     steps.append({"command": "solid.cylinder", "params": {
         "base": [x0 + bx, y0 + by, z0 + bz], "axis": "Y", "diameter": diameter, "height": length, "name": name, "body_name": name}})
@@ -144,7 +155,7 @@ def check(name, params, steps, with_model, approved):
         {"command": "inspect.measure", "params": {}},
         {"command": "inspect.clearance", "params": {"bodies": ["c1 Base"], "against": ["c1 Cover"]}},
     ]
-    model = []
+    model, made = [], []
     if with_model:
         made, model = model_steps(params)
         script += made + [
@@ -186,7 +197,7 @@ def check(name, params, steps, with_model, approved):
         faults.append(f"the cover does not rest on the base: pushed down it meets it after {contact[5]} mm")
     seen = f"gap {gap}: slides {', '.join(f'{c:.3f}' for c in contact[:4])}; lifts off; rests on the base"
     if with_model:
-        clearance = results[first + 2 + len(model)]
+        clearance = results[first + 2 + len(made)]
         if clearance["overlaps"]:
             faults.append(f"the case overlaps the Pi model: {json.dumps(clearance['overlaps'])[:300]}")
         # each connector's nearest distance to base and to cover; the board rests on the standoffs

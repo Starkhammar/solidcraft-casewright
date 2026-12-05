@@ -1,5 +1,5 @@
 {
-  "description": "Edit Case with nothing changed builds the case again as it was.",
+  "description": "Edit Case with nothing changed builds the case again as it was. The fixture's case was stored before the screw sizes were kept: it is built again with the M2.5 countersink of then (5), so the base keeps its volume.",
   "entry": "edit",
   "params": {},
   "design": "one-case.sc",

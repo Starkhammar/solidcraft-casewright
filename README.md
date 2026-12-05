@@ -33,9 +33,9 @@ Every length is rounded to 0.01 mm. A value the plugin cannot build well is refu
 
 ```
 Wall 1.79 mm is too small for the joint (a lip and a groove wall of 0.8 mm each beside the 0.2 mm gap): use 1.8 to 10 mm.
-Floor 1.29 mm is too small for the countersink of an M3 screw: use 1.3 to 10 mm.
+Floor 1.75 mm is too small for the countersink of an M3 screw: use 1.76 to 10 mm.
 Outside corner radius 8 mm is too large for a board with square corners at 1 mm clearance (the round inside corners would touch them): use 0, or 0.1 to 5.41 mm, or a clearance of at least 1.76 mm.
-Opening 1 on the Front wall would cut the web that holds a screw column (it joins the wall from 58.75 to 64.25 mm): use a position along the wall of 53.75 mm or less, or 69.25 mm or more.
+Opening 1 on the Front wall would cut the web that holds a screw column (it joins the wall from 58.75 to 64.25 mm): use a position along the wall of 8.52 to 53.73 mm, or 69.27 to 79.98 mm.
 ```
 
 The other entries:

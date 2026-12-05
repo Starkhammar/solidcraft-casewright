@@ -32,7 +32,7 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 3970.048105,
+          "base": 3947.778402,
           "cover": 3967.143373
         }
       }
@@ -43,7 +43,7 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 3970.048105,
+          "volume_mm3": 3947.778402,
           "bbox": {
             "min": [
               0,

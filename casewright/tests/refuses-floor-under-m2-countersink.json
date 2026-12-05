@@ -1,0 +1,18 @@
+{
+  "description": "An M2 countersink is 1.1 deep (4.6 round a 2.4 hole): a floor of 0.8, which the field allows, is refused for it.",
+  "entry": "create",
+  "params": {
+    "board_length": 51,
+    "board_width": 21,
+    "hole_spacing_along": 47,
+    "hole_spacing_across": 11.4,
+    "hole_offset_along": 2,
+    "hole_offset_across": 4.8,
+    "board_screw": "M2",
+    "floor": 0.8
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "Floor 0.8 mm is too small for the countersink of an M2 screw: use 1.1 to 10 mm."
+  }
+}

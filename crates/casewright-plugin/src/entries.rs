@@ -5,7 +5,7 @@ use crate::host::{Host, HostError};
 use crate::params::{fields_of, opening_json, read_case, read_case_over, read_opening, read_pick, read_wall, ticked, tidy, Pick};
 use crate::placement::Design;
 use crate::store::{Store, StoredCase};
-use case_math::field::POS_X;
+use case_math::field::{POS_X, POS_Y};
 use case_math::opening::{Opening, Plan};
 use case_math::place::{free_place, BETWEEN};
 use case_math::{CaseSpec, Refusal, Wall};
@@ -128,8 +128,33 @@ fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
             break id;
         }
     };
+    // A case whose component and bodies the person deleted holds no place any more.
+    let components: Vec<(Option<u64>, &str)> =
+        list["components"].as_array().into_iter().flatten().map(|c| (c["id"].as_u64(), c["name"].as_str().unwrap_or(""))).collect();
+    let forgotten = store.prune(|case| {
+        let component = components.iter().any(|(cid, name)| match case.component_id {
+            Some(id) => *cid == Some(id),
+            None => *name == case.component,
+        });
+        !component && !taken.contains(&case.base) && !taken.contains(&case.cover)
+    });
     // A place another case stands on is not built on: the new case moves along X.
     let (place, owner) = free_place(asked.footprint(), &store.footprints());
+    if let Some(owner) = &owner {
+        if place.x0 > POS_X.max + 0.005 {
+            return Err(Refusal {
+                field: POS_X.key,
+                message: format!(
+                    "Case {owner} stands at the place asked for, and the next free place along X, X {} mm, is past the largest {} of {} mm: use a {} clear of the other cases.",
+                    tidy(place.x0),
+                    POS_X.title,
+                    tidy(POS_X.max),
+                    POS_Y.title
+                ),
+            }
+            .into());
+        }
+    }
     let spec = asked.with(&POS_X, place.x0);
     let plan = Plan::default();
     let built = build::case(host, &id, &spec, &plan, &Design { list: &list })?;
@@ -137,6 +162,13 @@ fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     store.save(host)?;
 
     let mut notes: Vec<String> = Vec::new();
+    if !forgotten.is_empty() {
+        notes.push(format!(
+            "{} no longer in the design (component and bodies deleted): forgotten, {} no place any more.",
+            if forgotten.len() == 1 { format!("Case {} is", forgotten[0]) } else { format!("Cases {} are", forgotten.join(", ")) },
+            if forgotten.len() == 1 { "it holds" } else { "they hold" }
+        ));
+    }
     if let Some(owner) = owner {
         notes.push(format!(
             "Case {owner} stands at the place asked for: this case was moved along X to X {} mm, {} mm clear of the other cases.",
@@ -219,7 +251,7 @@ fn rebuild_and_store(
     let built = build::rebuild(host, id, old, &spec, plan, ticked(raw, "rebuild_anyway"), list)?;
     store.put(id, &stored(&built, spec, openings.clone(), next_opening));
     store.save(host)?;
-    Ok(case_reply(id, &built, &spec, &openings, plan, Vec::new()))
+    Ok(case_reply(id, &built, &spec, &openings, plan, built.notes.clone()))
 }
 
 /// Edit Case: the case's fields, each keeping its stored value when left out; the case is
@@ -229,7 +261,7 @@ fn edit(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     let mut store = Store::load(host)?;
     let (id, old, _) = find_case(&store, raw)?;
     let spec = read_case_over(raw, &old.spec)?.settled()?;
-    let plan = spec.openings_plan(&old.openings)?;
+    let plan = spec.openings_plan(&old.openings).map_err(|r| edit_refusal(&r, &old.openings))?;
     let list = host.run("component.list", json!({}))?;
     let mut reply = rebuild_and_store(host, &mut store, &id, &old, spec, old.openings.clone(), old.next_opening, &plan, raw, &list)?;
     // an edited case stays where it is; one that now reaches into another is told
@@ -250,6 +282,30 @@ fn edit(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     Ok(reply)
 }
 
+/// An opening's refusal as Edit Case gives it: Edit has no opening fields, so what it asks for
+/// is what Edit can change (a Room above the board, when that would do) or to take the
+/// opening away first.
+fn edit_refusal(refusal: &Refusal, openings: &[Opening]) -> EntryError {
+    let (head, alternatives) = refusal.message.rsplit_once(": use ").unwrap_or((refusal.message.trim_end_matches('.'), ""));
+    let head = head.split(": move ").next().unwrap_or(head);
+    let numbers: Vec<String> = openings
+        .iter()
+        .filter(|o| refusal.message.contains(&format!("pening {} ", o.number)) || refusal.message.contains(&format!("{} on ", o.number)))
+        .map(|o| o.number.to_string())
+        .collect();
+    let which = if numbers.len() == 1 { format!("opening {}", numbers[0]) } else { "the openings named".to_string() };
+    let room = alternatives.trim_end_matches('.').split(", or ").find(|a| a.contains("Room above the board"));
+    let (field, message) = match room {
+        Some(room) => {
+            ("room_above", format!("{head}: use {room}, or remove {which} first with Remove Opening and add it again where it fits."))
+        }
+        None => {
+            ("case", format!("{head}: remove {which} first with Remove Opening and add it again where it fits, or keep the sizes it fits."))
+        }
+    };
+    EntryError::Refused(Refusal { field, message })
+}
+
 /// Add Opening: one more opening in a case's wall or top; the case is built again with it.
 fn opening(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     fields_of(raw, "Add Opening")?;
@@ -265,7 +321,13 @@ fn opening(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
             build::find_component(list, &id, &old)?;
             old.spec.wall_at(point)
         }
-        .ok_or_else(|| refused("wall", "The picked face is the case's underside: pick a wall or the top, or choose the wall.".into()))?,
+        .ok_or_else(|| {
+            refused(
+                "wall",
+                "The picked face is on the floor or the underside, which takes no openings: pick a wall or the top, or choose the wall."
+                    .into(),
+            )
+        })?,
         (None, None) => {
             let names: Vec<String> = Wall::ALL.iter().map(|w| w.name().to_string()).collect();
             return Err(refused(
@@ -321,8 +383,11 @@ fn list(host: &mut dyn Host) -> Result<Value, EntryError> {
         match store.case(&id) {
             Ok(Some(case)) => {
                 let spec = &case.spec;
-                // how each opening comes out; left out if the stored openings no longer fit
-                let plan = spec.openings_plan(&case.openings).unwrap_or_default();
+                // how each opening comes out; if the stored openings no longer fit, why
+                let (plan, refusal) = match spec.openings_plan(&case.openings) {
+                    Ok(plan) => (plan, None),
+                    Err(refusal) => (Plan::default(), Some(refusal.message)),
+                };
                 let mut item = json!({
                     "case": id,
                     "component": case.component,
@@ -335,6 +400,12 @@ fn list(host: &mut dyn Host) -> Result<Value, EntryError> {
                 });
                 if !plan.merged.is_empty() {
                     item["merged"] = plan.merged.iter().map(|(wall, numbers)| json!({"wall": wall.name(), "openings": numbers})).collect();
+                }
+                if !plan.notes.is_empty() {
+                    item["notes"] = json!(plan.notes);
+                }
+                if let Some(message) = refusal {
+                    item["error"] = json!(format!("The openings no longer fit as stored: {message}"));
                 }
                 cases.push(item);
             }
@@ -367,7 +438,7 @@ mod tests {
         assert_eq!((&reply["base"], &reply["cover"]), (&json!("c1 Base"), &json!("c1 Cover")));
         assert_eq!(reply["position"], json!({"x": 0.0, "y": 0.0}));
         assert_eq!(reply["outside"], json!({"length": 91.0, "width": 62.0, "height": 26.6}));
-        assert!((reply["volume_mm3"]["base"].as_f64().unwrap() - 15905.4273).abs() < 1e-3);
+        assert!((reply["volume_mm3"]["base"].as_f64().unwrap() - 15883.1575).abs() < 1e-3);
         assert!((reply["volume_mm3"]["cover"].as_f64().unwrap() - 22245.863).abs() < 1e-3);
         assert!(reply.get("notes").is_none());
         assert_eq!(&host.commands()[..3], ["storage.get", "component.list", "component.create"]);
@@ -417,6 +488,43 @@ mod tests {
         // and a third goes past both
         let reply = created(&mut host, json!({"pos_x": 50}));
         assert_eq!(reply["position"]["x"], 202.0);
+    }
+
+    /// The review: a case the person deleted kept its place, and the next case moved past it.
+    #[test]
+    fn a_deleted_case_is_forgotten_and_holds_no_place() {
+        let mut host = FakeHost::default();
+        created(&mut host, json!({}));
+        // the person deletes the component and its bodies
+        host.bodies.retain(|b| !b.starts_with("c1 "));
+        for made in host.made.iter_mut() {
+            made.1.clear();
+        }
+        host.document["cases"]["c1"]["component_id"] = json!(99);
+        let reply = created(&mut host, json!({}));
+        assert_eq!((&reply["case"], &reply["position"]), (&json!("c2"), &json!({"x": 0.0, "y": 0.0})));
+        assert_eq!(
+            reply["notes"],
+            json!(["Case c1 is no longer in the design (component and bodies deleted): forgotten, it holds no place any more."])
+        );
+        assert!(host.document["cases"].get("c1").is_none());
+        // a case with its bodies renamed but its component there stays
+        host.bodies = host.bodies.iter().map(|b| b.replace("c2 ", "My ")).collect();
+        let reply = created(&mut host, json!({}));
+        assert_eq!(reply["position"]["x"], 101.0);
+        assert!(host.document["cases"].get("c2").is_some());
+    }
+
+    #[test]
+    fn a_case_pushed_past_the_largest_position_x_is_refused() {
+        let mut host = FakeHost::default();
+        created(&mut host, json!({"pos_x": 9950}));
+        let before = host.calls.len();
+        assert_eq!(
+            refusal(&mut host, "create", json!({"pos_x": 9950})),
+            "Case c1 stands at the place asked for, and the next free place along X, X 10051 mm, is past the largest Position X of 10000 mm: use a Position Y clear of the other cases."
+        );
+        assert_eq!(host.since(before), ["storage.get", "component.list"]);
     }
 
     #[test]
@@ -621,9 +729,14 @@ mod tests {
         let before = host.calls.len();
         assert_eq!(
             refusal(&mut host, "edit", json!({"room_above": 17})),
-            "Opening 1 on the Right wall: Height 17 mm with its lower edge -0.5 mm above the board leaves less than 1.5 mm of wall under the cover's top: use a height of at most 16 mm, or a Room above the board of at least 18 mm."
+            "Opening 1 on the Right wall: Height 17 mm with its lower edge -0.5 mm above the board leaves less than 1.5 mm of wall under the cover's top: use a Room above the board of at least 18 mm, or remove opening 1 first with Remove Opening and add it again where it fits."
         );
         assert_eq!(host.since(before), ["storage.get"]);
+        // no Room above would do: the opening is to go first
+        assert_eq!(
+            refusal(&mut host, "edit", json!({"board_width": 20, "hole_spacing_across": 13})),
+            "Opening 1 on the Right wall: Position along the wall 28 mm leaves a corner leg under 3 mm or runs off the wall: remove opening 1 first with Remove Opening and add it again where it fits, or keep the sizes it fits."
+        );
     }
 
     #[test]
@@ -712,7 +825,12 @@ mod tests {
         assert_eq!(run(&mut host, "opening", named)["openings"][3]["wall"], "Front");
         assert_eq!(
             refusal(&mut host, "opening", face([40.0, 30.0, 0.0])),
-            "The picked face is the case's underside: pick a wall or the top, or choose the wall."
+            "The picked face is on the floor or the underside, which takes no openings: pick a wall or the top, or choose the wall."
+        );
+        // the floor's upper side, inside the case (the review: it was called the underside)
+        assert_eq!(
+            refusal(&mut host, "opening", face([40.0, 30.0, 2.0])),
+            "The picked face is on the floor or the underside, which takes no openings: pick a wall or the top, or choose the wall."
         );
         assert_eq!(
             refusal(&mut host, "opening", json!({})),
@@ -766,6 +884,35 @@ mod tests {
         run(&mut host, "edit", json!({"wall": 2.5}));
     }
 
+    /// The review: a body the person renamed got the case's name back on the next rebuild,
+    /// without a word.
+    #[test]
+    fn a_rebuild_says_when_it_names_renamed_bodies_again() {
+        let mut host = FakeHost::default();
+        run(&mut host, "create", json!({}));
+        host.bodies[0] = "My Base".into();
+        for made in host.made.iter_mut().filter(|m| m.1 == "c1 Base") {
+            made.1 = "My Base".into();
+        }
+        let reply = run(&mut host, "edit", json!({"wall": 2.5}));
+        assert_eq!(
+            reply["notes"],
+            json!(["The case's bodies had names of your own (My Base): built again, they are named c1 Base and c1 Cover; rename them again if you want yours."])
+        );
+        assert!(run(&mut host, "edit", json!({}))["notes"].is_null());
+    }
+
+    /// The review: List hid a plan that stopped fitting (stored by an older version, say).
+    #[test]
+    fn list_shows_openings_that_no_longer_fit_and_the_plan_s_notes() {
+        let mut host = pi_case();
+        let reply = run(&mut host, "list", json!({}));
+        assert!(reply["cases"][0]["notes"].as_array().unwrap().iter().any(|n| n.as_str().unwrap().contains("only the corner legs")));
+        host.document["cases"]["c1"]["spec"]["room_above"] = json!(10);
+        let reply = run(&mut host, "list", json!({}));
+        assert!(reply["cases"][0]["error"].as_str().unwrap().starts_with("The openings no longer fit as stored: Opening"), "{reply}");
+    }
+
     #[test]
     fn a_refused_opening_changes_nothing() {
         let mut host = FakeHost::default();
@@ -773,7 +920,7 @@ mod tests {
         let before = host.calls.len();
         assert_eq!(
             refusal(&mut host, "opening", json!({"wall": "Front", "position": 60, "width": 10, "height": 5})),
-            "Opening 1 on the Front wall would cut the web that holds a screw column (it joins the wall from 58.75 to 64.25 mm): use a position along the wall of 53.75 mm or less, or 69.25 mm or more."
+            "Opening 1 on the Front wall would cut the web that holds a screw column (it joins the wall from 58.75 to 64.25 mm): use a position along the wall of 8.52 to 53.73 mm, or 69.27 to 79.98 mm."
         );
         assert_eq!(refusal(&mut host, "opening", json!({"wall": "Front", "width": 0.5})), "Width 0.5 mm is too small: use 1 to 390 mm.");
         assert_eq!(refusal(&mut host, "opening", json!({"wall": "Side"})), "Wall Side is not offered: use Front, Back, Left, Right, Top.");

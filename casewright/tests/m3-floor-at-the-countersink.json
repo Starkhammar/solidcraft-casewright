@@ -1,19 +1,19 @@
 {
-  "description": "An M3 screw in a floor of 1.3, exactly its countersink's depth.",
+  "description": "An M3 screw in a floor of 1.76, exactly its countersink's depth (a 6.92 countersink, the largest ISO 10642 head and 0.2, round a 3.4 hole).",
   "entry": "create",
   "params": {
     "board_screw": "M3",
-    "floor": 1.3
+    "floor": 1.76
   },
   "expect": {
     "reply": {
       "result": {
         "base": "c1 Base",
         "case": "c1",
-        "component": "c1 Case 91 x 62 x 25.9",
+        "component": "c1 Case 91 x 62 x 26.36",
         "cover": "c1 Cover",
         "outside": {
-          "height": 25.9,
+          "height": 26.36,
           "length": 91.0,
           "width": 62.0
         },
@@ -22,7 +22,7 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 11995.391645,
+          "base": 14526.748212,
           "cover": 22389.239051
         }
       }
@@ -33,17 +33,17 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 11995.391645,
+          "volume_mm3": 14526.748212,
           "bbox": {
             "min": [
-              0.0,
-              0.0,
+              0,
+              0,
               0
             ],
             "max": [
               91.0,
               62.0,
-              9.4
+              9.86
             ]
           }
         },
@@ -53,14 +53,14 @@
           "volume_mm3": 22389.239051,
           "bbox": {
             "min": [
-              0.0,
-              0.0,
-              7.9
+              0,
+              0,
+              8.36
             ],
             "max": [
               91.0,
               62.0,
-              25.9
+              26.36
             ]
           }
         }

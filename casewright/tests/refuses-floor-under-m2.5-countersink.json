@@ -1,11 +1,11 @@
 {
-  "description": "An M2.5 countersink is 1.05 deep.",
+  "description": "An M2.5 countersink is 1.4 deep (5.7 round a 2.9 hole).",
   "entry": "create",
   "params": {
     "floor": 1.0
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Floor 1 mm is too small for the countersink of an M2.5 screw: use 1.05 to 10 mm."
+    "message": "Floor 1 mm is too small for the countersink of an M2.5 screw: use 1.4 to 10 mm."
   }
 }

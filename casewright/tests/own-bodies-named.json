@@ -20,13 +20,83 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 15905.427251,
+          "base": 15883.157548,
           "cover": 22245.863041
         }
       }
     },
     "model": {
-      "body_count": 4
+      "body_count": 4,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 125.0,
+          "bbox": {
+            "min": [
+              0,
+              -30.0,
+              0
+            ],
+            "max": [
+              5.0,
+              -25.0,
+              5.0
+            ]
+          }
+        },
+        {
+          "name": "c3 Cover",
+          "closed": true,
+          "volume_mm3": 125.0,
+          "bbox": {
+            "min": [
+              10.0,
+              -30.0,
+              0
+            ],
+            "max": [
+              15.0,
+              -25.0,
+              5.0
+            ]
+          }
+        },
+        {
+          "name": "c2 Base",
+          "closed": true,
+          "volume_mm3": 15883.157548,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              0
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c2 Cover",
+          "closed": true,
+          "volume_mm3": 22245.863041,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
+            ]
+          }
+        }
+      ]
     }
   }
 }

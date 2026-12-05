@@ -1,5 +1,5 @@
 {
-  "description": "The small board on the thinnest floor, 0.8: just what an M2 countersink needs.",
+  "description": "The small board on the thinnest floor an M2 countersink allows, 1.1 (4.6 round a 2.4 hole).",
   "entry": "create",
   "params": {
     "board_length": 51,
@@ -9,17 +9,17 @@
     "hole_offset_along": 2,
     "hole_offset_across": 4.8,
     "board_screw": "M2",
-    "floor": 0.8
+    "floor": 1.1
   },
   "expect": {
     "reply": {
       "result": {
         "base": "c1 Base",
         "case": "c1",
-        "component": "c1 Case 57 x 27 x 25.4",
+        "component": "c1 Case 57 x 27 x 25.7",
         "cover": "c1 Cover",
         "outside": {
-          "height": 25.4,
+          "height": 25.7,
           "length": 57.0,
           "width": 27.0
         },
@@ -28,7 +28,7 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 3856.810823,
+          "base": 4298.738434,
           "cover": 9654.590125
         }
       }
@@ -39,17 +39,17 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 3856.810823,
+          "volume_mm3": 4298.738434,
           "bbox": {
             "min": [
-              0.0,
-              0.0,
+              0,
+              0,
               0
             ],
             "max": [
               57.0,
               27.0,
-              8.9
+              9.2
             ]
           }
         },
@@ -59,14 +59,14 @@
           "volume_mm3": 9654.590125,
           "bbox": {
             "min": [
-              0.0,
-              0.0,
-              7.4
+              0,
+              0,
+              7.7
             ],
             "max": [
               57.0,
               27.0,
-              25.4
+              25.7
             ]
           }
         }
