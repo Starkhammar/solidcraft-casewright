@@ -83,6 +83,15 @@ impl Screw {
         let s = self.sizes();
         (s.countersink - s.clearance) / 2.0
     }
+
+    /// The screw's nominal diameter: the least a board's hole must be for it to pass.
+    pub fn nominal(&self) -> f64 {
+        match self {
+            Screw::M2 => 2.0,
+            Screw::M2_5 => 2.5,
+            Screw::M3 => 3.0,
+        }
+    }
 }
 
 #[cfg(test)]

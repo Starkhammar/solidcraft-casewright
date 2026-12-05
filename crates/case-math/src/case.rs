@@ -1,12 +1,20 @@
 //! A case: its specification, every size that follows, and the rules that refuse it.
 //!
-//! The case is split low. The BASE is the floor, a standoff under each of the board's four
-//! mounting holes, and a rim as high as the board's top surface with a lip on it. The COVER is
-//! the four walls and the top, with a groove for the lip and a screw column over each hole,
-//! fused to the cover's walls. A screw goes up through floor, standoff and board into the column.
+//! The case is split low. The BASE is the floor, a standoff under each of the board's mounting
+//! holes, and a rim as high as the board's top surface with a lip on it. The COVER is the four
+//! walls and the top, with a groove for the lip and a screw column over each hole that a wall
+//! is near enough to hold, fused to the cover's walls. A screw goes up through floor, standoff
+//! and board into the column.
+//!
+//! The holes are a rectangular pattern of four (the quick way), a list of up to eight, or none.
+//! How each hole is held (`Fix`): by a column, by a short screw from above into its standoff
+//! when no wall is within reach, or by a locating pin when it is under 2 mm. What else a board
+//! with too few holes needs (columns in the case's corners, ledges and pressers) is decided
+//! with the openings, in `layout`.
 //!
 //! Where a case stands: its outside corner at Position X, Y, its underside on z = 0. The board's
-//! corner is then a wall and the clearance further in, the board's length along X.
+//! corner is then a wall and the clearance further in (more where the case grows for a corner
+//! column), the board's length along X.
 
 use crate::field::{self, radius_range, range_text, Field, FIELDS};
 use crate::place::Footprint;
@@ -23,7 +31,7 @@ pub const GROOVE_DEPTH: f64 = LIP_HEIGHT + 0.3;
 /// The thinnest the lip, and the cover's wall beside the groove, may be: two lines of a 0.4 mm
 /// nozzle. A printing rule: SolidCraft made a lip in a wall of 0.5 mm without complaint.
 pub const THINNEST: f64 = 0.8;
-/// How far above the board a screw column ends.
+/// How far above the board a screw column ends, and a presser.
 pub const FOOT_GAP: f64 = 0.2;
 /// The deepest pilot hole, from the column's foot.
 pub const DEEPEST_PILOT: f64 = 10.0;
@@ -32,10 +40,29 @@ pub const DEEPEST_PILOT: f64 = 10.0;
 pub const PILOT_ROOF: f64 = 0.5;
 /// How far from a wall's inside a mounting hole may be for its column to be held by that wall.
 /// A design rule, not a limit of SolidCraft (which joins a web of any length): a web is as thick
-/// as its column, and at 10 mm it is about two columns long.
+/// as its column, and at 10 mm it is about two columns long. A hole further from every wall is
+/// held by a screw from above into its standoff (`Fix::FromAbove`).
 pub const REACH: f64 = 10.0;
 /// How far inside the cover's outside a web's corner must stay where the wall is round.
 const WEB_COVER: f64 = 0.4;
+/// A mounting hole under this diameter takes no board screw: a locating pin instead (the Arduino
+/// Nano's 1.65 to 1.8 mm holes, the Micro's 1.2). The smallest screw offered is M2.
+pub const PIN_BELOW: f64 = 2.0;
+/// How much thinner a locating pin is than its hole.
+pub const PIN_PLAY: f64 = 0.2;
+/// The wall of plastic round a locating pin's hole that its standoff has (on each side).
+pub const PIN_STANDOFF_WALL: f64 = 1.1;
+/// The most mounting holes a list takes.
+pub const MOST_HOLES: usize = 8;
+/// Two holes' standoffs, columns and what holds them stay this far apart, so that each is a
+/// solid of its own (the volumes the plugin's cases check count on it).
+pub const APART: f64 = 0.2;
+
+/// The four walls in the order a layout keeps them in.
+pub const FRONT: usize = 0;
+pub const BACK: usize = 1;
+pub const LEFT: usize = 2;
+pub const RIGHT: usize = 3;
 
 /// A rectangle on the ground, in world millimetres.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -44,6 +71,22 @@ pub struct Rect {
     pub x1: f64,
     pub y0: f64,
     pub y1: f64,
+}
+
+impl Rect {
+    /// Whether two rectangles come nearer than `gap` to each other.
+    pub fn near(&self, other: &Rect, gap: f64) -> bool {
+        hundredths(self.x0) < hundredths(other.x1 + gap)
+            && hundredths(other.x0) < hundredths(self.x1 + gap)
+            && hundredths(self.y0) < hundredths(other.y1 + gap)
+            && hundredths(other.y0) < hundredths(self.y1 + gap)
+    }
+
+    /// The square round a circle.
+    pub fn round(x: f64, y: f64, diameter: f64) -> Rect {
+        let r = diameter / 2.0;
+        Rect { x0: x - r, x1: x + r, y0: y - r, y1: y + r }
+    }
 }
 
 /// What holds a screw column to the cover.
@@ -58,20 +101,124 @@ pub enum Hold {
     WebToSideWall,
 }
 
-/// One mounting hole as the rules see it, in the frame of its own corner: the origin at the
+/// How the board's holes are given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HoleKind {
+    /// Four holes on a rectangle: the first hole's offsets and the two spacings.
+    #[default]
+    Pattern,
+    /// Up to eight holes, each from the board's corner.
+    List,
+    /// A board without mounting holes: it rests on ledges, held down by pressers.
+    None,
+}
+
+impl HoleKind {
+    pub const ALL: [HoleKind; 3] = [HoleKind::Pattern, HoleKind::List, HoleKind::None];
+
+    /// The name as the dialog offers it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            HoleKind::Pattern => "rectangular pattern",
+            HoleKind::List => "list",
+            HoleKind::None => "none",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<HoleKind> {
+        HoleKind::ALL.into_iter().find(|k| k.name() == name)
+    }
+}
+
+/// Up to eight holes, each (along, across) from the board's corner.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct HoleList {
+    pub points: [(f64, f64); MOST_HOLES],
+    pub count: usize,
+}
+
+impl HoleList {
+    /// The list of these holes; none for more than `MOST_HOLES`.
+    pub fn new(points: &[(f64, f64)]) -> Option<HoleList> {
+        if points.len() > MOST_HOLES {
+            return None;
+        }
+        let mut list = HoleList { count: points.len(), ..HoleList::default() };
+        list.points[..points.len()].copy_from_slice(points);
+        Some(list)
+    }
+
+    pub fn points(&self) -> &[(f64, f64)] {
+        &self.points[..self.count]
+    }
+
+    /// The list as a dialog shows it: "13.97, 2.54; 15.24, 50.8".
+    pub fn text(&self) -> String {
+        let holes: Vec<String> = self.points().iter().map(|&(x, y)| format!("{}, {}", shown(x), shown(y))).collect();
+        holes.join("; ")
+    }
+}
+
+/// How a mounting hole holds the board.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fix {
+    /// A board screw from below, through floor, standoff and board into a column in the cover
+    /// that a wall holds.
+    Column(Hold),
+    /// No wall within reach for a column: a short screw from above through the board into a
+    /// pilot hole in the standoff. Nothing in the cover over it.
+    FromAbove,
+    /// A hole under `PIN_BELOW`: a locating pin on the standoff, no screw.
+    Pin,
+}
+
+/// One mounting hole: its number (from 1), where it is on the board, its corner and how it is held.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Hole {
+    pub number: usize,
+    pub x: f64,
+    pub y: f64,
+    pub corner: Corner,
+    pub fix: Fix,
+}
+
+/// A column in the cover: over a hole (its number), or in one of the case's corners (none).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Column {
+    pub corner: Corner,
+    pub hold: Hold,
+    pub hole: Option<usize>,
+}
+
+/// What `layout` decides for a board with too few holes, with the openings: none of it for a
+/// board whose holes hold both the board and the cover.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Layout {
+    /// How much further out each wall stands than the clearance (Front, Back, Left, Right):
+    /// room for the corner columns, outside the board's clearance.
+    pub grow: [f64; 4],
+    /// The columns in the case's corners, by corner: (far along) + 2 (far across).
+    pub corner_columns: [bool; 4],
+    /// The pressers in the cover, each with a ledge under it in the base, on the Left and the
+    /// Right wall: the centre along the wall, from the board's corner.
+    pub supports: [[Option<f64>; 2]; 2],
+}
+
+/// One column's place as the rules see it, in the frame of its own corner: the origin at the
 /// inside corner of the walls, both axes pointing into the case.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Corner {
-    /// True for the two holes at the far end of the length, and of the width.
+    /// True for a place nearer the far end of the length, and of the width.
     pub far_along: bool,
     pub far_across: bool,
-    /// The hole's distance from the end wall's inside (along the length) and from the side
-    /// wall's inside (across the width).
+    /// The distance from the end wall's inside (along the length) and from the side wall's
+    /// inside (across the width).
     pub along: f64,
     pub across: f64,
 }
 
-/// A case as asked for: the number fields' values in [`FIELDS`]' order, and the board screw.
+/// A case as asked for: the number fields' values in [`FIELDS`]' order, the board screw and the
+/// holes; and its layout, which follows from these and the openings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CaseSpec {
     pub values: [f64; FIELDS.len()],
@@ -80,11 +227,22 @@ pub struct CaseSpec {
     /// stored case keeps the sizes it was built with, so that a change to the table does not
     /// change a case that is built again. None: the table's.
     pub sizes: Option<ScrewSizes>,
+    pub kind: HoleKind,
+    /// The holes of `HoleKind::List`.
+    pub list: HoleList,
+    pub layout: Layout,
 }
 
 impl Default for CaseSpec {
     fn default() -> Self {
-        CaseSpec { values: FIELDS.map(|f| f.default), screw: Screw::DEFAULT, sizes: None }
+        CaseSpec {
+            values: FIELDS.map(|f| f.default),
+            screw: Screw::DEFAULT,
+            sizes: None,
+            kind: HoleKind::Pattern,
+            list: HoleList::default(),
+            layout: Layout::default(),
+        }
     }
 }
 
@@ -101,7 +259,7 @@ fn rounded_area(length: f64, width: f64, radius: f64) -> f64 {
 
 /// How far inside a rounded corner a point is: the corner's two sides run along the axes from
 /// the origin, rounded with `radius`. Negative outside.
-fn inside_corner(x: f64, y: f64, radius: f64) -> f64 {
+pub(crate) fn inside_corner(x: f64, y: f64, radius: f64) -> f64 {
     if x < radius && y < radius {
         radius - (radius - x).hypot(radius - y)
     } else {
@@ -126,11 +284,47 @@ fn wall_in_box(x: f64, y: f64, radius: f64) -> f64 {
     square - ((under_arc(u1) - under_arc(u0)) - v0 * (u1 - u0))
 }
 
+/// The smallest value on the step from `from` up that `fits`, for a test that, once passed,
+/// passes for every larger value: doubling, then halving.
+fn smallest_on_step(from: f64, fits: impl Fn(f64) -> bool) -> f64 {
+    let at = |h: i64| h as f64 / 100.0;
+    let low = hundredths(from);
+    if fits(at(low)) {
+        return at(low);
+    }
+    let (mut bad, mut step) = (low, 1);
+    let mut good = low + step;
+    while !fits(at(good)) {
+        bad = good;
+        step *= 2;
+        good = low + step;
+        // the rules make sure it fits somewhere (`corner_column_fits`); a hang is worse than a
+        // place too far
+        if step > 1 << 20 {
+            return at(good);
+        }
+    }
+    while good - bad > 1 {
+        let middle = (good + bad) / 2;
+        if fits(at(middle)) {
+            good = middle;
+        } else {
+            bad = middle;
+        }
+    }
+    at(good)
+}
+
+fn circle(diameter: f64) -> f64 {
+    PI * diameter * diameter / 4.0
+}
+
 impl CaseSpec {
     getters! {
         board_length => BOARD_LENGTH, board_width => BOARD_WIDTH, board_thickness => BOARD_THICKNESS,
         hole_spacing_along => HOLE_SPACING_ALONG, hole_spacing_across => HOLE_SPACING_ACROSS,
         hole_offset_along => HOLE_OFFSET_ALONG, hole_offset_across => HOLE_OFFSET_ACROSS,
+        hole_diameter => HOLE_DIAMETER,
         standoff_height => STANDOFF_HEIGHT, room_above => ROOM_ABOVE, clearance => CLEARANCE,
         wall => WALL, floor => FLOOR, top => TOP, corner_radius => CORNER_RADIUS, joint_gap => JOINT_GAP,
         pos_x => POS_X, pos_y => POS_Y,
@@ -157,14 +351,25 @@ impl CaseSpec {
         self
     }
 
+    /// The case with its holes given as a list.
+    pub fn with_holes(self, points: &[(f64, f64)]) -> CaseSpec {
+        CaseSpec { kind: HoleKind::List, list: HoleList::new(points).expect("at most eight holes"), ..self }
+    }
+
     // ---- sizes -------------------------------------------------------------------------
 
+    /// From a wall's inside to the board's edge: the clearance, and the growth for a corner
+    /// column (`FRONT`, `BACK`, `LEFT`, `RIGHT`).
+    pub fn margin(&self, wall: usize) -> f64 {
+        self.clearance() + self.layout.grow[wall]
+    }
+
     pub fn inside_length(&self) -> f64 {
-        self.board_length() + 2.0 * self.clearance()
+        self.board_length() + self.margin(LEFT) + self.margin(RIGHT)
     }
 
     pub fn inside_width(&self) -> f64 {
-        self.board_width() + 2.0 * self.clearance()
+        self.board_width() + self.margin(FRONT) + self.margin(BACK)
     }
 
     pub fn outside_length(&self) -> f64 {
@@ -213,6 +418,12 @@ impl CaseSpec {
         (self.column_length() - PILOT_ROOF).min(DEEPEST_PILOT)
     }
 
+    /// How deep the pilot hole of a screw from above goes into its standoff, from the standoff's
+    /// top: the standoff and the floor, less the floor's thinnest.
+    pub fn standoff_pilot_depth(&self) -> f64 {
+        self.standoff_height() + (self.floor() - THINNEST).max(0.0)
+    }
+
     /// Where the webs and corner blocks start: above the groove, so that none stands beside
     /// the base's lip. (In the trial a block beside the lip overlapped its round corner, and a
     /// web beside it took the joint's play away.)
@@ -225,21 +436,28 @@ impl CaseSpec {
         Footprint { x0: self.pos_x(), y0: self.pos_y(), x1: self.pos_x() + self.outside_length(), y1: self.pos_y() + self.outside_width() }
     }
 
-    /// The board's corner in the world.
-    pub fn board_corner(&self) -> (f64, f64) {
-        (self.pos_x() + self.wall() + self.clearance(), self.pos_y() + self.wall() + self.clearance())
+    /// The inside on the ground.
+    pub fn inside(&self) -> Rect {
+        let place = self.footprint();
+        let wall = self.wall();
+        Rect { x0: place.x0 + wall, x1: place.x1 - wall, y0: place.y0 + wall, y1: place.y1 - wall }
     }
 
-    /// The first mounting hole in the world; the others are a spacing further along and across.
+    /// The board's corner in the world.
+    pub fn board_corner(&self) -> (f64, f64) {
+        (self.pos_x() + self.wall() + self.margin(LEFT), self.pos_y() + self.wall() + self.margin(FRONT))
+    }
+
+    /// The first mounting hole of the pattern in the world.
     pub fn first_hole(&self) -> (f64, f64) {
         let (x, y) = self.board_corner();
         (x + self.hole_offset_along(), y + self.hole_offset_across())
     }
 
-    /// The middle of the hole pattern: a point of floor and top that no hole or column is on.
-    pub fn pattern_middle(&self) -> (f64, f64) {
-        let (x, y) = self.first_hole();
-        (x + self.hole_spacing_along() / 2.0, y + self.hole_spacing_across() / 2.0)
+    /// A point of the base's underside that no hole is in: under the middle of the front wall.
+    pub fn under_front_wall(&self) -> (f64, f64) {
+        let place = self.footprint();
+        ((place.x0 + place.x1) / 2.0, place.y0 + self.wall() / 2.0)
     }
 
     /// The component's name: `c1 Case 91 x 62 x 26.6`.
@@ -247,23 +465,74 @@ impl CaseSpec {
         format!("{id} Case {} x {} x {}", shown(self.outside_length()), shown(self.outside_width()), shown(self.outside_height()))
     }
 
-    // ---- the holes and what holds their columns --------------------------------------------
+    // ---- the holes and what holds them ----------------------------------------------------
 
-    /// The four mounting holes, each in the frame of its own corner.
-    pub fn corners(&self) -> [Corner; 4] {
-        let c = self.clearance();
-        let along = [self.hole_offset_along() + c, self.board_length() - self.hole_offset_along() - self.hole_spacing_along() + c];
-        let across = [self.hole_offset_across() + c, self.board_width() - self.hole_offset_across() - self.hole_spacing_across() + c];
-        let corner = |far_along: bool, far_across: bool| Corner {
-            far_along,
-            far_across,
-            along: along[far_along as usize],
-            across: across[far_across as usize],
-        };
-        [corner(false, false), corner(true, false), corner(false, true), corner(true, true)]
+    /// The holes on the board, each (along, across) from its corner, as asked.
+    pub fn hole_points(&self) -> Vec<(f64, f64)> {
+        match self.kind {
+            HoleKind::Pattern => {
+                let (x, y) = (self.hole_offset_along(), self.hole_offset_across());
+                let (dx, dy) = (self.hole_spacing_along(), self.hole_spacing_across());
+                vec![(x, y), (x + dx, y), (x, y + dy), (x + dx, y + dy)]
+            }
+            HoleKind::List => self.list.points().to_vec(),
+            HoleKind::None => Vec::new(),
+        }
     }
 
-    /// What holds a hole's column, or nothing when no wall is within reach (which is refused).
+    /// Whether the holes take locating pins rather than screws.
+    pub fn pins(&self) -> bool {
+        hundredths(self.hole_diameter()) < hundredths(PIN_BELOW)
+    }
+
+    pub fn pin_diameter(&self) -> f64 {
+        self.hole_diameter() - PIN_PLAY
+    }
+
+    /// The standoff under each hole: the screw's, or round a locating pin.
+    pub fn standoff_diameter(&self) -> f64 {
+        if self.pins() {
+            self.hole_diameter() + 2.0 * PIN_STANDOFF_WALL
+        } else {
+            self.screw_sizes().standoff
+        }
+    }
+
+    /// A place on the board in the frame of the corner it is nearest (the near one when it is
+    /// half way).
+    pub fn corner_of(&self, x: f64, y: f64) -> Corner {
+        let (l, w) = (self.board_length(), self.board_width());
+        let far_along = hundredths(l - x) < hundredths(x);
+        let far_across = hundredths(w - y) < hundredths(y);
+        Corner {
+            far_along,
+            far_across,
+            along: if far_along { l - x + self.margin(RIGHT) } else { x + self.margin(LEFT) },
+            across: if far_across { w - y + self.margin(BACK) } else { y + self.margin(FRONT) },
+        }
+    }
+
+    /// The board's holes, each with how it is held.
+    pub fn holes(&self) -> Vec<Hole> {
+        self.hole_points()
+            .into_iter()
+            .enumerate()
+            .map(|(i, (x, y))| {
+                let corner = self.corner_of(x, y);
+                let fix = if self.pins() {
+                    Fix::Pin
+                } else {
+                    match self.hold(&corner) {
+                        Some(hold) => Fix::Column(hold),
+                        None => Fix::FromAbove,
+                    }
+                };
+                Hole { number: i + 1, x, y, corner, fix }
+            })
+            .collect()
+    }
+
+    /// What holds a column at this place, or nothing when no wall is within reach.
     pub fn hold(&self, corner: &Corner) -> Option<Hold> {
         let reach = REACH + 1e-9;
         match (corner.along <= reach, corner.across <= reach) {
@@ -274,6 +543,109 @@ impl CaseSpec {
         }
     }
 
+    /// Where a corner column stands from both walls of its corner, and the side of the square
+    /// pillar under it in the base: the column clears the lip by the gap and the round inside
+    /// corner, and no corner of its block or pillar comes near the outside where the corner is
+    /// round. On the step.
+    pub fn corner_column_place(&self) -> (f64, f64) {
+        let screw = self.screw_sizes();
+        let inner = self.inside_corner_radius();
+        let least = screw.column / 2.0 + self.joint_gap();
+        let block_fits = |d: f64| {
+            let corner = Corner { far_along: false, far_across: false, along: d, across: d };
+            inside_corner(d, d, inner) >= least - 1e-9 && self.boxes_covered(&self.hold_boxes(&corner, Hold::CornerBlock))
+        };
+        let d = smallest_on_step(step_up(least), block_fits);
+        let pillar_fits = |p: f64| {
+            let corner = Corner { far_along: false, far_across: false, along: p, across: p };
+            self.boxes_covered(&self.hold_boxes(&corner, Hold::CornerBlock))
+        };
+        let p = smallest_on_step(step_up(d + screw.standoff / 2.0), pillar_fits);
+        (d, p)
+    }
+
+    /// Whether a corner column could stand in this case's corners: the boxes of its block and
+    /// pillar begin beside the square left out at the corner (`corner_cut`), and those first
+    /// corners must not come near the outside, however far the boxes reach.
+    fn corner_column_fits(&self) -> bool {
+        let far = 1000.0;
+        let corner = Corner { far_along: false, far_across: false, along: far, across: far };
+        self.boxes_covered(&self.hold_boxes(&corner, Hold::CornerBlock))
+    }
+
+    /// Whether no corner of these boxes (in a corner's frame) comes nearer than `WEB_COVER` to
+    /// the cover's outside: a box corner that pokes through the round wall would show outside.
+    /// The boxes end on the walls' flat inside lines, which lie in the wall where it is round.
+    fn boxes_covered(&self, boxes: &[[f64; 4]]) -> bool {
+        let (wall, radius) = (self.wall(), self.corner_radius());
+        boxes.iter().all(|&[a0, a1, b0, b1]| {
+            [(a0, b0), (a0, b1), (a1, b0)].iter().all(|&(a, b)| inside_corner(a + wall, b + wall, radius) >= WEB_COVER - 1e-9)
+        })
+    }
+
+    /// The corner column in corner `index` ((far along) + 2 (far across)).
+    pub fn corner_column(&self, index: usize) -> Corner {
+        let (d, _) = self.corner_column_place();
+        Corner { far_along: index & 1 == 1, far_across: index & 2 == 2, along: d, across: d }
+    }
+
+    /// The columns in the cover: over the holes a wall holds, then in the case's corners.
+    pub fn columns(&self) -> Vec<Column> {
+        let place = if self.layout.corner_columns.contains(&true) { Some(self.corner_column_place()) } else { None };
+        let mut columns: Vec<Column> = self
+            .holes()
+            .into_iter()
+            .filter_map(|h| match h.fix {
+                Fix::Column(hold) => Some(Column { corner: h.corner, hold, hole: Some(h.number) }),
+                _ => None,
+            })
+            .collect();
+        for index in 0..4 {
+            if self.layout.corner_columns[index] {
+                let (d, _) = place.expect("found above");
+                let corner = Corner { far_along: index & 1 == 1, far_across: index & 2 == 2, along: d, across: d };
+                columns.push(Column { corner, hold: Hold::CornerBlock, hole: None });
+            }
+        }
+        columns
+    }
+
+    /// The screws that hold the cover: one in each column.
+    pub fn cover_screws(&self) -> usize {
+        self.columns().len()
+    }
+
+    /// The screws that hold the board: from below into a column, or from above into a standoff.
+    pub fn board_screws(&self) -> usize {
+        self.holes().iter().filter(|h| h.fix != Fix::Pin).count()
+    }
+
+    /// A place in a corner's frame, in the world.
+    pub fn world(&self, corner: &Corner, a: f64, b: f64) -> (f64, f64) {
+        let inside = self.inside();
+        let x = if corner.far_along { inside.x1 - a } else { inside.x0 + a };
+        let y = if corner.far_across { inside.y1 - b } else { inside.y0 + b };
+        (x, y)
+    }
+
+    /// A box in a corner's frame (along from, to, across from, to), in the world.
+    pub fn world_rect(&self, corner: &Corner, [a0, a1, b0, b1]: [f64; 4]) -> Rect {
+        let (xa, ya) = self.world(corner, a0, b0);
+        let (xb, yb) = self.world(corner, a1, b1);
+        Rect { x0: xa.min(xb), x1: xa.max(xb), y0: ya.min(yb), y1: ya.max(yb) }
+    }
+
+    /// A column's centre in the world.
+    pub fn column_centre(&self, column: &Column) -> (f64, f64) {
+        self.world(&column.corner, column.corner.along, column.corner.across)
+    }
+
+    /// A hole's centre in the world.
+    pub fn hole_centre(&self, hole: &Hole) -> (f64, f64) {
+        let (bx, by) = self.board_corner();
+        (bx + hole.x, by + hole.y)
+    }
+
     /// How much of a corner block is left out at the very corner where the inside is round:
     /// a square of this side, which lies wholly in the wall. The block is then two boxes, each
     /// reaching one wall beside the square, so that no box corner comes near the outside.
@@ -281,40 +653,38 @@ impl CaseSpec {
         0.25 * self.inside_corner_radius()
     }
 
-    /// The boxes of one hole's hold, in its corner's frame: (along from, to, across from, to).
-    pub(crate) fn hold_boxes(&self, corner: &Corner) -> Vec<[f64; 4]> {
+    /// The boxes of a hold, in its corner's frame: (along from, to, across from, to).
+    pub(crate) fn hold_boxes(&self, corner: &Corner, hold: Hold) -> Vec<[f64; 4]> {
         let half = self.screw_sizes().column / 2.0;
         let cut = self.corner_cut();
-        match self.hold(corner) {
-            Some(Hold::CornerBlock) if cut > 0.0 => {
+        match hold {
+            Hold::CornerBlock if cut > 0.0 => {
                 vec![[0.0, corner.along, cut, corner.across], [cut, corner.along, 0.0, corner.across]]
             }
-            Some(Hold::CornerBlock) => vec![[0.0, corner.along, 0.0, corner.across]],
-            Some(Hold::WebToEndWall) => vec![[0.0, corner.along, corner.across - half, corner.across + half]],
-            Some(Hold::WebToSideWall) => vec![[corner.along - half, corner.along + half, 0.0, corner.across]],
-            None => Vec::new(),
+            Hold::CornerBlock => vec![[0.0, corner.along, 0.0, corner.across]],
+            Hold::WebToEndWall => vec![[0.0, corner.along, corner.across - half, corner.across + half]],
+            Hold::WebToSideWall => vec![[corner.along - half, corner.along + half, 0.0, corner.across]],
         }
     }
 
     /// The webs and corner blocks as boxes in the world, from [`CaseSpec::web_bottom`] to the
     /// ceiling.
     pub fn hold_rects(&self) -> Vec<Rect> {
-        let place = self.footprint();
-        let wall = self.wall();
+        self.columns().iter().flat_map(|c| self.hold_boxes(&c.corner, c.hold).into_iter().map(move |b| (c.corner, b))).map(|(corner, b)| self.world_rect(&corner, b)).collect()
+    }
+
+    /// The pillars under the corner columns in the base, as boxes in the world, from the floor
+    /// to the split, with the corner each stands in.
+    pub fn pillar_rects(&self) -> Vec<(usize, Rect)> {
+        if !self.layout.corner_columns.contains(&true) {
+            return Vec::new();
+        }
+        let (_, p) = self.corner_column_place();
         let mut rects = Vec::new();
-        for corner in self.corners() {
-            for [a0, a1, b0, b1] in self.hold_boxes(&corner) {
-                let (x0, x1) = if corner.far_along {
-                    (place.x1 - wall - a1, place.x1 - wall - a0)
-                } else {
-                    (place.x0 + wall + a0, place.x0 + wall + a1)
-                };
-                let (y0, y1) = if corner.far_across {
-                    (place.y1 - wall - b1, place.y1 - wall - b0)
-                } else {
-                    (place.y0 + wall + b0, place.y0 + wall + b1)
-                };
-                rects.push(Rect { x0, x1, y0, y1 });
+        for index in (0..4).filter(|&i| self.layout.corner_columns[i]) {
+            let corner = Corner { along: p, across: p, ..self.corner_column(index) };
+            for b in self.hold_boxes(&corner, Hold::CornerBlock) {
+                rects.push((index, self.world_rect(&corner, b)));
             }
         }
         rects
@@ -332,23 +702,40 @@ impl CaseSpec {
             - rounded_area(self.inside_length(), self.inside_width(), radius)
     }
 
+    /// What the countersink's cone takes beyond the plain hole.
+    fn cone(&self) -> f64 {
+        let screw = self.screw_sizes();
+        let (depth, wide, narrow) = (self.countersink_depth(), screw.countersink / 2.0, screw.clearance / 2.0);
+        PI * depth / 3.0 * (wide * wide + wide * narrow + narrow * narrow) - PI * narrow * narrow * depth
+    }
+
     /// The base's volume in mm³, as SolidCraft measures the built body (the plugin's cases hold
     /// the build to it). It counts on what the rules ensure: standoffs that stand clear of the
-    /// walls, a countersink no deeper than the floor.
+    /// walls and of each other, a countersink no deeper than the floor.
     pub fn base_volume(&self) -> f64 {
         let screw = self.screw_sizes();
         let outside = rounded_area(self.outside_length(), self.outside_width(), self.corner_radius());
         let inside = rounded_area(self.inside_length(), self.inside_width(), self.inside_corner_radius());
-        let circle = |d: f64| PI * d * d / 4.0;
-        // what the countersink's cone takes beyond the plain hole
-        let (depth, wide, narrow) = (self.countersink_depth(), screw.countersink / 2.0, screw.clearance / 2.0);
-        let cone = PI * depth / 3.0 * (wide * wide + wide * narrow + narrow * narrow) - PI * narrow * narrow * depth;
-        outside * self.floor()
+        let mut volume = outside * self.floor()
             + (outside - inside) * (self.standoff_height() + self.board_thickness())
-            + self.band_area(self.lip_width()) * LIP_HEIGHT
-            + 4.0 * (circle(screw.standoff) - circle(screw.clearance)) * self.standoff_height()
-            - 4.0 * circle(screw.clearance) * self.floor()
-            - 4.0 * cone
+            + self.band_area(self.lip_width()) * LIP_HEIGHT;
+        for hole in self.holes() {
+            volume += circle(self.standoff_diameter()) * self.standoff_height();
+            volume += match hole.fix {
+                Fix::Column(_) => -circle(screw.clearance) * (self.floor() + self.standoff_height()) - self.cone(),
+                Fix::FromAbove => -circle(screw.pilot) * self.standoff_pilot_depth(),
+                Fix::Pin => circle(self.pin_diameter()) * self.board_thickness(),
+            };
+        }
+        let pillars = self.layout.corner_columns.iter().filter(|&&c| c).count() as f64;
+        let (_, p) = if pillars > 0.0 { self.corner_column_place() } else { (0.0, 0.0) };
+        let radius = self.inside_corner_radius();
+        volume += pillars
+            * ((p * p - wall_in_box(p, p, radius)) * (self.split() - self.floor()) - circle(screw.clearance) * self.split() - self.cone());
+        for (wall, _) in self.supports() {
+            volume += self.support_reach_at(wall) * SUPPORT_WIDTH * self.standoff_height();
+        }
+        volume
     }
 
     /// The cover's volume in mm³, as SolidCraft measures the built body.
@@ -356,29 +743,71 @@ impl CaseSpec {
         let screw = self.screw_sizes();
         let outside = rounded_area(self.outside_length(), self.outside_width(), self.corner_radius());
         let inside = rounded_area(self.inside_length(), self.inside_width(), self.inside_corner_radius());
-        let circle = |d: f64| PI * d * d / 4.0;
         let radius = self.inside_corner_radius();
         let half = screw.column / 2.0;
+        let columns = self.columns();
         // each hold's area in the hollow: its boxes less the wall they stand in and less the
         // part of the column they share
         let mut holds = 0.0;
-        for corner in self.corners() {
-            let (a, b) = (corner.along, corner.across);
-            holds += match self.hold(&corner) {
-                Some(Hold::CornerBlock) => a * b - wall_in_box(a, b, radius) - circle(screw.column) / 4.0,
-                Some(Hold::WebToEndWall) => {
+        for column in &columns {
+            let (a, b) = (column.corner.along, column.corner.across);
+            holds += match column.hold {
+                Hold::CornerBlock => a * b - wall_in_box(a, b, radius) - circle(screw.column) / 4.0,
+                Hold::WebToEndWall => {
                     screw.column * a - (wall_in_box(a, b + half, radius) - wall_in_box(a, b - half, radius)) - circle(screw.column) / 2.0
                 }
-                Some(Hold::WebToSideWall) => {
+                Hold::WebToSideWall => {
                     screw.column * b - (wall_in_box(a + half, b, radius) - wall_in_box(a - half, b, radius)) - circle(screw.column) / 2.0
                 }
-                None => 0.0,
             };
         }
+        let n = columns.len() as f64;
+        let pressers: f64 = self
+            .supports()
+            .iter()
+            .map(|&(wall, _)| {
+                SUPPORT_WIDTH
+                    * ((self.support_reach_at(wall) - self.joint_gap()) * (self.ceiling() - self.column_foot())
+                        + self.joint_gap() * (self.ceiling() - self.web_bottom()))
+            })
+            .sum();
         outside * self.top() + (outside - inside) * self.room_above() - self.band_area(self.lip_width() + self.joint_gap()) * GROOVE_DEPTH
-            + 4.0 * circle(screw.column) * self.column_length()
-            - 4.0 * circle(screw.pilot) * self.pilot_depth()
+            + n * circle(screw.column) * self.column_length()
+            - n * circle(screw.pilot) * self.pilot_depth()
             + holds * (self.ceiling() - self.web_bottom())
+            + pressers
+    }
+
+    // ---- ledges and pressers -----------------------------------------------------------------
+
+    /// How far a presser and a ledge reach from their wall: to the board's edge, and
+    /// `SUPPORT_HOLD` and the clearance beyond it, so that a board slid the clearance away
+    /// still lies `SUPPORT_HOLD` on it. Both end walls have the same margin unless one grew.
+    pub fn support_reach_at(&self, wall: usize) -> f64 {
+        self.margin(wall) + SUPPORT_HOLD + self.clearance()
+    }
+
+    /// The pressers and ledges: the wall (`LEFT` or `RIGHT`) and the centre along it.
+    pub fn supports(&self) -> Vec<(usize, f64)> {
+        let mut out = Vec::new();
+        for (side, wall) in [(0, LEFT), (1, RIGHT)] {
+            for u in self.layout.supports[side].iter().flatten() {
+                out.push((wall, *u));
+            }
+        }
+        out
+    }
+
+    /// A support's box on the ground, from its wall's inside to its reach.
+    pub fn support_rect(&self, wall: usize, u: f64, reach: f64) -> Rect {
+        let inside = self.inside();
+        let (_, by) = self.board_corner();
+        let (y0, y1) = (by + u - SUPPORT_WIDTH / 2.0, by + u + SUPPORT_WIDTH / 2.0);
+        if wall == LEFT {
+            Rect { x0: inside.x0, x1: inside.x0 + reach, y0, y1 }
+        } else {
+            Rect { x0: inside.x1 - reach, x1: inside.x1, y0, y1 }
+        }
     }
 
     // ---- rules -----------------------------------------------------------------------------
@@ -395,7 +824,20 @@ impl CaseSpec {
     pub fn nearest_hole(&self) -> f64 {
         let screw = self.screw_sizes();
         let c = self.clearance();
-        step_up((screw.clearance / 2.0).max(screw.standoff / 2.0 - c).max(screw.column / 2.0 + self.joint_gap() - c))
+        let hole = self.hole_diameter() / 2.0;
+        if self.pins() {
+            return step_up(hole.max(self.standoff_diameter() / 2.0 - c));
+        }
+        step_up(hole.max(screw.clearance / 2.0).max(screw.standoff / 2.0 - c).max(screw.column / 2.0 + self.joint_gap() - c))
+    }
+
+    /// What the holes are, in a refusal: "M3 screws", "locating pins".
+    fn held_by(&self) -> String {
+        if self.pins() {
+            "locating pins".into()
+        } else {
+            format!("{} screws", self.screw.name())
+        }
     }
 
     /// Why a corner radius does not do for this case, if it does not: "outline" when the two
@@ -411,27 +853,26 @@ impl CaseSpec {
             return Some("outline");
         }
         let screw = spec.screw_sizes();
-        let (wall, inner) = (spec.wall(), spec.inside_corner_radius());
+        let inner = spec.inside_corner_radius();
         // The board's corners are taken as square (the makers' drawings give some boards round
         // corners, but no field says so yet): a round inside corner must leave them free.
         if inner > spec.squarest_inside_radius() + 1e-9 {
             return Some("board");
         }
-        for corner in spec.corners() {
+        // a case whose holes do not hold the cover gets corner columns (`layout`)
+        if !spec.cover_held() && !spec.corner_column_fits() {
+            return Some("columns");
+        }
+        for hole in spec.holes() {
             // the standoff does not stand in the round wall, and the column clears the lip there
             // by the gap (see `nearest_hole`)
-            let room = inside_corner(corner.along, corner.across, inner);
-            if room < screw.standoff / 2.0 - 1e-9 || room < screw.column / 2.0 + spec.joint_gap() - 1e-9 {
+            let room = inside_corner(hole.corner.along, hole.corner.across, inner);
+            if room < spec.standoff_diameter() / 2.0 - 1e-9 {
                 return Some("columns");
             }
-            // no corner of a web or block comes nearer than 0.4 mm to the cover's outside: a
-            // box corner that pokes through the round wall would show outside. The boxes end
-            // on the walls' flat inside lines, which lie in the wall where it is round.
-            for [a0, a1, b0, b1] in spec.hold_boxes(&corner) {
-                for (a, b) in [(a0, b0), (a0, b1), (a1, b0)] {
-                    if inside_corner(a + wall, b + wall, radius) < WEB_COVER - 1e-9 {
-                        return Some("columns");
-                    }
+            if let Fix::Column(hold) = hole.fix {
+                if room < screw.column / 2.0 + spec.joint_gap() - 1e-9 || !spec.boxes_covered(&spec.hold_boxes(&hole.corner, hold)) {
+                    return Some("columns");
                 }
             }
         }
@@ -468,14 +909,18 @@ impl CaseSpec {
 
     /// The case with every length rounded to the step (0.01 mm).
     pub fn rounded(&self) -> CaseSpec {
-        CaseSpec { values: self.values.map(rounded), screw: self.screw, sizes: self.sizes }
+        let mut list = self.list;
+        for point in list.points.iter_mut() {
+            *point = (rounded(point.0), rounded(point.1));
+        }
+        CaseSpec { values: self.values.map(rounded), list, ..*self }
     }
 
     /// The case as it is built: every length rounded to the step first, then every refusal,
     /// decided before anything is built: each field's range in the dialog's order, then the
-    /// rules that tie fields together.
+    /// rules that tie fields together. The layout is decided later, with the openings.
     pub fn settled(&self) -> Result<CaseSpec, Refusal> {
-        let spec = self.rounded();
+        let spec = CaseSpec { layout: Layout::default(), ..self.rounded() };
         for field in &FIELDS {
             if let Err(refusal) = field.check(spec.value(field)) {
                 // Out of its own range: if the nearest value in it is refused too, by the rules
@@ -517,7 +962,8 @@ impl CaseSpec {
 
         // The countersink stays within the floor, where there is material round it; deeper, its
         // cone would widen inside the standoff, whose wall round the hole is 1.55 mm. SolidCraft
-        // builds either (M3 in a floor of 0.8: built), so this is the plugin's rule.
+        // builds either (M3 in a floor of 0.8: built), so this is the plugin's rule. Every case
+        // may have screws from below: a board without them has corner columns.
         let thinnest_floor = step_up(spec.countersink_depth());
         if hundredths(spec.floor()) < hundredths(thinnest_floor) {
             return Err(field::FLOOR.refuse(
@@ -527,77 +973,24 @@ impl CaseSpec {
             ));
         }
 
-        // The clearance leaves room for a hole within reach of a wall: the nearest a hole may
-        // be to the board's edge, and the clearance beyond it, together at most `REACH`.
-        let largest_clearance = spec.largest_clearance();
-        if hundredths(spec.clearance()) > hundredths(largest_clearance) {
-            return Err(field::CLEARANCE.refuse(
-                spec.clearance(),
+        let points = spec.hole_points();
+        // The board screw passes the board's holes; holes under 2 mm take pins instead.
+        if !points.is_empty() && !spec.pins() && hundredths(spec.hole_diameter()) < hundredths(spec.screw.nominal()) {
+            return Err(field::HOLE_DIAMETER.refuse(
+                spec.hole_diameter(),
+                &format!("too small for an {name} screw"),
                 &format!(
-                    "too large for a screw column to be held by a wall (a hole at least {} mm from the board's edge is then more than {} mm from the wall)",
-                    shown(spec.nearest_hole()),
-                    shown(REACH)
+                    "{}, or {} for locating pins instead of screws, or a smaller board screw",
+                    range_text(spec.screw.nominal(), field::HOLE_DIAMETER.max),
+                    range_text(field::HOLE_DIAMETER.min, PIN_BELOW - 0.01)
                 ),
-                &range_text(field::CLEARANCE.min, largest_clearance),
             ));
         }
 
-        // The holes on the board, one axis at a time. A range a refusal gives also keeps the
-        // holes of this axis within reach of a wall when those of the other axis are not
-        // (`out_of_reach`), so that a value from it is not refused again for the same field.
-        let nearest = spec.nearest_hole();
-        let limit = step_down(REACH - spec.clearance());
-        let axes = [
-            (&field::BOARD_LENGTH, &field::HOLE_SPACING_ALONG, &field::HOLE_OFFSET_ALONG, "length", 1),
-            (&field::BOARD_WIDTH, &field::HOLE_SPACING_ACROSS, &field::HOLE_OFFSET_ACROSS, "width", 0),
-        ];
-        for (board, spacing, offset, side, other) in axes {
-            let (b, s, o) = (spec.value(board), spec.value(spacing), spec.value(offset));
-            let other_held = spec.axis_in_reach(other);
-            // the board holds two holes of this screw at the smallest spacing
-            let smallest_board = step_up(spacing.min + 2.0 * nearest);
-            if hundredths(b) < hundredths(smallest_board) {
-                return Err(board.refuse(
-                    b,
-                    &format!("too small for two {name} screws {} mm apart", shown(spacing.min)),
-                    &range_text(smallest_board, board.max),
-                ));
-            }
-            // both holes lie on the board, the nearest distance from its edges
-            let widest = step_down(b - 2.0 * nearest).min(spacing.max);
-            if hundredths(s) > hundredths(widest) {
-                // within reach: the far holes no further from their wall than the near ones may be
-                let smallest =
-                    if other_held || hundredths(o) > hundredths(limit) { spacing.min } else { step_up(b - o - limit).max(spacing.min) };
-                let range = if smallest <= widest {
-                    range_text(smallest, widest)
-                } else {
-                    spec.spacing_with_offset(offset, widest, nearest, limit, b)
-                };
-                return Err(spacing.refuse(s, &format!("too large for {name} screws on the board's {} mm {side}", shown(b)), &range));
-            }
-            let furthest = step_down(b - s - nearest).min(offset.max);
-            if hundredths(o) < hundredths(nearest) || hundredths(o) > hundredths(furthest) {
-                let wrong = if hundredths(o) < hundredths(nearest) {
-                    format!("too small for an {name} screw and its column beside the wall")
-                } else {
-                    format!("too large for the holes {} mm further on, which would be too near the board's far edge or off it", shown(s))
-                };
-                let (from, to) = if other_held { (nearest, furthest) } else { (step_up(b - s - limit).max(nearest), furthest.min(limit)) };
-                let range = if from <= to {
-                    range_text(from, to)
-                } else {
-                    // no first hole keeps both holes on the board and within reach with this
-                    // spacing: say what the spacing must come to as well
-                    spec.both_within_reach(spacing, nearest, limit, b)
-                };
-                return Err(offset.refuse(o, &wrong, &range));
-            }
-        }
-
-        // Every column is held by a wall: its hole is within reach of one (see `REACH`).
-        if let Some(refusal) = spec.out_of_reach() {
-            return Err(refusal);
+        match spec.kind {
+            HoleKind::Pattern => spec.pattern_rules()?,
+            HoleKind::List => spec.list_rules()?,
+            HoleKind::None => {}
         }
 
         // The corner radius: 0 or a real round, and no more than the outline and the columns
@@ -653,93 +1046,132 @@ impl CaseSpec {
         Ok(spec)
     }
 
-    /// Whether both holes of one axis (0 along the length, 1 across the width) are within reach
-    /// of their walls: then every hole's column is held, whatever the other axis.
-    fn axis_in_reach(&self, axis: usize) -> bool {
-        let corners = self.corners();
-        let reach = REACH + 1e-9;
-        match axis {
-            0 => corners[0].along <= reach && corners[1].along <= reach,
-            _ => corners[0].across <= reach && corners[2].across <= reach,
-        }
-    }
-
-    /// The largest clearance that leaves a hole room within reach of a wall: the nearest a hole
-    /// may be to the board's edge (which itself shrinks as the clearance grows, down to half
-    /// the clearance hole) and the clearance together at most `REACH`.
-    pub fn largest_clearance(&self) -> f64 {
-        let fits = |c: f64| {
-            let spec = self.with(&field::CLEARANCE, c);
-            hundredths(spec.nearest_hole()) <= hundredths(step_down(REACH - c))
-        };
-        let mut h = hundredths(field::CLEARANCE.max);
-        while h > hundredths(field::CLEARANCE.min) && !fits(h as f64 / 100.0) {
-            h -= 1;
-        }
-        h as f64 / 100.0
-    }
-
-    /// What a refusal says when no first hole alone will do: both holes of the axis within
-    /// reach, the far row brought as near its wall by first hole and spacing together.
-    fn both_within_reach(&self, spacing: &Field, nearest: f64, limit: f64, board: f64) -> String {
-        format!(
-            "{}, with a {} that brings the far holes as near their wall (first hole and spacing together {})",
-            range_text(nearest, limit),
-            spacing.title.to_lowercase(),
-            range_text(step_up(board - limit), step_down(board - nearest))
-        )
-    }
-
-    /// What a spacing refusal says when no spacing alone will do: the spacing at most `widest`,
-    /// with a first hole that brings the far holes within reach.
-    fn spacing_with_offset(&self, offset: &Field, widest: f64, nearest: f64, limit: f64, board: f64) -> String {
-        format!(
-            "at most {} mm, with a {} that brings the far holes as near their wall (first hole and spacing together {})",
-            shown(widest),
-            offset.title.to_lowercase(),
-            range_text(step_up(board - limit), step_down(board - nearest))
-        )
-    }
-
-    /// The refusal of a hole that no wall is within reach of, if there is one. Called when both
-    /// axes' holes lie on the board.
-    fn out_of_reach(&self) -> Option<Refusal> {
-        let corners = self.corners();
-        corners.iter().find(|corner| self.hold(corner).is_none())?;
-        let c = self.clearance();
+    /// The rectangular pattern's holes on the board, one axis at a time: the board holds two
+    /// holes at the smallest spacing, the spacing leaves both holes on it, the first hole is
+    /// where both are. A hole no wall is within reach of is held from above (`Fix::FromAbove`),
+    /// so reach is no rule here.
+    fn pattern_rules(&self) -> Result<(), Refusal> {
         let nearest = self.nearest_hole();
-        let limit = step_down(REACH - c);
-        let about = format!("held by a wall (at most {} mm from its inside)", shown(REACH));
-        // One axis must bring all its holes within reach. The axis that is nearer to it is the
-        // one named: the one whose furthest hole is less far out.
+        let held_by = self.held_by();
         let axes = [
-            (&field::BOARD_LENGTH, &field::HOLE_SPACING_ALONG, &field::HOLE_OFFSET_ALONG, corners[0].along, corners[1].along),
-            (&field::BOARD_WIDTH, &field::HOLE_SPACING_ACROSS, &field::HOLE_OFFSET_ACROSS, corners[0].across, corners[2].across),
+            (&field::BOARD_LENGTH, &field::HOLE_SPACING_ALONG, &field::HOLE_OFFSET_ALONG, "length"),
+            (&field::BOARD_WIDTH, &field::HOLE_SPACING_ACROSS, &field::HOLE_OFFSET_ACROSS, "width"),
         ];
-        let (board, spacing, offset, near, far) = if axes[0].3.max(axes[0].4) <= axes[1].3.max(axes[1].4) { axes[0] } else { axes[1] };
-        let (b, s, o) = (self.value(board), self.value(spacing), self.value(offset));
-        if near > REACH + 1e-9 {
-            // With this spacing, the first hole may be where both rows are within reach.
-            let (from, to) = (nearest.max(step_up(b - s - limit)), limit.min(step_down(b - s - nearest)));
-            if hundredths(from) <= hundredths(to) {
-                return Some(offset.refuse(o, &format!("too large for a screw column {about}"), &range_text(from, to)));
+        for (board, spacing, offset, side) in axes {
+            let (b, s, o) = (self.value(board), self.value(spacing), self.value(offset));
+            // the first hole's own range starts at 1 mm
+            let nearest = nearest.max(offset.min);
+            let smallest_board = step_up(spacing.min + 2.0 * nearest);
+            if hundredths(b) < hundredths(smallest_board) {
+                let two = if self.pins() { "two locating pins".to_string() } else { format!("two {} screws", self.screw.name()) };
+                return Err(board.refuse(b, &format!("too small for {two} {} mm apart", shown(spacing.min)), &range_text(smallest_board, board.max)));
             }
-            // No first hole does with this spacing: both must change.
-            return Some(offset.refuse(
-                o,
-                &format!("too large for a screw column {about}"),
-                &self.both_within_reach(spacing, nearest, limit, b),
-            ));
+            let widest = step_down(b - 2.0 * nearest).min(spacing.max);
+            if hundredths(s) > hundredths(widest) {
+                return Err(spacing.refuse(s, &format!("too large for {held_by} on the board's {} mm {side}", shown(b)), &range_text(spacing.min, widest)));
+            }
+            let furthest = step_down(b - s - nearest).min(offset.max);
+            if hundredths(o) < hundredths(nearest) || hundredths(o) > hundredths(furthest) {
+                let wrong = if hundredths(o) < hundredths(nearest) {
+                    if self.pins() {
+                        "too small for a locating pin and its standoff beside the wall".to_string()
+                    } else {
+                        format!("too small for an {} screw and its column beside the wall", self.screw.name())
+                    }
+                } else {
+                    format!("too large for the holes {} mm further on, which would be too near the board's far edge or off it", shown(s))
+                };
+                return Err(offset.refuse(o, &wrong, &range_text(nearest, furthest)));
+            }
         }
-        debug_assert!(far > REACH + 1e-9);
-        // the far holes come within reach when the spacing is at least this
-        let smallest = step_up(b - o - limit).max(spacing.min);
-        let widest = step_down(b - o - nearest).min(spacing.max);
-        let range =
-            if smallest <= widest { range_text(smallest, widest) } else { self.spacing_with_offset(offset, widest, nearest, limit, b) };
-        Some(spacing.refuse(s, &format!("too small for the far screw columns to be {about}"), &range))
+        Ok(())
+    }
+
+    /// The list's holes: each on the board, the nearest distance from its edges, and no two so
+    /// near that their standoffs, columns or what holds them meet.
+    fn list_rules(&self) -> Result<(), Refusal> {
+        let nearest = self.nearest_hole();
+        let held_by = self.held_by();
+        for (n, &(x, y)) in self.list.points().iter().enumerate() {
+            for (value, board, side, along) in [(x, self.board_length(), "length", "along"), (y, self.board_width(), "width", "across")] {
+                let (lo, hi) = (nearest, step_down(board - nearest));
+                if hundredths(lo) > hundredths(hi) {
+                    return Err(Refusal {
+                        field: field::HOLE_LIST_KEY,
+                        message: format!(
+                            "Hole {} {along} {} mm is too large for {held_by} on the board's {} mm {side}: use a board {side} of at least {} mm.",
+                            n + 1,
+                            shown(value),
+                            shown(board),
+                            shown(step_up(2.0 * nearest))
+                        ),
+                    });
+                }
+                if hundredths(value) < hundredths(lo) || hundredths(value) > hundredths(hi) {
+                    let wrong = if hundredths(value) < hundredths(lo) { "too small" } else { "too large" };
+                    return Err(Refusal {
+                        field: field::HOLE_LIST_KEY,
+                        message: format!(
+                            "Hole {} {along} {} mm is {wrong} for {held_by} on the board's {} mm {side} (the standoff and column beside the wall): use {}.",
+                            n + 1,
+                            shown(value),
+                            shown(board),
+                            range_text(lo, hi)
+                        ),
+                    });
+                }
+            }
+        }
+        let holes = self.holes();
+        for (j, b) in holes.iter().enumerate() {
+            for a in &holes[..j] {
+                if self.holes_meet(a, b) {
+                    let apart = step_up(self.standoff_diameter().max(self.screw_sizes().column) + APART);
+                    return Err(Refusal {
+                        field: field::HOLE_LIST_KEY,
+                        message: format!(
+                            "Hole {} at {}, {} mm is too near hole {} at {}, {} mm: their standoffs, columns or what holds the columns would meet: use holes at least {} mm apart and clear of each other's webs and blocks.",
+                            b.number,
+                            shown(b.x),
+                            shown(b.y),
+                            a.number,
+                            shown(a.x),
+                            shown(a.y),
+                            shown(apart)
+                        ),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// What a hole takes up: in the base its standoff, in the cover its column and what holds
+    /// it (both as boxes in the world).
+    pub fn hole_rects(&self, hole: &Hole) -> (Rect, Vec<Rect>) {
+        let (x, y) = self.hole_centre(hole);
+        let base = Rect::round(x, y, self.standoff_diameter());
+        let mut cover = Vec::new();
+        if let Fix::Column(hold) = hole.fix {
+            cover.push(Rect::round(x, y, self.screw_sizes().column));
+            cover.extend(self.hold_boxes(&hole.corner, hold).into_iter().map(|b| self.world_rect(&hole.corner, b)));
+        }
+        (base, cover)
+    }
+
+    /// Whether two holes' standoffs, or their columns and holds, come within `APART`.
+    fn holes_meet(&self, a: &Hole, b: &Hole) -> bool {
+        let (base_a, cover_a) = self.hole_rects(a);
+        let (base_b, cover_b) = self.hole_rects(b);
+        base_a.near(&base_b, APART) || cover_a.iter().any(|r| cover_b.iter().any(|s| r.near(s, APART)))
     }
 }
+
+/// How wide a presser and its ledge are along their wall.
+pub const SUPPORT_WIDTH: f64 = 3.0;
+/// How far a presser and a ledge reach over and under the board when it has slid the clearance
+/// away from them.
+pub const SUPPORT_HOLD: f64 = 1.0;
 
 #[cfg(test)]
 mod tests {
@@ -808,7 +1240,7 @@ mod tests {
         assert_eq!(spec.footprint(), Footprint { x0: 100.0, y0: -50.0, x1: 191.0, y1: 12.0 });
         assert_eq!(spec.board_corner(), (103.0, -47.0));
         assert_eq!(spec.first_hole(), (106.5, -43.5));
-        assert_eq!(spec.pattern_middle(), (135.5, -19.0));
+        assert_eq!(spec.under_front_wall(), (145.5, -49.0));
     }
 
     #[test]
@@ -830,8 +1262,7 @@ mod tests {
     #[test]
     fn the_default_s_columns_are_held_as_in_the_trial() {
         let spec = case();
-        let corners = spec.corners();
-        let seen: Vec<(f64, f64, Option<Hold>)> = corners.iter().map(|c| (c.along, c.across, spec.hold(c))).collect();
+        let seen: Vec<(f64, f64, Option<Hold>)> = spec.holes().iter().map(|h| (h.corner.along, h.corner.across, spec.hold(&h.corner))).collect();
         assert_eq!(
             seen,
             [
@@ -948,6 +1379,8 @@ mod tests {
             ("hole_offset_along", 200.01, "First hole from the corner, along 200.01 mm is too large: use 1 to 200 mm."),
             ("hole_offset_across", 0.99, "First hole from the corner, across 0.99 mm is too small: use 1 to 200 mm."),
             ("hole_offset_across", 200.01, "First hole from the corner, across 200.01 mm is too large: use 1 to 200 mm."),
+            ("hole_diameter", 0.99, "Board hole diameter 0.99 mm is too small: use 1 to 6 mm."),
+            ("hole_diameter", 6.01, "Board hole diameter 6.01 mm is too large: use 1 to 6 mm."),
             ("standoff_height", 0.99, "Standoff height 0.99 mm is too small: use 1 to 50 mm."),
             ("standoff_height", 50.01, "Standoff height 50.01 mm is too large: use 1 to 50 mm."),
             ("room_above", 4.99, "Room above the board 4.99 mm is too small: use 5 to 300 mm."),
@@ -998,20 +1431,16 @@ mod tests {
         }
     }
 
-    /// The review: clearance 8.6 to 10 passed its range but nothing could be built, and the
-    /// refusal blamed the hole offset with "use 1.45 to 1 mm".
+    /// The review: clearance 8.6 to 10 passed its range but nothing could be built. Since a hole
+    /// no wall can hold is held from above, any clearance in the range builds: with 9 every hole
+    /// of the default is beyond reach, held from above, and the cover by corner columns.
     #[test]
-    fn a_clearance_that_leaves_no_hole_within_reach_is_refused_naming_clearance() {
-        assert_eq!(case().largest_clearance(), 8.55);
-        let refusal = refused(case().with(&CLEARANCE, 9.0));
-        assert_eq!(
-            refusal,
-            Refusal {
-                field: "clearance",
-                message: "Clearance round the board 9 mm is too large for a screw column to be held by a wall (a hole at least 1.45 mm from the board's edge is then more than 10 mm from the wall): use 0.2 to 8.55 mm.".into()
-            }
-        );
-        assert_ne!(refused(case().with(&CLEARANCE, 8.55)).field, "clearance");
+    fn a_clearance_that_leaves_no_hole_within_reach_holds_the_holes_from_above() {
+        let spec = case().with(&CLEARANCE, 9.0).with(&CORNER_RADIUS, 0.0).settled().unwrap();
+        assert!(spec.holes().iter().all(|h| h.fix == Fix::FromAbove));
+        let spec = spec.arranged(&[]).unwrap();
+        assert_eq!(spec.layout.corner_columns.iter().filter(|c| **c).count(), 2);
+        assert!(spec.cover_held());
     }
 
     /// The review: offset and spacing ranges that ignored the reach rule were refused again.
@@ -1101,8 +1530,9 @@ mod tests {
     fn a_hole_keeps_its_distance_from_the_board_s_edge() {
         // M2.5: standoff 6 -> 3 - clearance 1 = 2; column 5.5 -> 2.75 + 0.2 - 1 = 1.95; hole 1.45
         assert_eq!(case().nearest_hole(), 2.0);
-        // with more clearance the hole itself decides: 1.45
-        assert_eq!(case().with(&CLEARANCE, 3.0).nearest_hole(), 1.45);
+        // with more clearance the board's hole itself decides: 3.2 / 2
+        assert_eq!(case().with(&CLEARANCE, 3.0).nearest_hole(), 1.6);
+        assert_eq!(case().with(&CLEARANCE, 3.0).with(&HOLE_DIAMETER, 2.5).nearest_hole(), 1.45);
         // with a wide gap the column decides: 2.75 + 0.5 - 1 = 2.25
         assert_eq!(case().with(&WALL, 3.0).with(&JOINT_GAP, 0.5).nearest_hole(), 2.25);
         assert_eq!(small().nearest_hole(), 1.75);
@@ -1135,12 +1565,10 @@ mod tests {
         );
         assert_eq!(
             message(case().with(&HOLE_SPACING_ACROSS, 60.0)),
-            "Hole spacing across the width 60 mm is too large for M2.5 screws on the board's 56 mm width: use 43.5 to 52 mm."
+            "Hole spacing across the width 60 mm is too large for M2.5 screws on the board's 56 mm width: use 8 to 52 mm."
         );
-        // (the far holes along the length are 24.5 from their wall, so those across must be
-        // within reach: 56 - 3.5 - 9 = 43.5 at least; 8 would be refused again)
-        assert_eq!(settled(case().with(&HOLE_SPACING_ACROSS, 43.5)), Ok(()));
-        assert_eq!(refused(case().with(&HOLE_SPACING_ACROSS, 43.49)).field, "hole_spacing_across");
+        // a hole out of reach is held from above: any spacing on the board does
+        assert_eq!(settled(case().with(&HOLE_SPACING_ACROSS, 8.0)), Ok(()));
         // spacing 58 from 3.5: the far holes are 23.5 from the far edge; from 25 they are 2
         assert_eq!(settled(case().with(&HOLE_OFFSET_ALONG, 9.0)), Ok(()));
         assert_eq!(
@@ -1157,50 +1585,18 @@ mod tests {
         );
     }
 
-    /// A design rule (see `REACH`): a hole more than 10 mm from every wall's inside has nothing
-    /// to hold its column. Built at the limit: holes 9 from the corner with clearance 1.
+    /// A design rule (see `REACH`): a hole more than 10 mm from every wall's inside has no
+    /// column; it is screwed from above into its standoff. Built at the limit: holes 9 from the
+    /// corner with clearance 1 have corner blocks; at 9.01 they are held from above.
     #[test]
-    fn every_column_is_within_reach_of_a_wall() {
+    fn a_hole_beyond_reach_is_held_from_above() {
         let both = |offset: f64| case().with(&HOLE_OFFSET_ALONG, offset).with(&HOLE_OFFSET_ACROSS, offset).with(&HOLE_SPACING_ACROSS, 30.0);
-        // 9 + clearance 1 = 10 from both walls: corner blocks; the far row is 17 + 1 from its wall
-        assert_eq!(settled(both(9.0).with(&HOLE_SPACING_ACROSS, 38.0)), Ok(()));
-        // near holes 9.01 from the corner: 10.01 from both walls
-        assert_eq!(
-            refused(both(9.01).with(&HOLE_SPACING_ALONG, 66.98)),
-            Refusal {
-                field: "hole_offset_along",
-                message: "First hole from the corner, along 9.01 mm is too large for a screw column held by a wall (at most 10 mm from its inside): use 2 to 9 mm, with a hole spacing along the length that brings the far holes as near their wall (first hole and spacing together 76 to 83 mm).".into()
-            }
-        );
-        // the default's far holes along are 24.5 from the end wall, so the side walls must hold
-        // them: holes 12 from the board's long edges are out of reach of every wall
-        let spec = case().with(&HOLE_OFFSET_ACROSS, 12.0).with(&HOLE_SPACING_ACROSS, 32.0);
-        assert_eq!(
-            refused(spec),
-            Refusal {
-                field: "hole_offset_across",
-                message: "First hole from the corner, across 12 mm is too large for a screw column held by a wall (at most 10 mm from its inside): use 2 to 9 mm, with a hole spacing across the width that brings the far holes as near their wall (first hole and spacing together 47 to 54 mm).".into()
-            }
-        );
-        // what the message says does: 9 and 38 are together 47
-        assert_eq!(settled(case().with(&HOLE_OFFSET_ACROSS, 9.0).with(&HOLE_SPACING_ACROSS, 38.0)), Ok(()));
-        assert_eq!(settled(case().with(&HOLE_OFFSET_ACROSS, 2.0).with(&HOLE_SPACING_ACROSS, 52.0)), Ok(()));
-        // with a spacing that can do, the first hole alone is named, with the range that fits
-        assert_eq!(
-            message(case().with(&HOLE_OFFSET_ACROSS, 9.5).with(&HOLE_SPACING_ACROSS, 40.0)),
-            "First hole from the corner, across 9.5 mm is too large for a screw column held by a wall (at most 10 mm from its inside): use 7 to 9 mm."
-        );
-        assert_eq!(settled(case().with(&HOLE_OFFSET_ACROSS, 7.0).with(&HOLE_SPACING_ACROSS, 40.0)), Ok(()));
-        // the near row within reach, the far row not: the spacing is what to change
-        let spec = case().with(&HOLE_SPACING_ACROSS, 30.0);
-        assert_eq!(
-            refused(spec),
-            Refusal {
-                field: "hole_spacing_across",
-                message: "Hole spacing across the width 30 mm is too small for the far screw columns to be held by a wall (at most 10 mm from its inside): use 43.5 to 50.5 mm.".into()
-            }
-        );
-        assert_eq!(settled(case().with(&HOLE_SPACING_ACROSS, 43.5)), Ok(()));
+        let fixes = |spec: CaseSpec| spec.settled().unwrap().holes().iter().map(|h| h.fix).collect::<Vec<_>>();
+        assert_eq!(fixes(both(9.0))[0], Fix::Column(Hold::CornerBlock));
+        assert_eq!(fixes(both(9.01).with(&HOLE_SPACING_ALONG, 66.98))[0], Fix::FromAbove);
+        // the default's far holes along are 24.5 from the end wall: 12 from the long edges they
+        // are out of reach of every wall
+        assert_eq!(fixes(case().with(&HOLE_OFFSET_ACROSS, 12.0).with(&HOLE_SPACING_ACROSS, 32.0)), [Fix::Column(Hold::WebToEndWall), Fix::FromAbove, Fix::Column(Hold::WebToEndWall), Fix::FromAbove]);
     }
 
     /// Radius 0.1 builds; below a tenth only 0 is taken.
@@ -1341,6 +1737,6 @@ mod tests {
         assert_eq!(settled(small()), Ok(()));
         assert_eq!(settled(large()), Ok(()));
         // the small board's holes are 2 and 4.8 from the edges: blocks in all four corners
-        assert!(small().corners().iter().all(|c| small().hold(c) == Some(Hold::CornerBlock)));
+        assert!(small().holes().iter().all(|h| h.fix == Fix::Column(Hold::CornerBlock)));
     }
 }

@@ -9,13 +9,14 @@
 
 pub mod case;
 pub mod field;
+pub mod layout;
 pub mod opening;
 pub mod place;
 #[cfg(test)]
 mod proptests;
 pub mod screw;
 
-pub use case::{CaseSpec, Hold, Rect};
+pub use case::{CaseSpec, Fix, Hold, HoleKind, HoleList, Layout, Rect};
 pub use field::{Field, FIELDS};
 pub use opening::{Opening, Shape, Wall};
 pub use screw::{Screw, ScrewSizes};

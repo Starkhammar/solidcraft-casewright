@@ -12,7 +12,7 @@
 //! surface, which is where base and cover meet. On the Top, `u` runs along the length and `v`
 //! across the width, both from the board's first corner.
 
-use crate::case::{CaseSpec, Hold, FOOT_GAP, GROOVE_DEPTH, LIP_HEIGHT, REACH};
+use crate::case::{CaseSpec, Corner, Hold, Rect, BACK, FOOT_GAP, FRONT, GROOVE_DEPTH, LEFT, LIP_HEIGHT, REACH, RIGHT};
 use crate::field::{field, range_text, Field};
 use crate::{hundredths, rounded, shown, step_down, step_up, Refusal};
 use std::f64::consts::PI;
@@ -77,7 +77,7 @@ impl Wall {
     }
 
     /// As a sentence names it: "the Front wall", "the Top".
-    fn phrase(&self) -> String {
+    pub fn phrase(&self) -> String {
         match self {
             Wall::Top => "the Top".into(),
             wall => format!("the {} wall", wall.name()),
@@ -207,7 +207,7 @@ impl Opening {
     }
 
     /// The opening's extent: `u` from, to and `v` from, to.
-    fn extent(&self) -> [f64; 4] {
+    pub fn extent(&self) -> [f64; 4] {
         let (u0, u1) = (self.position - self.width / 2.0, self.position + self.width / 2.0);
         let extent = if self.wall == Wall::Top {
             [u0, u1, self.across - self.height / 2.0, self.across + self.height / 2.0]
@@ -314,8 +314,8 @@ struct Facts {
     u_max: f64,
     /// Where a corner block or web joins this wall: from, to, and what it is.
     holds: Vec<(f64, f64, &'static str)>,
-    /// The standoffs that touch this wall: from, to.
-    standoffs: Vec<(f64, f64)>,
+    /// The standoffs and corner pillars that touch this wall: from, to, and what it is.
+    standoffs: Vec<(f64, f64, &'static str)>,
     /// The screw columns by this wall: from, to, and how far behind the wall's inside.
     columns: Vec<(f64, f64, f64)>,
 }
@@ -336,6 +336,15 @@ struct Group {
 fn list(numbers: &[u32]) -> String {
     let names: Vec<String> = numbers.iter().map(u32::to_string).collect();
     match names.as_slice() {
+        [] => String::new(),
+        [one] => one.clone(),
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+    }
+}
+
+/// Names as a sentence lists them: "a", "a and b", "a, b and c".
+pub(crate) fn and_list(names: &[String]) -> String {
+    match names {
         [] => String::new(),
         [one] => one.clone(),
         [first @ .., last] => format!("{} and {last}", first.join(", ")),
@@ -487,7 +496,22 @@ impl CaseSpec {
 
     /// The positions along its wall where a single opening, as it is, keeps its corner legs and
     /// cuts no block, web or standoff in its way (`group_fits`).
-    fn places(&self, o: &Opening, facts: &Facts) -> Vec<(f64, f64)> {
+    /// The positions along its wall where a single opening, as it is, may go on its own: on the
+    /// wall between its corner legs and clear of the blocks, webs and standoffs there. For the
+    /// Top, between the walls along the length.
+    pub(crate) fn wall_places(&self, o: &Opening, openings: &[Opening]) -> Vec<(f64, f64)> {
+        if o.wall == Wall::Top {
+            let margin = self.inside_corner_radius().max(STRIP);
+            let half = o.width / 2.0;
+            let lo = step_up(-self.margin(LEFT) + margin + EDGE_CLEAR + half);
+            let hi = step_down(self.board_length() + self.margin(RIGHT) - margin - EDGE_CLEAR - half);
+            let spans = if lo <= hi { vec![(lo, hi)] } else { Vec::new() };
+            return self.support_filter(o, openings, &spans, false);
+        }
+        self.places(o, &self.facts(o.wall), openings)
+    }
+
+    fn places(&self, o: &Opening, facts: &Facts, openings: &[Opening]) -> Vec<(f64, f64)> {
         let [_, _, v0, v1] = o.extent();
         let half = o.width / 2.0;
         let mut clear_of: Vec<(f64, f64)> = Vec::new();
@@ -495,7 +519,7 @@ impl CaseSpec {
             clear_of.extend(facts.holds.iter().map(|&(a0, a1, _)| (a0, a1)));
         }
         if hundredths(v0) < hundredths(-self.board_thickness()) {
-            clear_of.extend(facts.standoffs.iter().copied());
+            clear_of.extend(facts.standoffs.iter().map(|&(a0, a1, _)| (a0, a1)));
         }
         let fits = |position: f64| {
             let [u0, u1, ..] = Opening { position, ..*o }.extent();
@@ -503,53 +527,79 @@ impl CaseSpec {
                 && hundredths(u1) <= hundredths(facts.u_max)
                 && clear_of.iter().all(|&(a0, a1)| !overlap(u0, u1, a0 - EDGE_CLEAR, a1 + EDGE_CLEAR))
         };
-        free_spans(facts.u_min + half, facts.u_max - half, half, &clear_of, fits)
+        let spans = free_spans(facts.u_min + half, facts.u_max - half, half, &clear_of, fits);
+        self.support_filter(o, openings, &spans, false)
+    }
+
+    /// From the wall's inside to the board's edge at the near and the far end of `u`.
+    fn end_margins(&self, wall: Wall) -> (f64, f64) {
+        match wall {
+            Wall::Front | Wall::Back | Wall::Top => (self.margin(LEFT), self.margin(RIGHT)),
+            Wall::Left | Wall::Right => (self.margin(FRONT), self.margin(BACK)),
+        }
     }
 
     fn facts(&self, wall: Wall) -> Facts {
-        let c = self.clearance();
         let span = self.wall_span(wall);
+        let (near_margin, far_margin) = self.end_margins(wall);
         let screw = self.screw_sizes();
         let mut facts = Facts {
-            u_min: rounded(-c + self.corner_margin() + EDGE_CLEAR),
-            u_max: rounded(span + c - self.corner_margin() - EDGE_CLEAR),
+            u_min: rounded(-near_margin + self.corner_margin() + EDGE_CLEAR),
+            u_max: rounded(span + far_margin - self.corner_margin() - EDGE_CLEAR),
             holds: Vec::new(),
             standoffs: Vec::new(),
             columns: Vec::new(),
         };
-        for corner in self.corners() {
-            // is this corner on the wall, and at its far end?
-            let (here, far, along, behind) = match wall {
-                Wall::Front => (!corner.far_across, corner.far_along, corner.along, corner.across),
-                Wall::Back => (corner.far_across, corner.far_along, corner.along, corner.across),
-                Wall::Left => (!corner.far_along, corner.far_across, corner.across, corner.along),
-                Wall::Right => (corner.far_along, corner.far_across, corner.across, corner.along),
-                Wall::Top => (false, false, 0.0, 0.0),
-            };
-            if !here {
-                continue;
+        // is a place in this corner frame on the wall, and at its far end? Its distance along
+        // the wall from the adjoining wall's inside, and from this wall's inside.
+        let on_wall = |corner: &Corner| -> Option<(bool, f64, f64)> {
+            match wall {
+                Wall::Front => (!corner.far_across).then_some((corner.far_along, corner.along, corner.across)),
+                Wall::Back => corner.far_across.then_some((corner.far_along, corner.along, corner.across)),
+                Wall::Left => (!corner.far_along).then_some((corner.far_across, corner.across, corner.along)),
+                Wall::Right => corner.far_along.then_some((corner.far_across, corner.across, corner.along)),
+                Wall::Top => None,
             }
-            // a distance from the adjoining wall's inside, as `u`
-            let at = |t: f64| if far { span + c - t } else { t - c };
-            let range = |t0: f64, t1: f64| (at(t0).min(at(t1)), at(t0).max(at(t1)));
-            let kind = match self.hold(&corner) {
-                Some(Hold::CornerBlock) => "corner block",
+        };
+        // a distance from the adjoining wall's inside, as `u`
+        let range = |far: bool, t0: f64, t1: f64| {
+            let at = |t: f64| if far { span + far_margin - t } else { t - near_margin };
+            (at(t0).min(at(t1)), at(t0).max(at(t1)))
+        };
+        for column in self.columns() {
+            let corner = column.corner;
+            let Some((far, along, behind)) = on_wall(&corner) else { continue };
+            let kind = match column.hold {
+                Hold::CornerBlock => "corner block",
                 _ => "web",
             };
-            for [a0, a1, b0, b1] in self.hold_boxes(&corner) {
+            for [a0, a1, b0, b1] in self.hold_boxes(&corner, column.hold) {
                 // the box's extent along this wall, and whether it reaches this wall
                 let (t0, t1, from_wall) = if matches!(wall, Wall::Front | Wall::Back) { (a0, a1, b0) } else { (b0, b1, a0) };
                 if from_wall == 0.0 {
-                    let (u0, u1) = range(t0, t1);
+                    let (u0, u1) = range(far, t0, t1);
                     facts.holds.push((u0, u1, kind));
                 }
             }
-            let (u0, u1) = range(along - screw.standoff / 2.0, along + screw.standoff / 2.0);
-            if behind - screw.standoff / 2.0 < TOUCHING {
-                facts.standoffs.push((u0, u1));
-            }
-            let (u0, u1) = range(along - screw.column / 2.0, along + screw.column / 2.0);
+            let (u0, u1) = range(far, along - screw.column / 2.0, along + screw.column / 2.0);
             facts.columns.push((u0, u1, behind - screw.column / 2.0));
+        }
+        let standoff = self.standoff_diameter();
+        for hole in self.holes() {
+            let Some((far, along, behind)) = on_wall(&hole.corner) else { continue };
+            if behind - standoff / 2.0 < TOUCHING {
+                let (u0, u1) = range(far, along - standoff / 2.0, along + standoff / 2.0);
+                facts.standoffs.push((u0, u1, "standoff"));
+            }
+        }
+        // the pillars under the corner columns stand in the corner, against both walls
+        for index in (0..4).filter(|&i| self.layout.corner_columns[i]) {
+            let (_, p) = self.corner_column_place();
+            let corner = Corner { along: p, across: p, ..self.corner_column(index) };
+            if let Some((far, ..)) = on_wall(&corner) {
+                let (u0, u1) = range(far, 0.0, p);
+                facts.standoffs.push((u0, u1, "corner pillar"));
+            }
         }
         facts
     }
@@ -593,7 +643,7 @@ impl CaseSpec {
             let mut groups = Vec::new();
             let facts = self.facts(wall);
             for o in openings.iter().filter(|o| o.wall == wall) {
-                self.fits_wall(o, &facts)?;
+                self.fits_wall(o, &facts, openings)?;
                 let [u0, u1, v0, v1] = o.extent();
                 let notch = hundredths(v0) < hundredths(UNDER_A_HOLE);
                 groups.push(Group { numbers: vec![o.number], notch, u0, u1, v0, v1, round: o.rounding });
@@ -613,7 +663,7 @@ impl CaseSpec {
     }
 
     /// The rules one wall opening must keep on its own.
-    fn fits_wall(&self, o: &Opening, facts: &Facts) -> Result<(), Refusal> {
+    fn fits_wall(&self, o: &Opening, facts: &Facts, openings: &[Opening]) -> Result<(), Refusal> {
         let [u0, u1, v0, v1] = o.extent();
         let label = o.label();
         // a strip of wall stays between the opening and the cover's top; over a notch a wider one
@@ -634,7 +684,7 @@ impl CaseSpec {
             });
         }
         if hundredths(u0) < hundredths(facts.u_min) || hundredths(u1) > hundredths(facts.u_max) {
-            let spans = self.places(o, facts);
+            let spans = self.places(o, facts, openings);
             let fit = if spans.is_empty() { "use a narrower opening".to_string() } else { format!("use {}", spans_text(&spans)) };
             return Err(Refusal {
                 field: POSITION.key,
@@ -706,7 +756,7 @@ impl CaseSpec {
         // its way at once
         let fit = |_: f64, _: f64| -> String {
             let Some(o) = one else { return "move them away from it, or 4 mm or more apart".into() };
-            let spans = self.places(o, facts);
+            let spans = self.places(o, facts, openings);
             if spans.is_empty() {
                 "use a narrower opening".into()
             } else {
@@ -741,12 +791,12 @@ impl CaseSpec {
             }
         }
         if hundredths(group.v0) < hundredths(-self.board_thickness()) {
-            for &(a0, a1) in &facts.standoffs {
+            for &(a0, a1, kind) in &facts.standoffs {
                 if overlap(group.u0, group.u1, a0 - EDGE_CLEAR, a1 + EDGE_CLEAR) {
                     return Err(Refusal {
                         field: POSITION.key,
                         message: format!(
-                            "{who} would cut the standoff that touches the wall from {} to {} mm: {}, or a lower edge of {} mm or more above the board.",
+                            "{who} would cut the {kind} that touches the wall from {} to {} mm: {}, or a lower edge of {} mm or more above the board.",
                             shown(a0),
                             shown(a1),
                             fit(a0, a1),
@@ -862,26 +912,23 @@ impl CaseSpec {
 
     /// The Top's openings: plain cuts through the cover's top, never merged.
     fn top_openings(&self, openings: &[Opening], plan: &mut Plan, made: &mut Vec<(u32, Made)>) -> Result<(), Refusal> {
-        let c = self.clearance();
         // clear of the walls' inside and of the round inside corners
         let margin = self.inside_corner_radius().max(STRIP);
         let screw = self.screw_sizes();
         let (bx, by) = self.board_corner();
-        // what is joined to the top: the columns and what holds them, in the board's frame
-        let mut taken: Vec<[f64; 4]> = self.hold_rects().iter().map(|r| [r.x0 - bx, r.x1 - bx, r.y0 - by, r.y1 - by]).collect();
-        let (hx, hy) = (self.hole_offset_along(), self.hole_offset_across());
-        for (x, y) in [
-            (0.0, 0.0),
-            (self.hole_spacing_along(), 0.0),
-            (0.0, self.hole_spacing_across()),
-            (self.hole_spacing_along(), self.hole_spacing_across()),
-        ] {
-            let half = screw.column / 2.0;
-            taken.push([hx + x - half, hx + x + half, hy + y - half, hy + y + half]);
+        let board = |r: Rect| [r.x0 - bx, r.x1 - bx, r.y0 - by, r.y1 - by];
+        // what is joined to the top, in the board's frame: the columns, what holds them, the pressers
+        let mut taken: Vec<[f64; 4]> = self.hold_rects().into_iter().map(board).collect();
+        for column in self.columns() {
+            let (x, y) = self.column_centre(&column);
+            taken.push(board(Rect::round(x, y, screw.column)));
+        }
+        for (wall, u) in self.supports() {
+            taken.push(board(self.support_rect(wall, u, self.support_reach_at(wall))));
         }
         let bounds = [
-            (step_up(-c + margin + EDGE_CLEAR), step_down(self.board_length() + c - margin - EDGE_CLEAR)),
-            (step_up(-c + margin + EDGE_CLEAR), step_down(self.board_width() + c - margin - EDGE_CLEAR)),
+            (step_up(-self.margin(LEFT) + margin + EDGE_CLEAR), step_down(self.board_length() + self.margin(RIGHT) - margin - EDGE_CLEAR)),
+            (step_up(-self.margin(FRONT) + margin + EDGE_CLEAR), step_down(self.board_width() + self.margin(BACK) - margin - EDGE_CLEAR)),
         ];
         let tops: Vec<&Opening> = openings.iter().filter(|o| o.wall == Wall::Top).collect();
         for (i, o) in tops.iter().enumerate() {
@@ -924,7 +971,8 @@ impl CaseSpec {
                         && hundredths(m1) <= hundredths(hi)
                         && clear.iter().all(|(t, gap, _)| !hits(e, *gap, *t))
                 };
-                free_spans(lo + half, hi - half, half, &in_line, fits)
+                let spans = free_spans(lo + half, hi - half, half, &in_line, fits);
+                self.support_filter(o, openings, &spans, axis == 1)
             };
             for (axis, field, size, low, high) in [(0, &POSITION, o.width, u0, u1), (1, &ACROSS, o.height, v0, v1)] {
                 let (least, most) = bounds[axis];
@@ -971,7 +1019,8 @@ impl CaseSpec {
                 };
                 let message = match other {
                     None => format!(
-                        "{label} is over a screw column or what holds it, which is joined to the top from {} to {} mm along and {} to {} mm across: {fit}.",
+                        "{label} is over {}, which is joined to the top from {} to {} mm along and {} to {} mm across: {fit}.",
+                        if self.supports().is_empty() { "a screw column or what holds it" } else { "a screw column, what holds it or a presser" },
                         shown(*x0),
                         shown(*x1),
                         shown(*y0),

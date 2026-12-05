@@ -5,7 +5,7 @@
 use crate::field::{Field, FIELDS};
 use crate::opening::{Opening, Shape, Wall, OPENING_FIELDS};
 use crate::screw::Screw;
-use crate::CaseSpec;
+use crate::{CaseSpec, HoleKind};
 
 /// A small, seeded generator (xorshift64*), so that a failure can be run again.
 pub(crate) struct Rng(u64);
@@ -81,6 +81,31 @@ pub(crate) fn random_case(rng: &mut Rng) -> CaseSpec {
     one(rng, "top", 2.0, (0.8, 4.0), (0.8, 10.0));
     one(rng, "joint_gap", 0.2, (0.1, 0.5), (0.1, 0.5));
     one(rng, "corner_radius", 3.0, (0.0, 15.0), (0.1, 30.0));
+    // the holes: the pattern, a list of up to eight near the edges or anywhere, or none; now
+    // and then holes under 2 mm (locating pins)
+    if rng.chance(30) {
+        set(&mut spec, "hole_diameter", rng.hundredths(1.0, 6.0));
+    }
+    match rng.next() % 10 {
+        0..=4 => {}
+        5..=7 => {
+            let count = (rng.next() % 9) as usize;
+            let mut points = Vec::new();
+            for _ in 0..count {
+                let near = |rng: &mut Rng, side: f64| {
+                    if rng.chance(60) {
+                        let d = rng.hundredths(1.0, 6.0);
+                        if rng.chance(50) { d } else { side - d }
+                    } else {
+                        rng.hundredths(1.0, side)
+                    }
+                };
+                points.push((near(rng, length), near(rng, width)));
+            }
+            spec = spec.with_holes(&points);
+        }
+        _ => spec.kind = HoleKind::None,
+    }
     spec
 }
 
@@ -191,6 +216,24 @@ mod tests {
             refusals += 1;
             assert_eq!(upside_down(&refusal.message), None, "{}", refusal.message);
             let Some(ranges) = suggested(&refusal.message) else { continue };
+            if refusal.field == crate::field::HOLE_LIST_KEY {
+                // "Hole 3 along 70 mm is too large ...: use 1.95 to 66.63 mm."
+                let words: Vec<&str> = refusal.message.split(' ').collect();
+                let (Some(n), Some(axis)) = (words.get(1).and_then(|w| w.parse::<usize>().ok()), words.get(2)) else { continue };
+                if !["along", "across"].contains(axis) {
+                    continue;
+                }
+                let start = format!("Hole {n} {axis} ");
+                for value in tries(&mut rng, &ranges) {
+                    checked += 1;
+                    let mut points = spec.list.points().to_vec();
+                    if *axis == "along" { points[n - 1].0 = value } else { points[n - 1].1 = value }
+                    if let Err(again) = spec.with_holes(&points).settled() {
+                        assert!(!again.message.starts_with(&start), "{}\n  {value} gives: {}", refusal.message, again.message);
+                    }
+                }
+                continue;
+            }
             let refused = field(refusal.field).expect("a case refusal names a field");
             for value in tries(&mut rng, &ranges) {
                 checked += 1;
@@ -208,6 +251,32 @@ mod tests {
             }
         }
         assert!(refusals > 10_000 && checked > 50_000, "{refusals} refusals, {checked} values");
+    }
+
+    /// Every case the rules take is laid out without openings: the cover held by two columns
+    /// half the board's length apart, the board by two screws or by pressers and ledges.
+    #[test]
+    fn every_case_taken_is_held() {
+        let mut rng = Rng::new(4122026);
+        let mut kinds = [0; 3];
+        let mut cases = 0;
+        while cases < 20_000 {
+            let Ok(spec) = random_case(&mut rng).settled() else { continue };
+            cases += 1;
+            let laid = match spec.arranged(&[]) {
+                Ok(laid) => laid,
+                Err(refusal) => {
+                    // only a list whose holes take every corner may leave none for a column
+                    assert_eq!(refusal.field, "hole_list", "{}\n  case: {spec:?}", refusal.message);
+                    continue;
+                }
+            };
+            kinds[HoleKind::ALL.iter().position(|k| *k == spec.kind).unwrap()] += 1;
+            assert!(laid.cover_held(), "{spec:?}");
+            assert!(laid.board_screws() >= 2 || laid.supports().len() >= 2, "{spec:?}");
+            assert!(laid.base_volume() > 0.0 && laid.cover_volume() > 0.0);
+        }
+        assert!(kinds.iter().all(|k| *k > 1_000), "{kinds:?}");
     }
 
     /// A random opening on a random wall, near where connectors are.
@@ -259,7 +328,7 @@ mod tests {
             cases += 1;
             let count = 1 + rng.next() % 3;
             let openings: Vec<Opening> = (1..=count as u32).filter_map(|n| random_opening(&mut rng, &spec, n)).collect();
-            let Err(refusal) = spec.openings_plan(&openings) else { continue };
+            let Err(refusal) = spec.layout(&openings) else { continue };
             refusals += 1;
             assert_eq!(upside_down(&refusal.message), None, "{}", refusal.message);
             let Some(ranges) = suggested(&refusal.message) else { continue };
@@ -285,7 +354,7 @@ mod tests {
                     }
                 };
                 changed[at] = one;
-                if let Err(again) = spec.openings_plan(&changed) {
+                if let Err(again) = spec.layout(&changed) {
                     let same = again.field == refusal.field && again.message.starts_with(&label);
                     assert!(!same, "{}\n  {value} gives: {}\n  case: {spec:?}\n  openings: {openings:?}", refusal.message, again.message);
                 }
