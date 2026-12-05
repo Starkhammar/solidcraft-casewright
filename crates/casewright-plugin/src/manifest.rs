@@ -214,3 +214,22 @@ fn the_schema_sets_no_bounds() {
         }
     }
 }
+
+/// The numbers the descriptions of Wall and Floor give in words are the code's: the joint's two
+/// thinnest walls, and each screw's countersink depth (the review: they were copied by hand).
+#[test]
+fn the_wall_and_floor_descriptions_give_the_code_s_numbers() {
+    use case_math::case::THINNEST;
+    use case_math::shown;
+    let manifest = manifest();
+    for entry_name in ["create", "edit"] {
+        let properties = &entry(&manifest, entry_name)["input_schema"]["properties"];
+        let wall = properties["wall"]["description"].as_str().unwrap();
+        let joint = format!("the joint between base and cover needs {} mm and the joint gap", shown(2.0 * THINNEST));
+        assert!(wall.contains(&joint), "{entry_name}: `{wall}` lacks `{joint}`");
+        let floor = properties["floor"]["description"].as_str().unwrap();
+        let depth = |s: Screw| shown(case_math::CaseSpec { screw: s, ..Default::default() }.countersink_depth().max(0.0));
+        let needs = format!("so M2 needs {} mm, M2.5 {} mm and M3 {} mm", depth(Screw::M2), depth(Screw::M2_5), depth(Screw::M3));
+        assert!(floor.contains(&needs), "{entry_name}: `{floor}` lacks `{needs}`");
+    }
+}

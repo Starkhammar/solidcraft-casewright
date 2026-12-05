@@ -4,7 +4,7 @@
 use crate::host::{Host, HostError, HostErrorKind};
 use crate::params::{case_params, opening_json, read_case, stored_opening};
 use case_math::place::Footprint;
-use case_math::{CaseSpec, Opening};
+use case_math::{CaseSpec, Opening, ScrewSizes};
 use serde_json::{json, Map, Value};
 
 /// The format this version writes: the manifest's `runtime.data_format`.
@@ -107,7 +107,26 @@ impl Store {
     pub fn case(&self, id: &str) -> Result<Option<StoredCase>, String> {
         let Some(record) = self.cases().and_then(|cases| cases.get(id)) else { return Ok(None) };
         let unreadable = |what: &str| format!("the saved data of case {id} cannot be read ({what})");
-        let spec = read_case(record.get("spec").unwrap_or(&Value::Null)).map_err(|_| unreadable("its specification"))?;
+        let mut spec = read_case(record.get("spec").unwrap_or(&Value::Null)).map_err(|_| unreadable("its specification"))?;
+        // the screw's sizes it was built with; a case stored before they were kept was built
+        // with the sizes of then
+        let sizes = match record.get("screw_sizes") {
+            None => spec.screw.sizes_before_2026_12_05(),
+            Some(sizes) => {
+                let size = |key: &str| sizes.get(key).and_then(Value::as_f64).filter(|v| v.is_finite() && *v > 0.0);
+                (|| {
+                    Some(ScrewSizes {
+                        clearance: size("clearance")?,
+                        pilot: size("pilot")?,
+                        countersink: size("countersink")?,
+                        standoff: size("standoff")?,
+                        column: size("column")?,
+                    })
+                })()
+                .ok_or_else(|| unreadable("its screw sizes"))?
+            }
+        };
+        spec.sizes = (sizes != spec.screw.sizes()).then_some(sizes);
         let text = |key: &str| record.get(key).and_then(Value::as_str).map(str::to_string).ok_or_else(|| unreadable(key));
         let openings: Vec<Opening> = match record.get("openings") {
             None => Vec::new(),
@@ -137,6 +156,19 @@ impl Store {
         }))
     }
 
+    /// Forgets the cases `gone` says are no longer in the design (the person deleted them), so
+    /// that they hold no place any more; their ids are not given out again. A record this
+    /// version cannot read is kept. Gives the ids forgotten.
+    pub fn prune(&mut self, gone: impl Fn(&StoredCase) -> bool) -> Vec<String> {
+        let forgotten: Vec<String> = self.ids().into_iter().filter(|id| matches!(self.case(id), Ok(Some(case)) if gone(&case))).collect();
+        if let Some(cases) = self.document.get_mut("cases").and_then(Value::as_object_mut) {
+            for id in &forgotten {
+                cases.remove(id);
+            }
+        }
+        forgotten
+    }
+
     /// Stores a case under its id; what another version kept in the record stays.
     pub fn put(&mut self, id: &str, case: &StoredCase) {
         let cases = self.document.entry("cases").or_insert_with(|| json!({}));
@@ -146,6 +178,10 @@ impl Store {
             *record = json!({});
         }
         record["spec"] = case_params(&case.spec);
+        let sizes = case.spec.screw_sizes();
+        record["screw_sizes"] = json!({
+            "clearance": sizes.clearance, "pilot": sizes.pilot, "countersink": sizes.countersink, "standoff": sizes.standoff, "column": sizes.column
+        });
         record["openings"] = case.openings.iter().map(opening_json).collect();
         record["next_opening"] = json!(case.next_opening);
         record["component"] = json!(case.component);
@@ -219,6 +255,41 @@ mod tests {
         assert_eq!(back.case("c1"), Ok(Some(case)));
         assert_eq!(back.case("c2"), Ok(None));
         assert_eq!(back.footprints(), [("c1".to_string(), Footprint { x0: 101.0, y0: 0.0, x1: 192.0, y1: 62.0 })]);
+    }
+
+    /// The review: a change to the screw table would silently change a case built again.
+    #[test]
+    fn a_case_keeps_the_screw_sizes_it_was_built_with() {
+        let record = |sizes: Value| {
+            let mut r = json!({"spec": {"board_screw": "M3"}, "component": "K", "base": "c1 Base", "cover": "c1 Cover"});
+            if !sizes.is_null() {
+                r["screw_sizes"] = sizes;
+            }
+            r
+        };
+        let mut host = FakeHost {
+            document: json!({"next_id": 4, "cases": {
+                "c1": record(Value::Null),
+                "c2": record(json!({"clearance": 3.4, "pilot": 2.5, "countersink": 6.5, "standoff": 6.5, "column": 5.9})),
+                "c3": record(json!({"clearance": 3.4}))
+            }}),
+            ..FakeHost::default()
+        };
+        let mut store = Store::load(&mut host).unwrap();
+        // stored before the sizes were kept: the countersink of then
+        let old = store.case("c1").unwrap().unwrap();
+        assert_eq!(old.spec.screw_sizes().countersink, 6.0);
+        assert_eq!(store.case("c2").unwrap().unwrap().spec.screw_sizes().countersink, 6.5);
+        assert_eq!(store.case("c3"), Err("the saved data of case c3 cannot be read (its screw sizes)".into()));
+        // written back with them
+        store.put("c1", &old);
+        store.save(&mut host).unwrap();
+        assert_eq!(host.document["cases"]["c1"]["screw_sizes"]["countersink"], 6.0);
+        // a new case takes the table's
+        let new = StoredCase { ..stored(CaseSpec { screw: case_math::Screw::M3, ..CaseSpec::default() }) };
+        store.put("c4", &new);
+        store.save(&mut host).unwrap();
+        assert_eq!(host.document["cases"]["c4"]["screw_sizes"]["countersink"], 6.92);
     }
 
     #[test]

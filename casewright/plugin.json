@@ -129,7 +129,7 @@
             "floor": {
               "type": "number",
               "title": "Floor",
-              "description": "How thick the bottom is; it holds the screws' countersinks, so M2.5 needs 1.05 mm and M3 1.3 mm (0.8 to 10 mm).",
+              "description": "How thick the bottom is; it holds the screws' countersinks, so M2 needs 1.1 mm, M2.5 1.4 mm and M3 1.76 mm (0.8 to 10 mm).",
               "default": 2.0,
               "unit": "mm"
             },
@@ -283,7 +283,7 @@
             "floor": {
               "type": "number",
               "title": "Floor",
-              "description": "How thick the bottom is; it holds the screws' countersinks, so M2.5 needs 1.05 mm and M3 1.3 mm (0.8 to 10 mm).",
+              "description": "How thick the bottom is; it holds the screws' countersinks, so M2 needs 1.1 mm, M2.5 1.4 mm and M3 1.76 mm (0.8 to 10 mm).",
               "unit": "mm"
             },
             "top": {

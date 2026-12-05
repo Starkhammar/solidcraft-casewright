@@ -18,7 +18,7 @@ pub mod screw;
 pub use case::{CaseSpec, Hold, Rect};
 pub use field::{Field, FIELDS};
 pub use opening::{Opening, Shape, Wall};
-pub use screw::Screw;
+pub use screw::{Screw, ScrewSizes};
 
 /// A value the plugin does not build: the field it belongs to and the whole message for the
 /// person, in the form `Wall 0.3 mm is too small: use 1.7 to 10 mm.`

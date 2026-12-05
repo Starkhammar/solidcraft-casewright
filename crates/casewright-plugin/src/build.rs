@@ -50,6 +50,8 @@ pub struct Built {
     pub base: String,
     pub cover: String,
     pub features: Vec<String>,
+    /// What the person should know about the build itself.
+    pub notes: Vec<String>,
 }
 
 /// A host that notes the name of every feature made through it.
@@ -174,7 +176,7 @@ fn holes(spec: &CaseSpec) -> [(f64, f64); 4] {
 /// underneath.
 fn base(host: &mut dyn Host, id: &str, spec: &CaseSpec) -> Result<String, HostError> {
     let part = base_name(id);
-    let screw = spec.screw.sizes();
+    let screw = spec.screw_sizes();
     let body = tray(host, spec, &part, &part, spec.split(), 0.0, spec.floor())?;
     host.run(
         "plastic.lip",
@@ -212,7 +214,7 @@ fn base(host: &mut dyn Host, id: &str, spec: &CaseSpec) -> Result<String, HostEr
 /// block or a web, with a pilot hole for the screw.
 fn cover(host: &mut dyn Host, id: &str, spec: &CaseSpec) -> Result<String, HostError> {
     let part = cover_name(id);
-    let screw = spec.screw.sizes();
+    let screw = spec.screw_sizes();
     let body = tray(host, spec, &part, &part, spec.split(), spec.outside_height(), spec.top())?;
     // plastic.lip cuts a groove `height + gap` deep and `width + gap` wide
     host.run(
@@ -322,7 +324,7 @@ pub fn case(host: &mut dyn Host, id: &str, spec: &CaseSpec, plan: &Plan, design:
     let component_id = reply["component"].as_u64();
     let (base, cover, features) = bodies(host, id, spec, plan)?;
     reactivate(host, design, design.root())?;
-    Ok(Built { component, component_id, base, cover, features })
+    Ok(Built { component, component_id, base, cover, features, notes: Vec::new() })
 }
 
 /// Makes the component active again that was active before a build in a component placed in
@@ -457,7 +459,17 @@ pub fn rebuild(
         let reply = host.run("component.rename", json!({"component": component_id, "name": spec.name(id)}))?;
         name = reply["name"].as_str().map(str::to_string).unwrap_or_else(|| spec.name(id));
     }
-    Ok(Built { component: name, component_id: component_id.as_u64(), base, cover, features })
+    // bodies the person renamed get the case's names again: say so
+    let bodies: Vec<&str> = component["bodies"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let theirs: Vec<&str> = bodies.iter().copied().filter(|b| *b != stored.base && *b != stored.cover).collect();
+    let mut notes = Vec::new();
+    if !theirs.is_empty() && (!bodies.contains(&stored.base.as_str()) || !bodies.contains(&stored.cover.as_str())) {
+        notes.push(format!(
+            "The case's bodies had names of your own ({}): built again, they are named {base} and {cover}; rename them again if you want yours.",
+            theirs.join(", ")
+        ));
+    }
+    Ok(Built { component: name, component_id: component_id.as_u64(), base, cover, features, notes })
 }
 
 #[cfg(test)]
@@ -571,7 +583,7 @@ mod tests {
         assert_eq!(
             host.feature("c1 Base Screw Hole 4"),
             &json!({
-                "position": ["64.5 mm", "55.5 mm", "0 mm"], "type": "countersink", "diameter": "2.9 mm", "cs_diameter": "5 mm", "cs_angle": "90 deg",
+                "position": ["64.5 mm", "55.5 mm", "0 mm"], "type": "countersink", "diameter": "2.9 mm", "cs_diameter": "5.7 mm", "cs_angle": "90 deg",
                 "depth": "7 mm", "targets": ["c1 Base"], "name": "c1 Base Screw Hole 4"
             })
         );
@@ -692,7 +704,7 @@ mod tests {
     fn the_screw_sets_the_holes() {
         let host = built(CaseSpec { screw: Screw::M3, ..CaseSpec::default() });
         let hole = host.feature("c1 Base Screw Hole 1");
-        assert_eq!((&hole["diameter"], &hole["cs_diameter"]), (&json!("3.4 mm"), &json!("6 mm")));
+        assert_eq!((&hole["diameter"], &hole["cs_diameter"]), (&json!("3.4 mm"), &json!("6.92 mm")));
         assert_eq!(host.feature("c1 Cover Pilot Hole 1")["diameter"], "2.5 mm");
         assert_eq!(host.feature("c1 Base Standoff 1")["diameter"], "6.5 mm");
         assert_eq!(host.feature("c1 Cover Column 1")["diameter"], "5.9 mm");

@@ -1,7 +1,7 @@
 //! Reading Create Case's parameters as the dialog or a script sends them, and writing a case's
 //! specification in the same form (which is how it is stored in the design).
 
-use case_math::field::{BOARD_SCREW_KEY, BOARD_SCREW_TITLE};
+use case_math::field::{not_an_object, not_offered, BOARD_SCREW_KEY, BOARD_SCREW_TITLE};
 use case_math::opening::{Opening, Shape, Wall, ABOVE, ACROSS, HEIGHT, POSITION, ROUNDING, WIDTH};
 use case_math::{CaseSpec, Refusal, Screw, FIELDS};
 use serde_json::{json, Map, Value};
@@ -9,10 +9,7 @@ use serde_json::{json, Map, Value};
 /// Parameters that are not an object of fields (a list, a text) are refused: read as "nothing
 /// given" they would build the default case.
 pub fn fields_of<'a>(raw: &'a Value, entry: &str) -> Result<&'a Map<String, Value>, Refusal> {
-    raw.as_object().ok_or_else(|| Refusal {
-        field: "params",
-        message: format!("{entry} takes its values as an object of fields, such as {{\"wall\": 2}}."),
-    })
+    raw.as_object().ok_or_else(|| not_an_object(entry))
 }
 
 /// The case asked for by Create Case: a field left out (or null) takes its default; a value
@@ -35,28 +32,23 @@ pub fn read_case_over(raw: &Value, stored: &CaseSpec) -> Result<CaseSpec, Refusa
     }
     spec.screw = match raw.get(BOARD_SCREW_KEY) {
         None | Some(Value::Null) => stored.screw,
+        // the screw asked is the one the case has: it keeps its sizes
+        Some(given) if given.as_str() == Some(stored.screw.name()) => stored.screw,
         Some(given) => given.as_str().and_then(Screw::from_name).ok_or_else(|| {
             let offered: Vec<&str> = Screw::ALL.iter().map(Screw::name).collect();
-            Refusal {
-                field: BOARD_SCREW_KEY,
-                message: format!(
-                    "{BOARD_SCREW_TITLE} {} is not offered: use {}, {} or {}.",
-                    shown_choice(given),
-                    offered[0],
-                    offered[1],
-                    offered[2]
-                ),
-            }
+            not_offered(BOARD_SCREW_KEY, BOARD_SCREW_TITLE, &shown_choice(given), &offered, true)
         })?,
     };
+    // another screw takes the table's sizes
+    if spec.screw != stored.screw {
+        spec.sizes = None;
+    }
     Ok(spec)
 }
 
-/// A choice that is not offered, as a message shows it: a long text is cut, the message being
-/// for a dialog.
+/// A choice that is not offered, as text (case-math cuts it short).
 fn shown_choice(given: &Value) -> String {
-    let shown = given.as_str().map(str::to_string).unwrap_or_else(|| given.to_string());
-    shown.chars().take(20).collect()
+    given.as_str().map(str::to_string).unwrap_or_else(|| given.to_string())
 }
 
 /// A choice among names: the one given, the default when left out, or a refusal that lists them.
@@ -70,10 +62,7 @@ fn choice<T>(
 ) -> Result<Option<T>, Refusal> {
     match raw.get(key) {
         None | Some(Value::Null) => Ok(default),
-        Some(given) => given.as_str().and_then(read).map(Some).ok_or_else(|| Refusal {
-            field: key,
-            message: format!("{title} {} is not offered: use {}.", shown_choice(given), names.join(", ")),
-        }),
+        Some(given) => given.as_str().and_then(read).map(Some).ok_or_else(|| not_offered(key, title, &shown_choice(given), names, false)),
     }
 }
 
@@ -183,6 +172,14 @@ pub fn case_params(spec: &CaseSpec) -> Value {
 mod tests {
     use super::*;
     use case_math::field::{BOARD_LENGTH, POS_X, WALL};
+
+    #[test]
+    fn an_edit_keeps_the_screw_sizes_unless_the_screw_changes() {
+        let old = CaseSpec { screw: Screw::M3, sizes: Some(Screw::M3.sizes_before_2026_12_05()), ..CaseSpec::default() };
+        assert_eq!(read_case_over(&json!({"wall": 3}), &old).unwrap().sizes, old.sizes);
+        assert_eq!(read_case_over(&json!({"board_screw": "M3"}), &old).unwrap().sizes, old.sizes);
+        assert_eq!(read_case_over(&json!({"board_screw": "M2"}), &old).unwrap().sizes, None);
+    }
 
     #[test]
     fn fields_left_out_take_their_defaults() {

@@ -129,6 +129,23 @@ impl Field {
     }
 }
 
+/// Parameters that are not an object of fields (a list, a text): refused, since read as "nothing
+/// given" they would build the default case.
+pub fn not_an_object(entry: &str) -> Refusal {
+    Refusal { field: "params", message: format!("{entry} takes its values as an object of fields, such as {{\"wall\": 2}}.") }
+}
+
+/// A choice given that is not offered (a long text cut to 20 characters, the message being for a
+/// dialog), naming what is: "use M2, M2.5 or M3." with `or_last`, else "use a, b, c.".
+pub fn not_offered(key: &'static str, title: &str, given: &str, offered: &[&str], or_last: bool) -> Refusal {
+    let given: String = given.chars().take(20).collect();
+    let list = match offered.split_last() {
+        Some((last, rest)) if or_last && !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+        _ => offered.join(", "),
+    };
+    Refusal { field: key, message: format!("{title} {given} is not offered: use {list}.") }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -10,7 +10,7 @@
 
 use crate::field::{self, radius_range, range_text, Field, FIELDS};
 use crate::place::Footprint;
-use crate::screw::Screw;
+use crate::screw::{Screw, ScrewSizes};
 use crate::{hundredths, rounded, shown, step_down, step_up, Refusal};
 use std::f64::consts::PI;
 
@@ -76,11 +76,15 @@ pub struct Corner {
 pub struct CaseSpec {
     pub values: [f64; FIELDS.len()],
     pub screw: Screw,
+    /// The screw's sizes the case was made with, when they are not the table's of today: a
+    /// stored case keeps the sizes it was built with, so that a change to the table does not
+    /// change a case that is built again. None: the table's.
+    pub sizes: Option<ScrewSizes>,
 }
 
 impl Default for CaseSpec {
     fn default() -> Self {
-        CaseSpec { values: FIELDS.map(|f| f.default), screw: Screw::DEFAULT }
+        CaseSpec { values: FIELDS.map(|f| f.default), screw: Screw::DEFAULT, sizes: None }
     }
 }
 
@@ -130,6 +134,17 @@ impl CaseSpec {
         standoff_height => STANDOFF_HEIGHT, room_above => ROOM_ABOVE, clearance => CLEARANCE,
         wall => WALL, floor => FLOOR, top => TOP, corner_radius => CORNER_RADIUS, joint_gap => JOINT_GAP,
         pos_x => POS_X, pos_y => POS_Y,
+    }
+
+    /// The screw's sizes this case is built with: the ones it was made with, else the table's.
+    pub fn screw_sizes(&self) -> ScrewSizes {
+        self.sizes.unwrap_or_else(|| self.screw.sizes())
+    }
+
+    /// How deep the 90 degree countersink goes: half of what it widens the hole by.
+    pub fn countersink_depth(&self) -> f64 {
+        let s = self.screw_sizes();
+        (s.countersink - s.clearance) / 2.0
     }
 
     pub fn value(&self, field: &Field) -> f64 {
@@ -268,7 +283,7 @@ impl CaseSpec {
 
     /// The boxes of one hole's hold, in its corner's frame: (along from, to, across from, to).
     pub(crate) fn hold_boxes(&self, corner: &Corner) -> Vec<[f64; 4]> {
-        let half = self.screw.sizes().column / 2.0;
+        let half = self.screw_sizes().column / 2.0;
         let cut = self.corner_cut();
         match self.hold(corner) {
             Some(Hold::CornerBlock) if cut > 0.0 => {
@@ -321,12 +336,12 @@ impl CaseSpec {
     /// the build to it). It counts on what the rules ensure: standoffs that stand clear of the
     /// walls, a countersink no deeper than the floor.
     pub fn base_volume(&self) -> f64 {
-        let screw = self.screw.sizes();
+        let screw = self.screw_sizes();
         let outside = rounded_area(self.outside_length(), self.outside_width(), self.corner_radius());
         let inside = rounded_area(self.inside_length(), self.inside_width(), self.inside_corner_radius());
         let circle = |d: f64| PI * d * d / 4.0;
         // what the countersink's cone takes beyond the plain hole
-        let (depth, wide, narrow) = (self.screw.countersink_depth(), screw.countersink / 2.0, screw.clearance / 2.0);
+        let (depth, wide, narrow) = (self.countersink_depth(), screw.countersink / 2.0, screw.clearance / 2.0);
         let cone = PI * depth / 3.0 * (wide * wide + wide * narrow + narrow * narrow) - PI * narrow * narrow * depth;
         outside * self.floor()
             + (outside - inside) * (self.standoff_height() + self.board_thickness())
@@ -338,7 +353,7 @@ impl CaseSpec {
 
     /// The cover's volume in mm³, as SolidCraft measures the built body.
     pub fn cover_volume(&self) -> f64 {
-        let screw = self.screw.sizes();
+        let screw = self.screw_sizes();
         let outside = rounded_area(self.outside_length(), self.outside_width(), self.corner_radius());
         let inside = rounded_area(self.inside_length(), self.inside_width(), self.inside_corner_radius());
         let circle = |d: f64| PI * d * d / 4.0;
@@ -378,7 +393,7 @@ impl CaseSpec {
     /// radius 13.12, past the corner radius rule below) SolidCraft built without complaint and
     /// inspect.clearance found base and cover overlapping by 0.63 mm³: the column in the lip.
     pub fn nearest_hole(&self) -> f64 {
-        let screw = self.screw.sizes();
+        let screw = self.screw_sizes();
         let c = self.clearance();
         step_up((screw.clearance / 2.0).max(screw.standoff / 2.0 - c).max(screw.column / 2.0 + self.joint_gap() - c))
     }
@@ -395,7 +410,7 @@ impl CaseSpec {
         if 2 * hundredths(radius) > hundredths(spec.outside_length().min(spec.outside_width())) {
             return Some("outline");
         }
-        let screw = spec.screw.sizes();
+        let screw = spec.screw_sizes();
         let (wall, inner) = (spec.wall(), spec.inside_corner_radius());
         // The board's corners are taken as square (the makers' drawings give some boards round
         // corners, but no field says so yet): a round inside corner must leave them free.
@@ -453,7 +468,7 @@ impl CaseSpec {
 
     /// The case with every length rounded to the step (0.01 mm).
     pub fn rounded(&self) -> CaseSpec {
-        CaseSpec { values: self.values.map(rounded), screw: self.screw }
+        CaseSpec { values: self.values.map(rounded), screw: self.screw, sizes: self.sizes }
     }
 
     /// The case as it is built: every length rounded to the step first, then every refusal,
@@ -503,7 +518,7 @@ impl CaseSpec {
         // The countersink stays within the floor, where there is material round it; deeper, its
         // cone would widen inside the standoff, whose wall round the hole is 1.55 mm. SolidCraft
         // builds either (M3 in a floor of 0.8: built), so this is the plugin's rule.
-        let thinnest_floor = step_up(spec.screw.countersink_depth());
+        let thinnest_floor = step_up(spec.countersink_depth());
         if hundredths(spec.floor()) < hundredths(thinnest_floor) {
             return Err(field::FLOOR.refuse(
                 spec.floor(),
@@ -851,28 +866,28 @@ mod tests {
     #[test]
     fn the_volumes_are_the_ones_solidcraft_measures() {
         let builds = [
-            ("the default", case(), 15905.4273, 22245.8630),
-            ("radius 0", case().with(&CORNER_RADIUS, 0.0), 15969.5632, 22372.0163),
-            ("radius 0.1", case().with(&CORNER_RADIUS, 0.1), 15969.4893, 22371.8618),
-            ("radius 1.99", case().with(&CORNER_RADIUS, 1.99), 15940.3285, 22310.8275),
-            ("radius 2.01", case().with(&CORNER_RADIUS, 2.01), 15938.6723, 22311.4957),
-            ("radius 8.4", case().with(&CORNER_RADIUS, 8.4), 15664.8500, 21628.6068),
-            ("wall 4, radius 12.12", case().with(&WALL, 4.0).with(&CORNER_RADIUS, 12.12), 21066.9159, 31481.5826),
-            ("the small board", small(), 5672.6253, 9654.5901),
-            ("the small board, radius 8.4", small().with(&CORNER_RADIUS, 8.4), 5432.0481, 8844.7129),
-            ("room above 5", case().with(&ROOM_ABOVE, 5.0), 15905.4273, 14205.7412),
-            ("room above 300", case().with(&ROOM_ABOVE, 300.0), 15905.4273, 231866.0568),
-            ("the large board", large(), 43284.8619, 54345.6963),
-            ("wall 1.8", case().with(&WALL, 1.8), 15338.5204, 21204.2011),
-            ("wall 10, radius 12", case().with(&WALL, 10.0).with(&CORNER_RADIUS, 12.0), 40006.6207, 66654.7334),
-            ("standoff 1, board 0.4", case().with(&STANDOFF_HEIGHT, 1.0).with(&BOARD_THICKNESS, 0.4), 12495.2308, 22245.8630),
-            ("standoff 50, board 5", case().with(&STANDOFF_HEIGHT, 50.0).with(&BOARD_THICKNESS, 5.0), 48319.8963, 22245.8630),
-            ("M3 in a floor of 1.3", CaseSpec { screw: Screw::M3, ..case() }.with(&FLOOR, 1.3), 11995.3916, 22389.2391),
-            ("clearance 0.2", case().with(&CLEARANCE, 0.2), 15327.8273, 21257.9910),
+            ("the default", case(), 15883.1575, 22245.8630),
+            ("radius 0", case().with(&CORNER_RADIUS, 0.0), 15947.2935, 22372.0163),
+            ("radius 0.1", case().with(&CORNER_RADIUS, 0.1), 15947.2196, 22371.8618),
+            ("radius 1.99", case().with(&CORNER_RADIUS, 1.99), 15918.0588, 22310.8275),
+            ("radius 2.01", case().with(&CORNER_RADIUS, 2.01), 15916.4026, 22311.4957),
+            ("radius 8.4", case().with(&CORNER_RADIUS, 8.4), 15642.5803, 21628.6068),
+            ("wall 4, radius 12.12", case().with(&WALL, 4.0).with(&CORNER_RADIUS, 12.12), 21044.6462, 31481.5826),
+            ("the small board", small(), 5660.5993, 9654.5901),
+            ("the small board, radius 8.4", small().with(&CORNER_RADIUS, 8.4), 5420.0221, 8844.7129),
+            ("room above 5", case().with(&ROOM_ABOVE, 5.0), 15883.1575, 14205.7412),
+            ("room above 300", case().with(&ROOM_ABOVE, 300.0), 15883.1575, 231866.0568),
+            ("the large board", large(), 43241.1580, 54345.6963),
+            ("wall 1.8", case().with(&WALL, 1.8), 15316.2507, 21204.2011),
+            ("wall 10, radius 12", case().with(&WALL, 10.0).with(&CORNER_RADIUS, 12.0), 39984.3510, 66654.7334),
+            ("standoff 1, board 0.4", case().with(&STANDOFF_HEIGHT, 1.0).with(&BOARD_THICKNESS, 0.4), 12472.9611, 22245.8630),
+            ("standoff 50, board 5", case().with(&STANDOFF_HEIGHT, 50.0).with(&BOARD_THICKNESS, 5.0), 48297.6266, 22245.8630),
+            ("M3 in a floor of 1.76", CaseSpec { screw: Screw::M3, ..case() }.with(&FLOOR, 1.76), 14526.7482, 22389.2391),
+            ("clearance 0.2", case().with(&CLEARANCE, 0.2), 15305.5575, 21257.9910),
             (
                 "holes 9 from the corner (blocks at the reach)",
                 case().with(&HOLE_OFFSET_ALONG, 9.0).with(&HOLE_OFFSET_ACROSS, 9.0).with(&HOLE_SPACING_ACROSS, 38.0),
-                15905.4273,
+                15883.1575,
                 25369.8630,
             ),
         ];
@@ -1065,15 +1080,19 @@ mod tests {
     #[test]
     fn the_floor_holds_the_countersink() {
         let m3 = CaseSpec { screw: Screw::M3, ..case() };
-        assert_eq!(settled(m3.with(&FLOOR, 1.3)), Ok(()));
+        assert_eq!(settled(m3.with(&FLOOR, 1.76)), Ok(()));
         assert_eq!(
-            refused(m3.with(&FLOOR, 1.29)),
-            Refusal { field: "floor", message: "Floor 1.29 mm is too small for the countersink of an M3 screw: use 1.3 to 10 mm.".into() }
+            refused(m3.with(&FLOOR, 1.75)),
+            Refusal { field: "floor", message: "Floor 1.75 mm is too small for the countersink of an M3 screw: use 1.76 to 10 mm.".into() }
         );
-        assert_eq!(message(case().with(&FLOOR, 1.0)), "Floor 1 mm is too small for the countersink of an M2.5 screw: use 1.05 to 10 mm.");
-        assert_eq!(settled(case().with(&FLOOR, 1.05)), Ok(()));
-        // an M2 countersink is 0.8 deep: every floor in the range holds it
-        assert_eq!(settled(small().with(&FLOOR, 0.8)), Ok(()));
+        assert_eq!(message(case().with(&FLOOR, 1.0)), "Floor 1 mm is too small for the countersink of an M2.5 screw: use 1.4 to 10 mm.");
+        assert_eq!(settled(case().with(&FLOOR, 1.4)), Ok(()));
+        // an M2 countersink is 1.1 deep
+        assert_eq!(settled(small().with(&FLOOR, 1.1)), Ok(()));
+        assert_eq!(message(small().with(&FLOOR, 0.8)), "Floor 0.8 mm is too small for the countersink of an M2 screw: use 1.1 to 10 mm.");
+        // a case stored with the sizes of before keeps its countersink, and its floor
+        let before = CaseSpec { sizes: Some(Screw::M3.sizes_before_2026_12_05()), ..m3 };
+        assert_eq!(settled(before.with(&FLOOR, 1.3)), Ok(()));
     }
 
     /// A hole's least distance from the board's edge: on the board, the standoff out of the
