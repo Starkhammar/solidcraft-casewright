@@ -4,7 +4,7 @@
 
 A plugin for the SolidCraft CAD app that makes 3D-printable cases for electronics boards.
 
-**State: early development.** Version 0.1.0 is not released. It makes a two-part case round a board of its catalogue (44 boards) or one of your own, with any mounting holes or none, or round an inside size with no board; cuts openings for the connectors and vents; edits a case by building it again; and has a manual inside the app. The screw sizes are starting values that have not yet been checked against a standard.
+**Version 0.1.0, the first release.** It makes a two-part case round a board of its catalogue (44 boards) or one of your own, with any mounting holes or none, or round an inside size with no board; cuts openings for the connectors and vents; edits a case by building it again; and has a manual inside the app. The screw sizes are starting values that have not yet been checked against a standard.
 
 | ![Three cases made by Casewright: a Raspberry Pi 4 with vents in its top, an Arduino Uno and an ESP32 DevKit with extra room](docs/images/showcase.png) |
 |---|
@@ -13,6 +13,32 @@ A plugin for the SolidCraft CAD app that makes 3D-printable cases for electronic
 | ![The Raspberry Pi 4's case with its cover see-through](docs/images/inside.png) | ![The manual's Extra room page](docs/images/manual-extra-room.png) |
 |---|---|
 | The Pi 4's case, the cover see-through: standoffs, screw columns and the openings for its connectors | A page of the manual as the plugin draws it in the 3D view (headless render): Extra room |
+
+## Install
+
+You need SolidCraft 0.55 or later.
+
+**From GitHub:**
+
+1. In SolidCraft open **Preferences › Plugins** and choose **Install from URL…**.
+2. Enter `Starkhammar/solidcraft-casewright` and choose **Review package**: SolidCraft fetches the package of the latest release.
+3. Read the confirmation screen and click **Install**. No restart is needed. SolidCraft records the repository for updates.
+
+**From a .zip:**
+
+1. Download `casewright-0.1.0.zip` from the [latest release](https://github.com/Starkhammar/solidcraft-casewright/releases/latest), or build `casewright.zip` yourself with `just release` (see [Build and test](#build-and-test)).
+2. In SolidCraft open **Preferences › Plugins**, choose **Install plugin…** and pick the file.
+3. Read the confirmation screen and click **Install**. No restart is needed.
+
+Casewright asks for up to 50 million fuel per run (SolidCraft's measure of a plugin's work; the default allowance is 10 million): a case for a small board at a tight clearance needs more than 10 million. Approve it on the confirmation screen, or raise **Preferences › Plugins › Max plugin fuel**. The manual draws its pages with sketches and turns the view, so the confirmation lists those commands too.
+
+The **Casewright** group appears in the **Model** ribbon tab, with the entries Create Case, Add Opening, Remove Opening, Edit Case, List Cases and Manual; they are also in the Plugins menu. Scripts and agents reach them as `casewright.create`, `casewright.opening` and so on.
+
+Version 0.1.0 was tested headless with `solidcraft-cli` 0.55.0 and 0.56.0 (the plugin's cases, a fit check of base against cover in 59 built cases, and random campaigns over the catalogue) and tried in the app on SolidCraft 0.56.0. It has been tested on macOS only; it runs in SolidCraft's sandbox and holds no code for a particular system. The screw sizes and the printed fit are starting values: tell us how your print came out.
+
+## Questions, ideas, problems
+
+Open an [issue](https://github.com/Starkhammar/solidcraft-casewright/issues): a board you miss (with a link to its maker's drawing), a case that did not fit when printed (say the printer, nozzle and material), or a message you did not understand.
 
 ## What works now
 
