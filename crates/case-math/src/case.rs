@@ -820,6 +820,9 @@ impl CaseSpec {
     /// the cover's outside: a box corner that pokes through the round wall would show outside.
     /// The boxes end on the walls' flat inside lines, which lie in the wall where it is round.
     fn boxes_covered(&self, boxes: &[[f64; 4]]) -> bool {
+        // (asked for each step of a corner column's place, without allocating: two boxes count
+        // as one unit of the dialog hook's budget, by the fuel they take)
+        crate::budget::spend((boxes.len() as u64).div_ceil(2));
         let (wall, radius) = (self.wall(), self.corner_radius());
         boxes.iter().all(|&[a0, a1, b0, b1]| {
             [(a0, b0), (a0, b1), (a1, b0)].iter().all(|&(a, b)| inside_corner(a + wall, b + wall, radius) >= WEB_COVER - 1e-9)
@@ -834,10 +837,14 @@ impl CaseSpec {
 
     /// The columns in the cover: over the holes a wall holds, then in the case's corners.
     pub fn columns(&self) -> Vec<Column> {
+        self.columns_of(&self.holes())
+    }
+
+    /// The columns, given the case's holes (`holes`).
+    pub(crate) fn columns_of(&self, holes: &[Hole]) -> Vec<Column> {
         let place = if self.layout.corner_columns.contains(&true) { Some(self.corner_column_place()) } else { None };
-        let mut columns: Vec<Column> = self
-            .holes()
-            .into_iter()
+        let mut columns: Vec<Column> = holes
+            .iter()
             .filter_map(|h| match h.fix {
                 Fix::Column(hold) => Some(Column { corner: h.corner, hold, hole: Some(h.number) }),
                 _ => None,
@@ -1394,6 +1401,10 @@ impl CaseSpec {
             Ok(spec) => return Ok(spec),
             Err(refusal) => refusal,
         };
+        // (a refusal's suggestions searched for only while the dialog hook's budget lasts)
+        if crate::budget::out() {
+            return Err(crate::budget::refusal());
+        }
         // a board of the catalogue sets its fields, which the dialog greys: a refusal of one of
         // them is told as the clearance or the screw that would do (the review of 2026-12-05, S2)
         let Some(board) = self.board else { return Err(refusal) };
@@ -1413,7 +1424,7 @@ impl CaseSpec {
         let c = field::CLEARANCE;
         // what does is what builds: settled, and laid out with the board's own openings (the
         // review of 2026-12-05, S2: the least clearance settled was refused at the Pico's USB)
-        let builds = |spec: CaseSpec| spec.settled_as_given().is_ok_and(|s| s.layout(&board.openings(s.board_thickness())).is_ok());
+        let builds = |spec: CaseSpec| crate::budget::plainly(|| spec.settled_as_given().is_ok_and(|s| s.layout(&board.openings(s.board_thickness())).is_ok()));
         let settles = |h: i64| self.with(&c, h as f64 / 100.0).settled_as_given().is_ok();
         let works = |h: i64| builds(self.with(&c, h as f64 / 100.0));
         let top = hundredths(c.max);
@@ -1424,22 +1435,54 @@ impl CaseSpec {
                 let mid = (bad + good) / 2;
                 if settles(mid) { good = mid } else { bad = mid }
             }
-            // then the least from there on that builds with the board's openings: in steps of
-            // 0.05, then to the hundredth
-            let mut at = good;
-            while at <= top && !works(at) {
-                at += 5;
-            }
-            if at <= top {
-                let (mut bad, mut good) = ((at - 5).max(good - 1), at);
-                while good - bad > 1 {
+            // then the least from there on that builds with the board's openings: steps that
+            // double (0.05, 0.1, 0.2, ...) to the first that builds, then halving back to the
+            // hundredth (in steps of 0.05 to the top it was up to 200 layouts, and ran the dialog
+            // hook out of fuel at clearance 0.3: the tenth review). What is said builds; one a
+            // little smaller may too, where building is not the same all along the range.
+            let refuse = |least: i64| Err(c.refuse(self.clearance(), &format!("too small for the holes of the {} ({why_lower})", board.name), &range_text(least as f64 / 100.0, c.max)));
+            // in the dialog hook within a part of its budget (each try is a layout: the tenth
+            // review, a Nano Every at clearance 0.3 with vents took 14 million fuel to find that
+            // none builds); where it runs out, the least that settles is said, and the command's
+            // run, unlimited, says what builds
+            let roughly = || {
+                Err(c.refuse(
+                    self.clearance(),
+                    &format!("too small for the holes of the {} ({why_lower})", board.name),
+                    &format!("{} mm or more (whether the board can then be held with its openings is worked out when the command runs)", shown(good as f64 / 100.0)),
+                ))
+            };
+            let limit = if crate::budget::limited() { SEARCH_BUDGET } else { u64::MAX };
+            let (found, _) = crate::budget::within(limit, || {
+                let (mut bad, mut at, mut step) = (good - 1, good, 5);
+                while at <= top && !works(at) {
+                    if crate::budget::out() {
+                        return None;
+                    }
+                    bad = at;
+                    at = if at == top { top + 1 } else { (at + step).min(top) };
+                    step *= 2;
+                }
+                if at > top {
+                    return Some(None);
+                }
+                let mut good = at;
+                while good - bad > 1 && !crate::budget::out() {
                     let mid = (bad + good) / 2;
                     if works(mid) { good = mid } else { bad = mid }
                 }
-                return Err(c.refuse(self.clearance(), &format!("too small for the holes of the {} ({why_lower})", board.name), &range_text(good as f64 / 100.0, c.max)));
+                Some(Some(good))
+            });
+            match found {
+                None => return roughly(),
+                Some(Some(least)) => return refuse(least),
+                Some(None) => {}
             }
         }
         let smaller: Vec<&str> = board.screws_that_fit().into_iter().filter(|s| s.nominal() < self.screw.nominal() && builds(CaseSpec { screw: *s, sizes: None, ..*self })).map(|s| s.name()).collect();
+        if crate::budget::out() {
+            return Err(crate::budget::refusal());
+        }
         if !smaller.is_empty() {
             return Err(Refusal {
                 field: field::BOARD_SCREW_KEY,
@@ -1449,7 +1492,14 @@ impl CaseSpec {
         Err(Refusal { field: refusal.field, message: format!("{why}: the {} cannot be held this way; choose {} to change its numbers.", board.name, board.custom_from()) })
     }
 
-    fn settled_as_given(&self) -> Result<CaseSpec, Refusal> {
+    /// `settled` without the search for a clearance or screw that would do: the same answer, a
+    /// plainer refusal (the dialog hook's trials, which show only the refusal's first sentence).
+    pub fn settled_as_given(&self) -> Result<CaseSpec, Refusal> {
+        // (the dialog hook's budget spent: the hook takes the answer as unknown; a board with
+        // many holes asks dear rules of each, the tenth review's GIGA)
+        if crate::budget::out() {
+            return Err(crate::budget::refusal());
+        }
         let mut spec = CaseSpec { layout: Layout::default(), ..self.board_applied().rounded() };
         for field in &FIELDS {
             // no board: what it would set is not the person's
@@ -1497,6 +1547,9 @@ impl CaseSpec {
             }
         }
         spec.catalogue_rules()?;
+        if crate::budget::out() {
+            return Err(crate::budget::refusal());
+        }
         let name = spec.screw.name();
 
         // An overhang the pressers stand just inside of, no further in than the board's middle.
@@ -1672,6 +1725,9 @@ impl CaseSpec {
         let nearest = self.nearest_hole();
         let held_by = self.held_by();
         for (n, &(x, y)) in self.list.points().iter().enumerate() {
+            if crate::budget::out() {
+                return Err(crate::budget::refusal());
+            }
             for (value, board, side, along) in [(x, self.board_length(), "length", "along"), (y, self.board_width(), "width", "across")] {
                 let (lo, hi) = (nearest, step_down(board - nearest));
                 if hundredths(lo) > hundredths(hi) {
@@ -1748,6 +1804,10 @@ impl CaseSpec {
 
 /// How wide a presser and its ledge are along their wall.
 pub const SUPPORT_WIDTH: f64 = 3.0;
+
+/// The part of the dialog hook's budget (`crate::budget`) the search for the clearance that
+/// would do may take: about four layouts of a board on pressers.
+const SEARCH_BUDGET: u64 = 1500;
 /// How far a stop stands off its wall's inside (more than an opening's cut reaches past it).
 pub const STOP_SHY: f64 = 0.1;
 /// How far a presser and a ledge reach over and under the board when it has slid the clearance

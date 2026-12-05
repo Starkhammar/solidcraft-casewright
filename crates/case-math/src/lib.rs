@@ -7,6 +7,7 @@
 //! SolidCraft 0.54.1 (`solidcraft-cli`, headless) showed it, or that it is a printing rule, and
 //! is tied to a test.
 
+pub mod budget;
 pub mod case;
 pub mod catalogue;
 pub mod field;

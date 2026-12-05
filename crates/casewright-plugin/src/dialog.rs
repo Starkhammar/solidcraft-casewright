@@ -45,6 +45,24 @@ fn cut(text: &str) -> String {
 /// takes a default the hook gives as the value of a script's run (a case moved by 30, 20, 5 got
 /// its opening in the Top that way, the picked point read as the case's own).
 pub fn update_fields(entry: &str, values: &Value, storage: &Value) -> Value {
+    case_math::budget::within(HOOK_BUDGET, || update_fields_within(entry, values, storage)).0
+}
+
+/// The work the hook may do, in units of `case_math::budget` (allocations, and pairs of boxes
+/// checked against a round corner). Measured in wasm (the tenth review, 118 inputs from the
+/// sweep below, 0.55.0): 1,550 fuel a unit on the whole, at most 1,950 at 1,500 units or more.
+/// The sweep holds every input to this and what finishing the step it was in costs (`SLACK`):
+/// at most 3,000 units, under 6 million fuel at the dearest rate; the dearest inputs measured
+/// 5.2 million. SolidCraft gives the hook 10 million.
+pub const HOOK_BUDGET: u64 = 2600;
+
+/// Whether a refusal is the budget's (the search stopped): the answer is unknown, and the
+/// choice is left open for the run to decide.
+fn unknown(refusal: &Refusal) -> bool {
+    refusal.field == case_math::budget::KEY
+}
+
+fn update_fields_within(entry: &str, values: &Value, storage: &Value) -> Value {
     TRIALS.with(|t| t.borrow_mut().clear());
     let mut reply = Map::new();
     let found = if entry == "create" { None } else { Store::read(storage).ok().and_then(|store| find_case(&store, values).ok()) };
@@ -117,6 +135,7 @@ fn opening_patches(reply: &mut Map<String, Value>, values: &Value, case: &Stored
                 with.push(Opening { number: case.next_opening, ..o });
                 match kept.layout(&with) {
                     Ok(_) => offered.push(name),
+                    Err(r) if unknown(&r) || case_math::budget::out() => offered.push(name),
                     Err(r) => refused.push(format!("{name}: {}", first_sentence(&r.message).trim_end_matches('.'))),
                 }
             }
@@ -161,7 +180,7 @@ fn opening_patches(reply: &mut Map<String, Value>, values: &Value, case: &Stored
             continue;
         }
         match read_opening(values, case.next_opening, wall).and_then(|o| o.settled()) {
-            Ok(o) if !laid.wall_fits(&o, &case.openings) => reasons.push(format!("{}: no place for an opening {} mm wide", wall.name(), shown(o.width))),
+            Ok(o) if !laid.wall_fits(&o, &case.openings) && !case_math::budget::out() => reasons.push(format!("{}: no place for an opening {} mm wide", wall.name(), shown(o.width))),
             _ => offered.push(wall.name()),
         }
     }
@@ -176,8 +195,16 @@ fn opening_patches(reply: &mut Map<String, Value>, values: &Value, case: &Stored
 /// Edit Case's Grow at: the walls that work with the case's openings, the others left out; greyed
 /// when the board's holes hold the cover.
 fn grow_patch(reply: &mut Map<String, Value>, spec: &CaseSpec, openings: &[case_math::Opening]) {
+    if case_math::budget::out() {
+        return;
+    }
     let Ok(settled) = spec.settled() else { return };
-    let offered = settled.grow_offered(openings);
+    // whether each Grow at lays out, not why not (`budget::plainly`)
+    let offered = case_math::budget::plainly(|| settled.grow_offered(openings));
+    // the budget spent: the choices stay as they are, the run decides
+    if case_math::budget::out() {
+        return;
+    }
     if offered.is_empty() {
         patch(reply, GROW_KEY, json!({"enabled": false, "hint": "The board's holes hold the cover: the case does not grow for columns in its corners."}));
         return;
@@ -203,11 +230,11 @@ fn patch(reply: &mut Map<String, Value>, key: &str, more: Value) {
 /// Whether a case is built with these values and openings: settled and laid out. The standoff
 /// is taken at least as high as the case needs (a value the person raises, not a choice that
 /// does not work).
-fn works(spec: &CaseSpec, openings: &[case_math::Opening], lay_out: bool) -> Result<CaseSpec, String> {
-    laid_out(spec, openings, lay_out).map_err(|r| r.message)
+fn works(spec: &CaseSpec, openings: &[case_math::Opening], lay_out: bool) -> Result<CaseSpec, Refusal> {
+    laid_out_as(spec, openings, lay_out, false)
 }
 
-type Trial = (CaseSpec, Vec<case_math::Opening>, bool, Result<CaseSpec, Refusal>);
+type Trial = (CaseSpec, Vec<case_math::Opening>, bool, bool, Result<CaseSpec, Refusal>);
 
 thread_local! {
     /// The trials of one run of the hook: the same case is often tried twice (a header choice
@@ -216,18 +243,39 @@ thread_local! {
     static TRIALS: std::cell::RefCell<Vec<Trial>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// The case as the live line shows it: laid out (`lay_out`) or only settled, with a refusal's
+/// whole message (the clearance or screw that would do, `CaseSpec::settled`).
 fn laid_out(spec: &CaseSpec, openings: &[case_math::Opening], lay_out: bool) -> Result<CaseSpec, Refusal> {
-    if let Some(found) = TRIALS.with(|t| t.borrow().iter().find(|(s, o, l, _)| s == spec && o.as_slice() == openings && *l == lay_out).map(|(_, _, _, r)| r.clone())) {
+    laid_out_as(spec, openings, lay_out, true)
+}
+
+/// A trial of the hook (`full`: with the whole refusal; else its first sentence is all that is
+/// shown, and the search for what would do is left out: run for each of the eight add-ons and
+/// the header choices it ran the hook out of fuel, the tenth review). The budget's refusal
+/// once it is spent (`unknown`).
+fn laid_out_as(spec: &CaseSpec, openings: &[case_math::Opening], lay_out: bool, full: bool) -> Result<CaseSpec, Refusal> {
+    // a full trial answers a plain one too: `settled` gives what `settled_as_given` gives, or
+    // refuses where it refuses, only telling more (the tenth review: the live line's case was
+    // laid out again for the headers asked)
+    let key = |(s, o, l, f, _): &&Trial| s == spec && o.as_slice() == openings && *l == lay_out && (*f == full || *f);
+    if let Some(found) = TRIALS.with(|t| t.borrow().iter().find(key).map(|(.., r)| r.clone())) {
         return found;
     }
-    let result = lay_out_once(spec, openings, lay_out);
-    TRIALS.with(|t| t.borrow_mut().push((*spec, openings.to_vec(), lay_out, result.clone())));
+    let result = if case_math::budget::out() {
+        Err(case_math::budget::refusal())
+    } else if full {
+        lay_out_once(spec, openings, lay_out, full)
+    } else {
+        case_math::budget::plainly(|| lay_out_once(spec, openings, lay_out, full))
+    };
+    let result = if case_math::budget::out() { Err(case_math::budget::refusal()) } else { result };
+    TRIALS.with(|t| t.borrow_mut().push((*spec, openings.to_vec(), lay_out, full, result.clone())));
     result
 }
 
-fn lay_out_once(spec: &CaseSpec, openings: &[case_math::Opening], lay_out: bool) -> Result<CaseSpec, Refusal> {
+fn lay_out_once(spec: &CaseSpec, openings: &[case_math::Opening], lay_out: bool, full: bool) -> Result<CaseSpec, Refusal> {
     let spec = spec.with(&field::STANDOFF_HEIGHT, spec.standoff_height().max(spec.board_applied().standoff_needed()));
-    let settled = spec.settled()?;
+    let settled = if full { spec.settled()? } else { spec.settled_as_given()? };
     if lay_out {
         let openings: Vec<case_math::Opening> = if openings.is_empty() {
             settled.board.map(|b| b.openings(settled.board_thickness())).unwrap_or_default()
@@ -260,8 +308,10 @@ fn live_line(reply: &mut Map<String, Value>, spec: &CaseSpec, openings: &[case_m
     let result = laid_out(spec, openings, true);
     // the places vents have room on, on the case as laid out (without vents, if they are what is refused)
     let for_vents = match &result {
+        // (the budget spent: the vents' choices stay as they are)
+        _ if case_math::budget::out() => None,
         Ok(laid) => Some(*laid),
-        Err(r) if r.field == VENTS_KEY => laid_out(&CaseSpec { vents: None, ..*spec }, openings, true).ok(),
+        Err(r) if r.field == VENTS_KEY => laid_out_as(&CaseSpec { vents: None, ..*spec }, openings, true, false).ok(),
         Err(_) => None,
     };
     if let Some(laid) = for_vents {
@@ -278,7 +328,7 @@ fn live_line(reply: &mut Map<String, Value>, spec: &CaseSpec, openings: &[case_m
             .into_iter()
             .filter(|&place| {
                 if spec.vents == Some(place) {
-                    return result.is_ok();
+                    return !matches!(&result, Err(r) if !unknown(r));
                 }
                 let side = [Wall::Front, Wall::Back, Wall::Left, Wall::Right].iter().position(|w| *w == place);
                 // a wall outside the walls the way grows at (those it grew by nothing at included)
@@ -287,9 +337,11 @@ fn live_line(reply: &mut Map<String, Value>, spec: &CaseSpec, openings: &[case_m
                     Some(i) => !columns || laid.layout.mask & (1 << i) == 0,
                 };
                 if settled {
-                    return counted.contains(&place);
+                    // (the count cut short by the budget: unknown, so offered)
+                    return counted.contains(&place) || case_math::budget::out();
                 }
-                laid_out(&CaseSpec { vents: Some(place), ..*spec }, openings, true).is_ok()
+                // (unknown once the budget is spent: offered, and the run decides)
+                !matches!(laid_out_as(&CaseSpec { vents: Some(place), ..*spec }, openings, true, false), Err(r) if !unknown(&r))
             })
             .collect();
         let mut choices = vec![NO_VENTS.to_string()];
@@ -413,16 +465,19 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
         }
     }
     patch(reply, BOARD_KEY, json!({"choices": Board::choices_shown(board.or(spec.from))}));
+    // the case as asked first, so that the budget goes to the live line before the trials
+    let _ = laid_out(&spec, openings, true);
     // the headers that work
     let mut offered = Vec::new();
     let mut reasons = Vec::new();
     // without a board of the catalogue the headers have no rows: every choice works, untried
     for pins in Pins::ALL.into_iter().filter(|_| board.is_some()) {
         let allowed = board.is_none_or(|b| b.pins_offered().contains(&pins));
-        let result = if allowed { works(&CaseSpec { pins, ..spec }, openings, on_pressers).map(|_| ()) } else { Err("its headers are soldered on its top by its maker".into()) };
+        let result = if allowed { works(&CaseSpec { pins, ..spec }, openings, on_pressers).map(|_| ()) } else { Err(Refusal { field: Pins::KEY, message: "its headers are soldered on its top by its maker".into() }) };
         match result {
             Ok(()) => offered.push(pins.name()),
-            Err(why) => reasons.push(format!("{}: {}", pins.name(), first_sentence(&why))),
+            Err(why) if unknown(&why) => offered.push(pins.name()),
+            Err(why) => reasons.push(format!("{}: {}", pins.name(), first_sentence(&why.message))),
         }
     }
     if !offered.is_empty() && offered.len() < Pins::ALL.len() {
@@ -439,10 +494,11 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
     let mut reasons = Vec::new();
     for addon in Addon::ALL {
         let trial = CaseSpec { addon, ..spec }.with(&field::ADDON_SPACING, if spec.addon == addon { spec.addon_spacing() } else { addon.spacing() });
-        let result = addon.fits(board, applied.board_screws() >= 2).and_then(|_| works(&trial, openings, false).map(|_| ()));
+        let result = addon.fits(board, applied.board_screws() >= 2).map_err(|why| Refusal { field: Addon::KEY, message: why }).and_then(|_| works(&trial, openings, false).map(|_| ()));
         match result {
             Ok(()) => offered.push(addon.name()),
-            Err(why) => reasons.push(first_sentence(&why).to_string()),
+            Err(why) if unknown(&why) => offered.push(addon.name()),
+            Err(why) => reasons.push(first_sentence(&why.message).to_string()),
         }
     }
     if offered.len() < Addon::ALL.len() && offered.contains(&"none") {
@@ -830,5 +886,119 @@ mod tests {
         // an opening wider than any wall: only the Top is left, if anything
         let reply = update_fields("opening", &json!({"width": 60}), &storage);
         assert!(reply["wall"]["hint"].as_str().unwrap().contains("no place for an opening 60 mm wide"), "{}", reply["wall"]);
+    }
+}
+
+/// The hook's work over all its inputs that cost: every choice of board, the header choices,
+/// small and large clearances, every place for vents, with and without extra room and an add-on,
+/// for Create Case, and Edit Case from four cases to every board (the tenth review: small
+/// clearances ran the hook over its fuel). Each hook stays within its budget (`HOOK_BUDGET`, and
+/// what finishing the step it was in costs); the dearest inputs are printed, for
+/// `just hook-check` (run with `--nocapture`).
+#[cfg(test)]
+mod budget_sweep {
+    use super::*;
+    use crate::host::{FakeHost, Host};
+
+    /// What finishing the step the budget ran out in may cost, and the reply's own making (the
+    /// most found: about 300).
+    const SLACK: u64 = 400;
+
+    thread_local! {
+        static UNKNOWN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    fn hook_work(entry: &str, values: &Value, storage: &Value) -> u64 {
+        let (reply, work) = case_math::budget::within(u64::MAX, || update_fields(entry, values, storage));
+        let line = if entry == "edit" { LINE_EDIT } else { LINE_CREATE };
+        if reply[line]["hint"].as_str().is_some_and(|h| h == case_math::budget::refusal().message) {
+            UNKNOWN.with(|u| u.set(u.get() + 1));
+        }
+        work
+    }
+
+    fn report(name: &str, mut found: Vec<(u64, String)>) {
+        eprintln!("{name}: the live line left to the run in {} of {}", UNKNOWN.with(std::cell::Cell::get), found.len());
+        found.sort_by_key(|f| std::cmp::Reverse(f.0));
+        if let Ok(dir) = std::env::var("SWEEP_OUT") {
+            std::fs::write(format!("{dir}/{name}.json"), serde_json::to_string(&found).expect("json")).expect("written");
+        }
+        for at in [1000, 2000, 3000, 4000, 5000] {
+            eprintln!("{name}: {} of {} over {at}", found.iter().filter(|f| f.0 > at).count(), found.len());
+        }
+        for (work, what) in found.iter().take(5) {
+            eprintln!("{name}: {work} {what}");
+        }
+        assert!(found[0].0 <= HOOK_BUDGET + SLACK, "{name}: {} units: {}", found[0].0, found[0].1);
+    }
+
+    #[test]
+    fn the_hook_keeps_its_budget_in_create_case() {
+        let mut found = Vec::new();
+        for board in case_math::catalogue::Board::choices() {
+            for headers in ["none", "up", "down"] {
+                for clearance in [0.2, 0.3, 0.5, 0.68, 1.0, 3.0] {
+                    for vents in ["none", "Top", "Front", "Back", "Left", "Right"] {
+                        for more in [json!({}), json!({"addon": "fan or heatsink", "addon_height": 10.4, "extra_front": 29.1, "extra_left": 27.16}), json!({"extra_back": 10})] {
+                            let mut values = json!({"board": board, "headers": headers, "clearance": clearance, "vents": vents});
+                            for (k, v) in more.as_object().expect("an object") {
+                                values[k] = v.clone();
+                            }
+                            found.push((hook_work("create", &values, &Value::Null), values.to_string()));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(found.len() > 19_000);
+        report("create", found);
+    }
+
+    #[test]
+    fn the_hook_keeps_its_budget_in_edit_case() {
+        let starts = [
+            json!({}),
+            json!({"board": "Arduino Nano Every (size and holes)"}),
+            json!({"board": "Raspberry Pi 4 Model B (complete)"}),
+            json!({"board": "Raspberry Pi Pico, Pico W, Pico 2 (complete)", "headers": "none", "addon": "fan or heatsink", "addon_height": 10.4, "clearance": 0.75, "extra_front": 29.1, "extra_left": 27.16, "vents": "Top"}),
+        ];
+        let mut found = Vec::new();
+        for start in &starts {
+            let mut host = FakeHost::default();
+            crate::entries::execute(&mut host, "create", start).expect("the case builds");
+            let storage = host.run("storage.get", json!({})).expect("storage");
+            for clearance in [0.3, 0.5, 3.0] {
+                let values = json!({"case": "c1", "clearance": clearance});
+                found.push((hook_work("edit", &values, &storage), format!("{start} then {values}")));
+                for board in case_math::catalogue::Board::choices() {
+                    let values = json!({"case": "c1", "board": board, "clearance": clearance});
+                    found.push((hook_work("edit", &values, &storage), format!("{start} then {values}")));
+                }
+            }
+        }
+        report("edit", found);
+    }
+
+    /// Create Case, then Add Opening step by step, on the two cases of the general campaign (seed 31, at e624ee9)
+    /// whose hook went over its fuel: a Custom board's case with nine openings, and one with four
+    /// and vents.
+    #[test]
+    fn the_hook_keeps_its_budget_in_campaign_cases() {
+        let cases: [Value; 2] = [
+            serde_json::from_str(r#"{"case": {"addon": "none", "addon_height": 5.0, "addon_spacing": 8.0, "board": "Custom", "board_length": 37.87, "board_screw": "M2", "board_thickness": 1.6, "board_width": 86.3, "clearance": 5.9, "corner_radius": 6.01, "extra_above": 0.0, "extra_back": 0.0, "extra_front": 13.62, "extra_left": 12.03, "extra_right": 0.0, "floor": 2.65, "headers": "up", "hole_diameter": 3.2, "hole_list": "32.11, 80.83; 24.01, 17.11", "hole_offset_across": 6.06, "hole_offset_along": 7.57, "hole_spacing_across": 74.14, "hole_spacing_along": 25.53, "holes": "list", "joint_gap": 0.2, "overhang": 0.0, "pos_x": 53.12, "pos_y": 24.94, "room_above": 25.12, "standoff_height": 4.86, "top": 1.2, "vents": "none", "wall": 2.06}, "openings": [{"above": 6.03, "height": 17.76, "position": 37.04, "rounding": 0.7, "shape": "slot", "wall": "Back", "width": 1.39}, {"above": 0.25, "height": 2.35, "position": 43.07, "rounding": 0.0, "shape": "rectangle", "wall": "Left", "width": 9.76}, {"above": 1.92, "height": 2.94, "position": 74.26, "rounding": 0.0, "shape": "rectangle", "wall": "Left", "width": 12.17}, {"across": 0.67, "height": 11.8, "position": 24.87, "rounding": 2.25, "shape": "slot", "wall": "Top", "width": 4.5}, {"above": -0.37, "height": 6.25, "position": 18.15, "rounding": 1.11, "shape": "rounded rectangle", "wall": "Left", "width": 24.11}, {"above": -0.43, "height": 1.46, "position": 2.51, "rounding": 0.21, "shape": "rounded rectangle", "wall": "Left", "width": 4.89}, {"above": 5.83, "height": 6.11, "position": 59.54, "rounding": 0.0, "shape": "rectangle", "wall": "Right", "width": 15.2}, {"across": 5.09, "height": 4.58, "position": 19.97, "rounding": 2.29, "shape": "round", "wall": "Top", "width": 4.58}, {"across": 27.6, "height": 2.36, "position": 23.83, "rounding": 1.18, "shape": "slot", "wall": "Top", "width": 5.01}]}"#).expect("json"),
+            serde_json::from_str(r#"{"case": {"addon": "none", "addon_height": 5.0, "addon_spacing": 8.0, "board": "Custom", "board_length": 100.62, "board_screw": "M3", "board_thickness": 1.6, "board_width": 35.39, "clearance": 2.44, "corner_radius": 7.08, "extra_above": 0.0, "extra_back": 24.36, "extra_front": 21.82, "extra_left": 0.0, "extra_right": 0.0, "floor": 2.89, "headers": "up", "hole_diameter": 3.2, "hole_list": "", "hole_offset_across": 6.79, "hole_offset_along": 6.89, "hole_spacing_across": 24.7, "hole_spacing_along": 87.83, "holes": "list", "joint_gap": 0.2, "overhang": 0.0, "pos_x": -52.19, "pos_y": 12.78, "room_above": 29.9, "standoff_height": 6.73, "top": 2.67, "vents": "Back", "wall": 2.16}, "openings": [{"above": 4.13, "height": 12.98, "position": 50.76, "rounding": 6.49, "shape": "round", "wall": "Right", "width": 12.98}, {"above": 4.04, "height": 5.31, "position": 15.7, "rounding": 0.18, "shape": "rounded rectangle", "wall": "Front", "width": 26.39}, {"above": 5.52, "height": 2.77, "position": 5.8, "rounding": 0.78, "shape": "rounded rectangle", "wall": "Right", "width": 9.75}, {"above": 13.63, "height": 3.47, "position": 7.16, "rounding": 1.74, "shape": "slot", "wall": "Right", "width": 7.69}]}"#).expect("json"),
+        ];
+        let mut found = Vec::new();
+        for item in &cases {
+            let mut host = FakeHost::default();
+            found.push((hook_work("create", &item["case"], &Value::Null), item["case"].to_string()));
+            crate::entries::execute(&mut host, "create", &item["case"]).expect("the case builds");
+            for o in item["openings"].as_array().expect("openings") {
+                let storage = host.run("storage.get", json!({})).expect("storage");
+                found.push((hook_work("opening", o, &storage), format!("{} then {o}", item["case"])));
+                let _ = crate::entries::execute(&mut host, "opening", o);
+            }
+        }
+        report("opening", found);
     }
 }

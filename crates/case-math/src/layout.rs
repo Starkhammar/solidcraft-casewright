@@ -40,22 +40,23 @@ const CORNER_NAMES: [&str; 4] = ["front left", "front right", "back left", "back
 /// Spans of centres along a wall: from `lo` to `hi`, less every span in `blocked` widened by
 /// `half` each way.
 fn free_centres(lo: f64, hi: f64, half: f64, blocked: &[(f64, f64)]) -> Vec<(f64, f64)> {
-    let mut spans = vec![(step_up(lo), step_down(hi))];
+    // two lists swapped, not a new one for each block (asked at every sample of
+    // `support_filter`, the new lists were much of the dialog hook's work: the tenth review)
+    let mut spans = Vec::with_capacity(blocked.len() + 1);
+    let mut next = Vec::with_capacity(blocked.len() + 1);
+    spans.push((step_up(lo), step_down(hi)));
     for &(a0, a1) in blocked {
         let (below, above) = (step_down(a0 - half - 0.005), step_up(a1 + half + 0.005));
-        spans = spans
-            .into_iter()
-            .flat_map(|(s0, s1)| {
-                let mut kept = Vec::new();
-                if s0 <= below.min(s1) + 1e-9 {
-                    kept.push((s0, below.min(s1)));
-                }
-                if above.max(s0) <= s1 + 1e-9 {
-                    kept.push((above.max(s0), s1));
-                }
-                kept
-            })
-            .collect();
+        next.clear();
+        for &(s0, s1) in &spans {
+            if s0 <= below.min(s1) + 1e-9 {
+                next.push((s0, below.min(s1)));
+            }
+            if above.max(s0) <= s1 + 1e-9 {
+                next.push((above.max(s0), s1));
+            }
+        }
+        std::mem::swap(&mut spans, &mut next);
     }
     spans.retain(|(s0, s1)| s0 <= &(s1 + 1e-9));
     spans
@@ -107,6 +108,9 @@ impl CaseSpec {
     /// The case laid out for its openings, and the openings' plan: what `arranged` decides,
     /// then the cuts. The way every entry comes to what it builds.
     pub fn layout(&self, openings: &[Opening]) -> Result<(CaseSpec, Plan), Refusal> {
+        if crate::budget::out() {
+            return Err(crate::budget::refusal());
+        }
         if let (Some(wall), Some(mask)) = (self.vents, self.grow_at) {
             if WALLS.iter().any(|(w, named)| *named == wall && mask & (1 << w) != 0 && !self.extra_holds_columns(*w)) {
                 return Err(Refusal {
@@ -123,6 +127,9 @@ impl CaseSpec {
 
     /// The vents' slots and the plan of every opening, on a case arranged (`arranged`).
     fn with_openings_planned(self, openings: &[Opening]) -> Result<(CaseSpec, Plan), Refusal> {
+        if crate::budget::out() {
+            return Err(crate::budget::refusal());
+        }
         let spec = self;
         let slots = match self.vents {
             Some(wall) => {
@@ -146,11 +153,15 @@ impl CaseSpec {
         let boxes = self.cut_boxes(openings);
         [Wall::Top, Wall::Front, Wall::Back, Wall::Left, Wall::Right]
             .into_iter()
-            .filter(|&w| !grown(w) && self.vent_slots_among(w, openings, &boxes, crate::opening::LEAST_SLOTS).len() >= crate::opening::LEAST_SLOTS)
+            .filter(|&w| !crate::budget::out() && !grown(w) && self.vent_slots_among(w, openings, &boxes, crate::opening::LEAST_SLOTS).len() >= crate::opening::LEAST_SLOTS)
             .collect()
     }
 
     fn no_room_for_vents(&self, wall: Wall, openings: &[Opening]) -> Refusal {
+        // (the budget spent: the hook takes any refusal as unknown, so none is worked out)
+        if crate::budget::out() {
+            return crate::budget::refusal();
+        }
         let named = |w: &Wall| if *w == Wall::Top { "the Top".to_string() } else { format!("the {} wall", w.name()) };
         let offered: Vec<String> = self.vents_offered(openings).iter().map(named).collect();
         let place = named(&wall);
@@ -169,7 +180,12 @@ impl CaseSpec {
     /// Whether the cover's columns hold it: two of them at least half the board's length apart
     /// along it.
     pub fn cover_held(&self) -> bool {
-        let xs: Vec<f64> = self.columns().iter().map(|c| self.column_centre(c).0).collect();
+        self.columns_hold(&self.columns())
+    }
+
+    /// Whether these columns (the case's) hold the cover (`cover_held`).
+    fn columns_hold(&self, columns: &[crate::case::Column]) -> bool {
+        let xs: Vec<f64> = columns.iter().map(|c| self.column_centre(c).0).collect();
         let (lo, hi) = xs.iter().fold((f64::MAX, f64::MIN), |(lo, hi), &x| (lo.min(x), hi.max(x)));
         xs.len() >= 2 && hundredths(hi - lo) >= hundredths(self.board_length() / 2.0)
     }
@@ -177,6 +193,9 @@ impl CaseSpec {
     /// The case with its corner columns, its growth and its pressers and ledges for these
     /// openings (settled ones, on a settled case), or the refusal of what leaves no room.
     pub fn arranged(&self, openings: &[Opening]) -> Result<CaseSpec, Refusal> {
+        if crate::budget::out() {
+            return Err(crate::budget::refusal());
+        }
         let spec = CaseSpec { layout: Layout::default(), ..*self };
         // the way of holding the cover depends on which walls have openings only, not on where
         // along them they are: so a refusal's places along a wall are the case's own
@@ -250,6 +269,9 @@ impl CaseSpec {
         // each way is asked whether it works only when its Grow at is tried (`first_way`)
         let ways: Vec<CaseSpec> = free.corner_candidates(&free.opened(openings));
         for spec in ways.iter() {
+            if crate::budget::out() {
+                break;
+            }
             let mask = spec.layout.mask;
             if tried.contains(&mask) {
                 continue;
@@ -323,6 +345,9 @@ impl CaseSpec {
         let mut failed: Vec<([bool; 4], [f64; 4])> = Vec::new();
         let mut first: Option<CaseSpec> = None;
         for spec in candidates {
+            if crate::budget::out() {
+                return None;
+            }
             let alike = (spec.layout.corner_columns, spec.layout.grow);
             if failed.contains(&alike) {
                 continue;
@@ -362,6 +387,10 @@ impl CaseSpec {
         }
         let place = self.corner_column_place();
         let (_, grow) = place;
+        // which walls' extra room holds the columns, once (`extra_holds_columns`, which works out
+        // the columns' place again each time: asked in the loop below, it was most of a dear
+        // dialog hook's work, the tenth review)
+        let holds: [bool; 4] = std::array::from_fn(|w| self.extra(w) > 0.0 && self.extra(w) + 1e-9 >= grow);
         let area = self.inside_length() * self.inside_width();
         let screwed = self.board_screws() >= 2 || self.no_board;
         let sets: [&[usize]; 8] = [&[0], &[1], &[2], &[3], &[0, 3], &[1, 2], &[0, 1], &[2, 3]];
@@ -371,7 +400,7 @@ impl CaseSpec {
                 let grown = |w: usize| mask & (1 << w) != 0;
                 // extra room at least the growth holds the corner columns there: that wall need
                 // not grow, so an opening on it is no matter (the review of 2026-12-05, D1 mini)
-                let free = |w: usize| self.extra_holds_columns(w);
+                let free = |w: usize| holds[w];
                 if (0..4).any(|w| grown(w) && opened[w] && !free(w)) {
                     continue;
                 }
@@ -406,6 +435,8 @@ impl CaseSpec {
                 // openings: the columns' corner blocks may meet its openings
                 let on_free_opened = (0..4).any(|w| grown(w) && opened[w]);
                 let key = (on_opened, set.len(), added, on_free_opened, order, mask);
+                // (a way is copied and sorted without allocating: counted for the hook's budget)
+                crate::budget::spend(1);
                 found.push((key, spec));
             }
         }
@@ -417,36 +448,27 @@ impl CaseSpec {
     /// asked of the ways in order only as far as needed (asked of every way, it was most of a
     /// layout's cost, the ninth review: the dialog hook ran out of fuel).
     fn way_works(&self) -> bool {
-        self.cover_held() && self.corner_columns_clear()
+        // the holes and columns worked out once for both questions (four times before, the
+        // tenth review: most of the dialog hook's work for a board held by two holes)
+        let holes = self.holes();
+        let columns = self.columns_of(&holes);
+        self.columns_hold(&columns) && self.columns_clear(&holes, &columns)
     }
 
     /// Whether the corner columns and their pillars keep clear of the holes' standoffs, columns
     /// and what holds them.
+    #[cfg(test)]
     fn corner_columns_clear(&self) -> bool {
-        let screw = self.screw_sizes();
         let holes = self.holes();
+        self.columns_clear(&holes, &self.columns_of(&holes))
+    }
+
+    /// `corner_columns_clear`, given the case's holes and columns.
+    fn columns_clear(&self, holes: &[crate::case::Hole], columns: &[crate::case::Column]) -> bool {
+        let screw = self.screw_sizes();
         let pillars = self.pillar_rects();
-        for column in self.columns().iter().filter(|c| c.hole.is_none()) {
-            let (x, y) = self.column_centre(column);
-            let mut cover = vec![Rect::round(x, y, screw.column)];
-            cover.extend(self.hold_boxes(&column.corner, column.hold).into_iter().map(|b| self.world_rect(&column.corner, b)));
-            for hole in &holes {
-                let (_, hole_cover) = self.hole_rects(hole);
-                if cover.iter().any(|r| hole_cover.iter().any(|s| r.near(s, APART))) {
-                    return false;
-                }
-            }
-        }
-        for hole in &holes {
-            let (base, _) = self.hole_rects(hole);
-            if pillars.iter().any(|(_, r)| r.near(&base, APART)) {
-                return false;
-            }
-        }
-        // nor overlap each other: two corner columns on a short or narrow board would, and
-        // the volumes count each on its own (the review of 2026-12-05, F3)
-        let corners: Vec<Vec<Rect>> = self
-            .columns()
+        // each corner column with what holds it, and each hole's base and cover, once
+        let corners: Vec<Vec<Rect>> = columns
             .iter()
             .filter(|c| c.hole.is_none())
             .map(|c| {
@@ -456,6 +478,17 @@ impl CaseSpec {
                 rects
             })
             .collect();
+        for hole in holes {
+            let (base, hole_cover) = self.hole_rects(hole);
+            if corners.iter().any(|cover| cover.iter().any(|r| hole_cover.iter().any(|s| r.near(s, APART)))) {
+                return false;
+            }
+            if pillars.iter().any(|(_, r)| r.near(&base, APART)) {
+                return false;
+            }
+        }
+        // nor overlap each other: two corner columns on a short or narrow board would, and
+        // the volumes count each on its own (the review of 2026-12-05, F3)
         for (i, a) in corners.iter().enumerate() {
             if corners[i + 1..].iter().any(|b| a.iter().any(|r| b.iter().any(|s| r.near(s, 0.0)))) {
                 return false;
@@ -472,6 +505,10 @@ impl CaseSpec {
     /// The refusal when no corner columns can be added: of the opening that took the last wall
     /// they could grow at, else of the holes.
     fn no_room_for_corner_columns(&self, openings: &[Opening]) -> Refusal {
+        // (the budget spent: the hook takes any refusal as unknown, so none is worked out)
+        if crate::budget::out() {
+            return crate::budget::refusal();
+        }
         // the growth is kept: an opening on a wall it grew at, or one that needs it elsewhere
         if let Some(mask) = self.grow_at {
             let free = CaseSpec { grow_at: None, ..*self };
@@ -490,7 +527,7 @@ impl CaseSpec {
             }
             let (field, message) = match on {
                 Some(o) => {
-                    let elsewhere = if free.layout(openings).is_ok() {
+                    let elsewhere = if !crate::budget::plain() && free.layout(openings).is_ok() {
                         format!(", or choose other walls with Edit Case's {GROW_TITLE}")
                     } else {
                         String::new()
@@ -501,7 +538,19 @@ impl CaseSpec {
             };
             return Refusal { field, message };
         }
+        // only whether the case builds asked (`budget::plainly`: the dialog hook's trials, which
+        // show the refusal's first sentence): the openings or the holes, without the search for
+        // which opening and where else it could go (a layout for each, most of those trials' work)
+        if crate::budget::plain() && !openings.is_empty() && self.with_corner_columns(&[false; 4], &[]).is_some() {
+            return Refusal {
+                field: "wall",
+                message: "The openings leave no wall for the case to grow at for the columns in its corners, which hold the cover where the board's holes do not (the case never grows at a wall with openings).".into(),
+            };
+        }
         for k in 1..=openings.len() {
+            if crate::budget::out() || crate::budget::plain() {
+                break;
+            }
             if self.with_corner_columns(&self.opened(&openings[..k]), &openings[..k]).is_some() {
                 continue;
             }
@@ -688,6 +737,9 @@ impl CaseSpec {
 
     /// The case with its pressers and ledges; none when one finds no room.
     fn supports_placed(&self, openings: &[Opening]) -> Option<CaseSpec> {
+        if crate::budget::out() {
+            return None;
+        }
         let layout = self.supports_among(&self.all_part_blocks(), openings)?;
         Some(CaseSpec { layout, ..*self })
     }
@@ -695,6 +747,10 @@ impl CaseSpec {
     /// The refusal when an end of the board finds no room for its pressers and ledges: of the
     /// opening that took the last of it, with where it could go instead; else of the holes.
     fn no_room_for_supports(&self, blamed: Option<&Opening>, openings: &[Opening]) -> Refusal {
+        // (the budget spent: the hook takes any refusal as unknown, so none is worked out)
+        if crate::budget::out() {
+            return crate::budget::refusal();
+        }
         let Some(o) = blamed else {
             return Refusal {
                 field: field::HOLE_LIST_KEY,
@@ -704,7 +760,7 @@ impl CaseSpec {
                 ),
             };
         };
-        let spans = self.wall_places(o, openings);
+        let spans = if crate::budget::plain() { Vec::new() } else { self.wall_places(o, openings) };
         let fit = if spans.is_empty() { "move another opening first".to_string() } else { format!("use a {} of {}", POSITION.title.to_lowercase(), spans_text(&spans)) };
         Refusal {
             field: POSITION.key,
@@ -717,9 +773,6 @@ impl CaseSpec {
         }
     }
 
-    /// Of these spans of positions along the opening's wall, the ones where the opening leaves
-    /// the pressers and ledges room, the other openings kept. All of them for a case whose board
-    /// is held by screws, and for an opening in the top (it keeps clear of the pressers).
     /// Whether any place in `spans` fits by `support_filter`'s rule: the first clear of the
     /// pressers as they stand answers at once, and only then are the pressers moved (for the
     /// dialog's offer of walls: `wall_fits`).
@@ -778,6 +831,9 @@ impl CaseSpec {
             with.push(*o);
             let last = with.len() - 1;
             return samples.iter().any(|&k| {
+                if crate::budget::out() {
+                    return false;
+                }
                 with[last] = Opening { position: k as f64 / 100.0, ..*o };
                 let mut blocked = own.clone();
                 blocked.extend(self.opening_blocks(wall, &with));
@@ -787,6 +843,9 @@ impl CaseSpec {
         !self.support_filter(o, openings, spans, false).is_empty()
     }
 
+    /// Of these spans of positions along the opening's wall, the ones where the opening leaves
+    /// the pressers and ledges room, the other openings kept. All of them for a case whose board
+    /// is held by screws, and for an opening in the top (it keeps clear of the pressers).
     pub(crate) fn support_filter(&self, o: &Opening, openings: &[Opening], spans: &[(f64, f64)], across: bool) -> Vec<(f64, f64)> {
         // (no board has no pressers: the campaigns of the ninth review, Add Opening's hook
         // tried every place of a No board case against pressers it has not, over its fuel)
@@ -808,17 +867,19 @@ impl CaseSpec {
             let clear = near.iter().all(|c| c + h + 0.02 < u0 - SUPPORT_CLEAR || c - h - 0.02 > u1 + SUPPORT_CLEAR);
             clear || self.supports_among(&parts, &others).is_some()
         };
-        // tried every quarter of a millimetre (what an opening leaves a presser, or takes from
-        // it, is never narrower than the presser), each end of what fits then found to the
+        // tried every millimetre (what an opening leaves a presser, or takes from it, is never
+        // narrower than the presser, 3 mm; every quarter millimetre, as until the tenth review,
+        // was four times the fuel for the same answer), each end of what fits then found to the
         // hundredth by halving
         let mut kept: Vec<(f64, f64)> = Vec::new();
         for &(from, to) in spans {
             let (a, b) = (hundredths(from), hundredths(to));
-            let mut samples: Vec<i64> = (a..=b).step_by(25).collect();
+            let mut samples: Vec<i64> = (a..=b).step_by(100).collect();
             if samples.last() != Some(&b) {
                 samples.push(b);
             }
-            let ok: Vec<bool> = samples.iter().map(|&k| fits(k as f64 / 100.0)).collect();
+            // (none once the dialog hook's budget is spent: the hook takes the answer as unknown)
+            let ok: Vec<bool> = samples.iter().map(|&k| !crate::budget::out() && fits(k as f64 / 100.0)).collect();
             let mut i = 0;
             while i < samples.len() {
                 if !ok[i] {
@@ -833,7 +894,7 @@ impl CaseSpec {
                 let mut lo = samples[i];
                 if i > 0 {
                     let mut bad = samples[i - 1];
-                    while lo - bad > 1 {
+                    while lo - bad > 1 && !crate::budget::out() {
                         let mid = (lo + bad) / 2;
                         if fits(mid as f64 / 100.0) { lo = mid } else { bad = mid }
                     }
@@ -841,7 +902,7 @@ impl CaseSpec {
                 let mut hi = samples[j];
                 if j + 1 < samples.len() {
                     let mut bad = samples[j + 1];
-                    while bad - hi > 1 {
+                    while bad - hi > 1 && !crate::budget::out() {
                         let mid = (hi + bad) / 2;
                         if fits(mid as f64 / 100.0) { hi = mid } else { bad = mid }
                     }

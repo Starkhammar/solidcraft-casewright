@@ -1,5 +1,8 @@
 //! Casewright: a SolidCraft command plugin that makes 3D-printable cases for electronics boards.
 
+/// Every allocation counted: the dialog hook's budget of work (`case_math::budget`).
+#[global_allocator]
+static ALLOCATOR: case_math::budget::Counting = case_math::budget::Counting;
 pub mod build;
 #[cfg(test)]
 mod campaign;
@@ -75,9 +78,13 @@ mod wasm {
         /// The dialog hook (`crate::dialog`): never an error, since SolidCraft fails a script's
         /// whole run on one.
         fn update_fields(entry: String, values: String) -> Result<String, PluginError> {
-            let values = serde_json::from_str::<Value>(&values).unwrap_or(Value::Null);
-            let storage = commands::run("storage.get", "{}").ok().and_then(|reply| serde_json::from_str::<Value>(&reply).ok());
-            Ok(crate::dialog::update_fields(&entry, &values, &storage.unwrap_or(Value::Null)).to_string())
+            // the reading of the design's data counted in the hook's budget too
+            let (reply, _) = case_math::budget::within(crate::dialog::HOOK_BUDGET, || {
+                let values = serde_json::from_str::<Value>(&values).unwrap_or(Value::Null);
+                let storage = commands::run("storage.get", "{}").ok().and_then(|reply| serde_json::from_str::<Value>(&reply).ok());
+                crate::dialog::update_fields(&entry, &values, &storage.unwrap_or(Value::Null)).to_string()
+            });
+            Ok(reply)
         }
     }
 

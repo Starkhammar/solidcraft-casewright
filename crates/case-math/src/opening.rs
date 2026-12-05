@@ -541,6 +541,10 @@ impl CaseSpec {
     }
 
     fn places(&self, o: &Opening, facts: &Facts, openings: &[Opening]) -> Vec<(f64, f64)> {
+        // only a refusal asks, and its places are not wanted (`budget::plainly`)
+        if crate::budget::plain() {
+            return Vec::new();
+        }
         let [_, _, v0, v1] = o.extent();
         let half = o.width / 2.0;
         let mut clear_of: Vec<(f64, f64)> = Vec::new();
@@ -1193,6 +1197,9 @@ impl CaseSpec {
                         && hundredths(m1) <= hundredths(hi)
                         && clear.iter().all(|(t, gap, _)| !hits(e, *gap, *t))
                 };
+                if crate::budget::plain() {
+                    return Vec::new();
+                }
                 let spans = free_spans(lo + half, hi - half, half, &in_line, fits);
                 self.support_filter(o, openings, &spans, axis == 1)
             };
