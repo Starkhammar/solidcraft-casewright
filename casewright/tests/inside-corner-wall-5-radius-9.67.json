@@ -1,0 +1,71 @@
+{
+  "description": "Wall 5, radius 9.67: a spline inside corner under solid.shell.",
+  "entry": "create",
+  "params": {
+    "wall": 5,
+    "corner_radius": 9.67,
+    "clearance": 3
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 101 x 72 x 26.6",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 101.0,
+          "width": 72.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 26190.73045,
+          "cover": 40985.122524
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 26190.73045,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              0
+            ],
+            "max": [
+              101.0,
+              72.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 40985.122524,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              8.6
+            ],
+            "max": [
+              101.0,
+              72.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

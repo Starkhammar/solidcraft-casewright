@@ -28,7 +28,8 @@ pub struct Refusal {
 
 /// The step every length is rounded to before anything else: 0.01 mm. Finer is noise for a part
 /// printed with a 0.4 mm nozzle, and SolidCraft refuses some shapes a hair off another (a radius
-/// 0.000001 to 0.0002 above the wall failed in solid.shell or solid.offset_face, as did a floor
+/// 0.000001 to 0.0002 above the wall failed in solid.shell or solid.offset_face (which the build used
+/// until 2026-12-05), as did a floor
 /// a hair off the wall); a hundredth off builds (plugin cases `hundredths-*`).
 pub const STEP: f64 = 0.01;
 

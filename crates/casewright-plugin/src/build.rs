@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 
 /// The commands the plugin runs, which is the manifest's `runtime.commands` (pinned by
 /// `manifest::the_manifest_lists_the_commands_the_plugin_runs_and_no_more`).
-pub const COMMANDS: [&str; 17] = [
+pub const COMMANDS: [&str; 15] = [
     "storage.get",
     "storage.set",
     "component.list",
@@ -27,8 +27,6 @@ pub const COMMANDS: [&str; 17] = [
     "solid.box",
     "solid.cylinder",
     "solid.fillet",
-    "solid.shell",
-    "solid.offset_face",
     "solid.hole",
     "plastic.lip",
     "body.print_face",
@@ -95,26 +93,23 @@ fn made_body(command: &str, reply: &Value) -> Result<String, HostError> {
         .ok_or_else(|| HostError::other(format!("{command} did not say which body it made: {reply}")))
 }
 
-/// One half's shell: a block with its four upright edges rounded (left out at radius 0, which
-/// solid.fillet refuses), hollowed from the face at `open`, its closed end `end` thick.
+/// One half's shell: a block hollowed by cutting the inside out of it from the open rim to the
+/// closed end, which is left `end` thick; then the inside's four upright edges rounded to the
+/// inside corner radius and the outside's to the corner radius (each left sharp at 0, which
+/// solid.fillet refuses). Inside first: with a large radius the inside box's corner lies outside
+/// a rounded block, and its edge would not be there to pick.
 ///
-/// solid.shell takes one thickness, so the closed end comes out as thick as the wall. For
-/// another thickness the block is made a wall thick there, and after the shell its outside face
-/// is moved with solid.offset_face (outwards for a thicker end, inwards for a thinner one). The
-/// outside is moved, not the inside, because the shell then never meets a block lower than its
-/// own wall, which solid.shell refuses ("the wall is too thick").
+/// solid.shell is not used: at some radius and wall pairs it made the round inside corner a
+/// spline (wall 2.5 with radius 7.16, wall 4 with 8.67, ...), and plastic.lip then refused the
+/// rim ("a rim edge that is a spline"). A rounded edge of a cut is a true arc at every radius.
 ///
-/// `open` and `closed` are the heights of the open rim and of the finished closed end's outside.
+/// `open` and `closed` are the heights of the open rim and of the closed end's outside.
 fn tray(host: &mut dyn Host, spec: &CaseSpec, part: &str, body_name: &str, open: f64, closed: f64, end: f64) -> Result<String, HostError> {
     let place = spec.footprint();
     let wall = spec.wall();
-    let (mx, my) = spec.pattern_middle();
     // which way the closed end lies from the open rim
     let out = if closed > open { 1.0 } else { -1.0 };
-    let own_end = (end - wall).abs() > 1e-9;
-    // the block's closed end before it is moved: a wall beyond the inside
-    let block_end = closed - out * (end - wall);
-    let (low, high) = (open.min(block_end), open.max(block_end));
+    let (low, high) = (open.min(closed), open.max(closed));
     let reply = host.run(
         "solid.box",
         json!({
@@ -123,6 +118,29 @@ fn tray(host: &mut dyn Host, spec: &CaseSpec, part: &str, body_name: &str, open:
         }),
     )?;
     let body = made_body("solid.box", &reply)?;
+    // the inside, from the closed end's inside to a millimetre past the open rim (a cut that
+    // ends on a face leaves a film or not by a hair)
+    let inner_end = closed - out * end;
+    let past = open - out * 1.0;
+    let (bottom, top) = (inner_end.min(past), inner_end.max(past));
+    let (x0, y0, x1, y1) = (place.x0 + wall, place.y0 + wall, place.x1 - wall, place.y1 - wall);
+    host.run(
+        "solid.box",
+        json!({
+            "corner": point(x0, y0, bottom), "length": mm(x1 - x0), "width": mm(y1 - y0), "height": mm(top - bottom),
+            "operation": "cut", "targets": [body], "name": format!("{part} Hollow")
+        }),
+    )?;
+    if spec.inside_corner_radius() > 0.0 {
+        let z = (open + inner_end) / 2.0;
+        host.run(
+            "solid.fillet",
+            json!({
+                "edges": [[x0, y0, z], [x1, y0, z], [x0, y1, z], [x1, y1, z]],
+                "radius": mm(spec.inside_corner_radius()), "body": body, "name": format!("{part} Inside Corners")
+            }),
+        )?;
+    }
     if spec.corner_radius() > 0.0 {
         let z = (low + high) / 2.0;
         host.run(
@@ -131,14 +149,6 @@ fn tray(host: &mut dyn Host, spec: &CaseSpec, part: &str, body_name: &str, open:
                 "edges": [[place.x0, place.y0, z], [place.x1, place.y0, z], [place.x0, place.y1, z], [place.x1, place.y1, z]],
                 "radius": mm(spec.corner_radius()), "body": body, "name": format!("{part} Corners")
             }),
-        )?;
-    }
-    host.run("solid.shell", json!({"faces": [[mx, my, open]], "thickness": mm(wall), "body": body, "name": format!("{part} Shell")}))?;
-    if own_end {
-        let name = if out > 0.0 { "Top" } else { "Floor" };
-        host.run(
-            "solid.offset_face",
-            json!({"faces": [[mx, my, block_end]], "distance": mm(end - wall), "body": body, "name": format!("{part} {name}")}),
         )?;
     }
     Ok(body)
@@ -428,8 +438,9 @@ mod tests {
             names,
             [
                 "c1 Base Block",
+                "c1 Base Hollow",
+                "c1 Base Inside Corners",
                 "c1 Base Corners",
-                "c1 Base Shell",
                 "c1 Base Lip",
                 "c1 Base Standoff 1",
                 "c1 Base Standoff 2",
@@ -440,8 +451,9 @@ mod tests {
                 "c1 Base Screw Hole 3",
                 "c1 Base Screw Hole 4",
                 "c1 Cover Block",
+                "c1 Cover Hollow",
+                "c1 Cover Inside Corners",
                 "c1 Cover Corners",
-                "c1 Cover Shell",
                 "c1 Cover Groove",
                 "c1 Cover Column 1",
                 "c1 Cover Column 2",
@@ -461,7 +473,7 @@ mod tests {
         );
         assert_eq!(host.commands()[0], "component.create");
         assert_eq!(host.calls[0].1, json!({"name": "c1 Case 91 x 62 x 26.6"}));
-        assert_eq!(&host.commands()[31..], ["body.print_face", "body.print_face", "component.activate.parent"]);
+        assert_eq!(&host.commands()[33..], ["body.print_face", "body.print_face", "component.activate.parent"]);
         assert_eq!(host.depth, 0, "the component that was active is active again");
         assert_eq!(host.components, ["c1 Case 91 x 62 x 26.6"]);
         assert_eq!(host.bodies, ["c1 Base", "c1 Cover"]);
@@ -478,10 +490,18 @@ mod tests {
             host.feature("c1 Base Corners"),
             &json!({"edges": [[0.0, 0.0, 4.3], [91.0, 0.0, 4.3], [0.0, 62.0, 4.3], [91.0, 62.0, 4.3]], "radius": "3 mm", "body": "c1 Base", "name": "c1 Base Corners"})
         );
-        // hollowed from the top, picked at the middle of the hole pattern
+        // hollowed from the floor's top to a millimetre above the rim, its corners rounded to
+        // the corner radius less the wall
         assert_eq!(
-            host.feature("c1 Base Shell"),
-            &json!({"faces": [[35.5, 31.0, 8.6]], "thickness": "2 mm", "body": "c1 Base", "name": "c1 Base Shell"})
+            host.feature("c1 Base Hollow"),
+            &json!({
+                "corner": ["2 mm", "2 mm", "2 mm"], "length": "87 mm", "width": "58 mm", "height": "7.6 mm",
+                "operation": "cut", "targets": ["c1 Base"], "name": "c1 Base Hollow"
+            })
+        );
+        assert_eq!(
+            host.feature("c1 Base Inside Corners"),
+            &json!({"edges": [[2.0, 2.0, 5.3], [89.0, 2.0, 5.3], [2.0, 60.0, 5.3], [89.0, 60.0, 5.3]], "radius": "1 mm", "body": "c1 Base", "name": "c1 Base Inside Corners"})
         );
         assert_eq!(
             host.feature("c1 Base Lip"),
@@ -517,7 +537,10 @@ mod tests {
             (&block["corner"], &block["height"], &block["body_name"]),
             (&json!(["0 mm", "0 mm", "8.6 mm"]), &json!("18 mm"), &json!("c1 Cover"))
         );
-        assert_eq!(host.feature("c1 Cover Shell")["faces"], json!([[35.5, 31.0, 8.6]]));
+        // hollowed from a millimetre below the rim to the ceiling
+        let hollow = host.feature("c1 Cover Hollow");
+        assert_eq!((&hollow["corner"], &hollow["height"]), (&json!(["2 mm", "2 mm", "7.6 mm"]), &json!("17 mm")));
+        assert_eq!(host.feature("c1 Cover Inside Corners")["edges"][0], json!([2.0, 2.0, 16.6]));
         // the groove is asked 1.6 deep with a gap of 0.2: SolidCraft cuts it 1.8 deep
         assert_eq!(
             host.feature("c1 Cover Groove"),
@@ -572,39 +595,38 @@ mod tests {
     }
 
     #[test]
-    fn a_floor_thicker_than_the_wall_moves_the_underside_down() {
+    fn a_radius_at_the_wall_leaves_the_inside_corners_sharp() {
+        let host = built(CaseSpec::default().with(&CORNER_RADIUS, 2.0));
+        assert_eq!(host.all("solid.fillet").len(), 2);
+        assert!(!host.features.iter().any(|f| f.ends_with("Inside Corners")));
+    }
+
+    #[test]
+    fn the_inside_corner_radius_is_the_radius_less_the_wall() {
+        let host = built(CaseSpec::default().with(&WALL, 2.5).with(&CLEARANCE, 3.0).with(&CORNER_RADIUS, 7.16));
+        assert_eq!(host.feature("c1 Base Inside Corners")["radius"], "4.66 mm");
+        assert_eq!(host.feature("c1 Cover Inside Corners")["radius"], "4.66 mm");
+    }
+
+    #[test]
+    fn the_floor_is_as_thick_as_asked() {
         let host = built(CaseSpec::default().with(&FLOOR, 3.0));
-        // the block stands on z = 1; the split is at 3 + 5 + 1.6
         let block = host.feature("c1 Base Block");
-        assert_eq!((&block["corner"], &block["height"]), (&json!(["0 mm", "0 mm", "1 mm"]), &json!("8.6 mm")));
-        assert_eq!(
-            host.feature("c1 Base Floor"),
-            &json!({"faces": [[35.5, 31.0, 1.0]], "distance": "1 mm", "body": "c1 Base", "name": "c1 Base Floor"})
-        );
-        let place = |name: &str| host.features.iter().position(|f| f == name).unwrap();
-        assert_eq!(place("c1 Base Floor"), place("c1 Base Shell") + 1);
+        assert_eq!((&block["corner"], &block["height"]), (&json!(["0 mm", "0 mm", "0 mm"]), &json!("9.6 mm")));
+        let hollow = host.feature("c1 Base Hollow");
+        assert_eq!((&hollow["corner"][2], &hollow["height"]), (&json!("3 mm"), &json!("7.6 mm")));
         assert_eq!(host.feature("c1 Base Standoff 1")["base"][2], "3 mm");
-    }
-
-    #[test]
-    fn a_floor_thinner_than_the_wall_moves_the_underside_up() {
         let host = built(CaseSpec::default().with(&WALL, 4.0).with(&FLOOR, 1.5));
-        let block = host.feature("c1 Base Block");
-        assert_eq!((&block["corner"][2], &block["height"]), (&json!("-2.5 mm"), &json!("10.6 mm")));
-        let floor = host.feature("c1 Base Floor");
-        assert_eq!((&floor["faces"], &floor["distance"]), (&json!([[37.5, 33.0, -2.5]]), &json!("-2.5 mm")));
+        assert_eq!(host.feature("c1 Base Hollow")["corner"], json!(["4 mm", "4 mm", "1.5 mm"]));
     }
 
     #[test]
-    fn a_top_of_its_own_moves_the_top_face() {
+    fn the_top_is_as_thick_as_asked() {
         let host = built(CaseSpec::default().with(&TOP, 1.0));
-        // the block ends a wall above the ceiling (24.6 + 2), the top is then moved 1 inwards
         let block = host.feature("c1 Cover Block");
-        assert_eq!((&block["corner"][2], &block["height"]), (&json!("8.6 mm"), &json!("18 mm")));
-        assert_eq!(
-            host.feature("c1 Cover Top"),
-            &json!({"faces": [[35.5, 31.0, 26.6]], "distance": "-1 mm", "body": "c1 Cover", "name": "c1 Cover Top"})
-        );
+        assert_eq!((&block["corner"][2], &block["height"]), (&json!("8.6 mm"), &json!("17 mm")));
+        // from 7.6 to the ceiling at 24.6
+        assert_eq!(host.feature("c1 Cover Hollow")["height"], "17 mm");
         assert_eq!(host.all("body.print_face")[1]["point"], json!([45.5, 1.0, 25.6]));
     }
 
@@ -662,7 +684,7 @@ mod tests {
         let made = case(&mut host, "c1", &CaseSpec::default().with(&FLOOR, 3.0), &Plan::default()).unwrap();
         assert_eq!((made.base.as_str(), made.cover.as_str()), ("Body1", "Body2"));
         assert_eq!(host.feature("c1 Base Lip")["body"], "Body1");
-        assert_eq!(host.feature("c1 Base Floor")["body"], "Body1");
+        assert_eq!(host.feature("c1 Base Hollow")["targets"], json!(["Body1"]));
         assert_eq!(host.feature("c1 Base Screw Hole 3")["targets"], json!(["Body1"]));
         assert_eq!(host.feature("c1 Cover Groove")["body"], "Body2");
         assert_eq!(host.feature("c1 Cover Web 2")["targets"], json!(["Body2"]));

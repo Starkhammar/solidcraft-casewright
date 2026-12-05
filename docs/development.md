@@ -45,8 +45,8 @@ The case stands with its outside corner at Position X, Y, its underside on z = 0
 Every length goes to SolidCraft as text with its unit (`"91 mm"`), every pick (a point on a face or an edge) as plain numbers in millimetres. In order:
 
 1. `component.create` with the name `c1 Case 91 x 62 x 26.6`; it becomes the active component.
-2. The base: `solid.box` (the body `c1 Base`), `solid.fillet` on the four upright edges (left out at radius 0), `solid.shell` from the top face, `solid.offset_face` on the underside when the floor is not as thick as the wall, `plastic.lip` (type `lip`, side `inside`, 1.5 high, half of what the gap leaves of the wall wide) on the rim, four `solid.cylinder` joined as standoffs, four `solid.hole` of type `countersink` from the underside.
-3. The cover: `solid.box` (the body `c1 Cover`), fillet, `solid.shell` from the underside, `solid.offset_face` on the top when the top is not as thick as the wall, `plastic.lip` (type `groove`, with the gap), four `solid.cylinder` joined as columns from 0.2 above the board to the ceiling, the corner blocks and webs as joined `solid.box` from above the groove to the ceiling, four `solid.hole` as pilot holes, at most 10 deep.
+2. The base: `solid.box` (the body `c1 Base`), the inside cut out by a `solid.box` with `operation: cut` from the floor's top to 1 mm above the rim, `solid.fillet` on the inside's four upright edges (radius less wall; left out when that is 0) and then on the outside's (left out at radius 0), `plastic.lip` (type `lip`, side `inside`, 1.5 high, half of what the gap leaves of the wall wide) on the rim, four `solid.cylinder` joined as standoffs, four `solid.hole` of type `countersink` from the underside.
+3. The cover: `solid.box` (the body `c1 Cover`), the inside cut out from 1 mm below the rim to the ceiling, the two fillets, `plastic.lip` (type `groove`, with the gap), four `solid.cylinder` joined as columns from 0.2 above the board to the ceiling, the corner blocks and webs as joined `solid.box` from above the groove to the ceiling, four `solid.hole` as pilot holes, at most 10 deep.
 4. The openings (below): for each cut one to six `solid.box` and `solid.cylinder` with `operation: cut` on the base or the cover, named `c1 Cover Opening 3 Cut 1` (or `Openings 1+2+3` for a merged notch).
 5. `body.print_face` on the base's underside and the cover's top (picked above the front wall, where no opening in the top can be); `component.activate.parent`.
 
@@ -98,7 +98,7 @@ SolidCraft refuses very little of what cannot be printed or does not fit, and a 
 
 | Rule | Where it comes from |
 |---|---|
-| Every length is rounded to 0.01 mm first | A radius 0.000001 to 0.0002 above the wall, or a floor a hair off the wall, failed in `solid.shell` or `solid.offset_face`; a hundredth off builds (cases `hundredths-*`). |
+| Every length is rounded to 0.01 mm first | A radius 0.000001 to 0.0002 above the wall, or a floor a hair off the wall, failed in `solid.shell` or `solid.offset_face` (used until 2026-12-05); a hundredth off builds (cases `hundredths-*`). |
 | Radius 0, or 0.1 and up | 0.1 builds (`radius-a-tenth`); `solid.fillet` refuses 0, so the fillet is left out. |
 | Wall at least 1.6 mm and the joint gap | A printing rule: the lip and the cover's wall beside the groove are each two lines of a 0.4 mm nozzle. SolidCraft made the joint in walls of 0.5, 0.8, 1.0 and 1.2 without complaint. At the limit, wall 1.8 with gap 0.2 and wall 1.7 with gap 0.1 build and slide the gap (`thin-wall`, `thinnest-wall`, fit-check). |
 | Floor at least the countersink's depth (M2 0.8, M2.5 1.05, M3 1.3) | The plugin's rule: the countersink stays in the floor. SolidCraft built an M3 countersink in a floor of 0.8, its cone widening inside the standoff. At the limit: `m3-floor-at-the-countersink`, `small-board-thin-floor`. |
@@ -124,14 +124,15 @@ A radius whose round inside corners would touch a board with square corners is r
 ## What SolidCraft does that is easy to get wrong
 
 - **A plain number is read in the design's unit, a pick is always millimetres.** In an inch design a block built with plain numbers was 91 inches long and the picks missed it. Hence lengths as text with the unit (`inch-design`, `cm-design`).
-- **`solid.shell` takes one thickness and refuses a block no taller than its wall.** For a floor or top of its own the block is made a wall thick at that end, shelled, and the outside face is then moved with `solid.offset_face` (`distance` is along the outward normal).
+- **`solid.shell` can make a round inside corner a spline, and `plastic.lip` refuses a spline rim.** At wall 2.5 with radius 7.16 or 7.17, 3.5 with 8.17, 4 with 8.67, 5 with 9.67, 8 with 12.67 (and 7.18 built), `plastic.lip` failed with "a rim edge that is a spline". The plugin no longer shells: it cuts the inside out as a box and rounds its upright edges with `solid.fillet`, which gives true arcs (cases `inside-corner-*`). The inside is rounded before the outside: with a large radius the inside box's corner lies outside the rounded block, and its edge is then not there to pick ("is where 2 edges meet").
+- **`solid.shell` takes one thickness and refuses a block no taller than its wall** (why the plugin first moved a face with `solid.offset_face` for a floor or top of its own).
 - **`plastic.lip` makes a groove `height + gap` deep and `width + gap` wide.** Asked 1.8 deep with gap 0.2, the groove took 2.0 off the wall. The plugin asks for 1.8 less the gap.
 - **A web joined after a pilot hole fills part of the hole again.** The cover came out a quarter of a pilot hole heavier at each block. The holes are made last.
 - **A body name is used once in a design, in whichever component.** Asked for a name another body has, SolidCraft names the new body `Body1` and says so only in the reply's `created_bodies`. A component's name may be used twice.
 - **Two features may have one name, and a pattern then copies the first of them.** `solid.pattern.rectangular` takes feature names only, and a plugin has no command to see which feature names a design has. So the plugin makes each standoff, column and hole on its own and uses no pattern.
 - **`timeline.dependents` names the features that change a body wherever they are.** A hole the person cut in `c1 Cover` from the design's top level (not in the case's component) is named in `would_fail` of `c1 Cover Block`, after the plugin's own features; one `timeline.delete` by name takes features of several components at once. After the delete the bodies' names are free again, and the new build's bodies take them (`own-feature-rebuild-anyway`).
 - **A package folder must be named after the plugin's id** for `plugin.inspect` and `plugin.run`: a copy of the package in a folder of another name is refused.
-- **After `solid.offset_face` the bounding box's lowest z is 0 only to about 1e-14.** The cases compare it with 0 within the test's tolerance.
+- **After `solid.offset_face` the bounding box's lowest z was 0 only to about 1e-14.** The cases compare it with 0 within the test's tolerance.
 
 ## Working on Casewright
 

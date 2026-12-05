@@ -209,7 +209,7 @@ impl Host for FakeHost {
                 let body = self.need_body(command, &targets[0])?;
                 Ok(self.feature_made(&params, &body, false))
             }
-            "solid.fillet" | "solid.shell" | "solid.offset_face" | "plastic.lip" => {
+            "solid.fillet" | "plastic.lip" => {
                 let body = self.need_body(command, &params["body"])?;
                 Ok(self.feature_made(&params, &body, false))
             }

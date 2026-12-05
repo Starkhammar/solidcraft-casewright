@@ -40,6 +40,7 @@ CASES = {
     "the large board": LARGE,
     "wall 1.7, gap 0.1": {"wall": 1.7, "joint_gap": 0.1},
     "wall 10, radius 12, gap 0.5": {"wall": 10, "corner_radius": 12, "joint_gap": 0.5},
+    "wall 4, radius 8.67 (a spline inside corner under solid.shell)": {"wall": 4, "corner_radius": 8.67, "clearance": 3},
     "wall 4, holes 2 from the edge, its largest radius 7": {"wall": 4, "hole_offset_along": 2, "hole_offset_across": 2,
                                                           "hole_spacing_along": 81, "hole_spacing_across": 52, "corner_radius": 7},
     "holes nearest the edge": {"hole_offset_along": 2, "hole_offset_across": 2,

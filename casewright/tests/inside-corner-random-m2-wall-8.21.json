@@ -1,0 +1,86 @@
+{
+  "description": "The review's random case (M2, board 39.41 x 13.39, wall 8.21, radius 12.88), at the clearance the square-board rule now asks: a spline inside corner under solid.shell.",
+  "entry": "create",
+  "params": {
+    "board_screw": "M2",
+    "board_length": 39.41,
+    "board_width": 13.39,
+    "hole_offset_along": 2.46,
+    "hole_spacing_along": 27.52,
+    "hole_offset_across": 3.21,
+    "hole_spacing_across": 8,
+    "board_thickness": 4.44,
+    "standoff_height": 1.0,
+    "room_above": 15.91,
+    "clearance": 1.37,
+    "wall": 8.21,
+    "floor": 1.68,
+    "top": 7.0,
+    "joint_gap": 0.17,
+    "corner_radius": 12.88,
+    "pos_x": -3.13,
+    "pos_y": -18.53
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 58.57 x 32.55 x 30.03",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 30.03,
+          "length": 58.57,
+          "width": 32.55
+        },
+        "position": {
+          "x": -3.13,
+          "y": -18.53
+        },
+        "volume_mm3": {
+          "base": 9728.729471,
+          "cover": 30631.604039
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 9728.729471,
+          "bbox": {
+            "min": [
+              -3.13,
+              -18.53,
+              0
+            ],
+            "max": [
+              55.44,
+              14.02,
+              8.62
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 30631.604039,
+          "bbox": {
+            "min": [
+              -3.13,
+              -18.53,
+              7.12
+            ],
+            "max": [
+              55.44,
+              14.02,
+              30.03
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "description": "Wall 2.5, radius 7.16 (clearance 3 for the board's square corners): solid.shell made this inside corner a spline and plastic.lip refused the rim.",
+  "entry": "create",
+  "params": {
+    "wall": 2.5,
+    "corner_radius": 7.16,
+    "clearance": 3
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 96 x 67 x 26.6",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 26.6,
+          "length": 96.0,
+          "width": 67.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 18698.455955,
+          "cover": 27215.464747
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 18698.455955,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              0
+            ],
+            "max": [
+              96.0,
+              67.0,
+              10.1
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 27215.464747,
+          "bbox": {
+            "min": [
+              0,
+              0,
+              8.6
+            ],
+            "max": [
+              96.0,
+              67.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

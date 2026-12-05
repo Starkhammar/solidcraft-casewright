@@ -24,8 +24,6 @@
       "solid.box",
       "solid.cylinder",
       "solid.fillet",
-      "solid.shell",
-      "solid.offset_face",
       "solid.hole",
       "plastic.lip",
       "body.print_face"

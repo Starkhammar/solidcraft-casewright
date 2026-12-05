@@ -4,3 +4,4 @@ casewright/casewright.wasm
 .superpowers/
 .claude/settings.local.json
 __pycache__/
+*.sc.bak

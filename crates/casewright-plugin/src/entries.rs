@@ -433,13 +433,13 @@ mod tests {
         assert!(host.calls.is_empty());
     }
 
-    /// The default makes 37 host calls; the heaviest case 41: a floor and a top of their own,
-    /// round corners, and corner blocks of two boxes in all four corners. A run may make 256.
+    /// The default makes 39 host calls; the heaviest case 41: round corners inside and out, and
+    /// corner blocks of two boxes in all four corners. A run may make 256.
     #[test]
     fn the_heaviest_create_takes_41_host_calls() {
         let mut host = FakeHost::default();
         created(&mut host, json!({}));
-        assert_eq!(host.calls.len(), 37);
+        assert_eq!(host.calls.len(), 39);
         let mut host = FakeHost::default();
         created(&mut host, json!({"floor": 3, "top": 1, "hole_spacing_along": 78}));
         assert_eq!(host.features.iter().filter(|f| f.contains(" Web ")).count(), 8);
@@ -501,7 +501,7 @@ mod tests {
         );
         assert_eq!(host.all("component.activate"), [&json!({"component": 1})]);
         let deleted = host.all("timeline.delete")[0]["features"].as_array().unwrap().len();
-        assert_eq!(deleted, 30, "every feature Create Case made");
+        assert_eq!(deleted, 32, "every feature Create Case made");
         assert_eq!(host.components, ["c1 Case 91 x 62 x 26.6"], "no second component");
         assert_eq!(host.bodies, ["c1 Base", "c1 Cover"]);
         assert_eq!(host.feature("c1 Cover Opening 1 Cut 1")["operation"], "cut");
@@ -509,14 +509,14 @@ mod tests {
         let stored = &host.document["cases"]["c1"];
         assert_eq!(stored["next_opening"], 2);
         assert_eq!(stored["openings"][0]["position"], 30.0);
-        assert_eq!(stored["features"].as_array().unwrap().len(), 36);
+        assert_eq!(stored["features"].as_array().unwrap().len(), 38);
         // the volume is the case's less the hole: 10 x 5 with corners of 1, through a wall of 2
         let less = 2.0 * (50.0 - (4.0 - std::f64::consts::PI));
         assert!((reply["volume_mm3"]["cover"].as_f64().unwrap() - (22245.863041 - less)).abs() < 1e-5);
         // and the next opening is number 2, its features deleted with the rest next time
         let reply = run(&mut host, "opening", json!({"wall": "Front", "position": 30}));
         assert_eq!(reply["opening"], 2);
-        assert_eq!(host.all("timeline.delete")[1]["features"].as_array().unwrap().len(), 36);
+        assert_eq!(host.all("timeline.delete")[1]["features"].as_array().unwrap().len(), 38);
     }
 
     #[test]
@@ -534,7 +534,7 @@ mod tests {
         assert_eq!(host.bodies, ["c1 Base", "c1 Cover"]);
     }
 
-    /// The Pi 4 case with all its openings: 54 host calls to build it again; an edit to a
+    /// The Pi 4 case with all its openings: 56 host calls to build it again; an edit to a
     /// longer board and a thicker wall 57 (floor and top of their own, the component renamed).
     #[test]
     fn the_pi_4_case_s_host_calls() {
@@ -544,7 +544,7 @@ mod tests {
             run(&mut host, entry, params);
             host.calls.len() - before
         };
-        assert_eq!(count("edit", json!({})), 54);
+        assert_eq!(count("edit", json!({})), 56);
         assert_eq!(count("edit", json!({"board_length": 95, "wall": 2.5})), 57);
         assert_eq!(count("list", json!({})), 1);
     }
@@ -609,7 +609,8 @@ mod tests {
         let mut host = FakeHost::default();
         run(&mut host, "create", json!({}));
         // the person cuts a hole of their own in the cover
-        host.run("solid.hole", json!({"position": [45.5, 31.0, 26.6], "diameter": "3 mm", "targets": ["c1 Cover"], "name": "My Vent"})).unwrap();
+        host.run("solid.hole", json!({"position": [45.5, 31.0, 26.6], "diameter": "3 mm", "targets": ["c1 Cover"], "name": "My Vent"}))
+            .unwrap();
         let before = host.calls.len();
         assert_eq!(
             refusal(&mut host, "opening", json!({"wall": "Front", "position": 30})),
@@ -654,7 +655,10 @@ mod tests {
             refusal(&mut host, "opening", json!({"wall": "Front"})),
             "Choose a case, by its id or by picking its base or cover: this design has c1 and c2."
         );
-        assert_eq!(refusal(&mut host, "opening", json!({"case": "c7", "wall": "Front"})), "There is no case c7 in this design: it has c1 and c2.");
+        assert_eq!(
+            refusal(&mut host, "opening", json!({"case": "c7", "wall": "Front"})),
+            "There is no case c7 in this design: it has c1 and c2."
+        );
         let reply = run(&mut host, "opening", json!({"case": "c2", "wall": "Left", "position": 28, "width": 10, "above": 5, "height": 5}));
         assert_eq!((&reply["case"], &reply["opening"]), (&json!("c2"), &json!(1)));
         // the first case is untouched
@@ -738,8 +742,8 @@ mod tests {
         let mut host = FakeHost::default();
         let reply = created(&mut host, json!({"wall": 2.0002, "floor": 1.9999996, "corner_radius": 2.000001}));
         assert_eq!(reply["outside"], json!({"length": 91.0, "width": 62.0, "height": 26.6}));
-        // floor and wall are the same again: no floor of its own
-        assert!(host.all("solid.offset_face").is_empty());
+        // floor and wall are the same again
+        assert_eq!(host.feature("c1 Base Hollow")["corner"][2], "2 mm");
         assert_eq!(host.feature("c1 Base Corners")["radius"], "2 mm");
         assert_eq!(host.document["cases"]["c1"]["spec"]["wall"], 2.0);
     }
