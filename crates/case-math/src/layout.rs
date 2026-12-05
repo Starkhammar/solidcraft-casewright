@@ -177,7 +177,7 @@ impl CaseSpec {
         let Some(chosen) = spec.with_corner_columns(&spec.opened(openings)) else {
             return Err(spec.no_room_for_corner_columns(openings));
         };
-        if chosen.board_screws() >= 2 {
+        if chosen.board_screws() >= 2 || chosen.no_board {
             return Ok(chosen);
         }
         if let Some(laid) = chosen.supports_placed(openings) {
@@ -253,7 +253,7 @@ impl CaseSpec {
         let candidates = self.corner_candidates(opened);
         // for a board on pressers, the first way that leaves them room (asked one by one, in
         // order: placing them is the costly part); else the first way
-        if self.board_screws() < 2 {
+        if self.board_screws() < 2 && !self.no_board {
             if let Some(roomy) = candidates.iter().find(|spec| spec.supports_placed(&[]).is_some()) {
                 return Some(*roomy);
             }
@@ -685,6 +685,7 @@ impl CaseSpec {
         if !corners.is_empty() {
             let grown: Vec<&str> = WALLS.iter().filter(|(w, _)| self.layout.grow[*w] > 0.0).map(|(_, wall)| wall.name()).collect();
             let why = match (self.kind, holes.is_empty()) {
+                _ if self.no_board => "the case has no board".to_string(),
                 (HoleKind::None, _) | (_, true) => "the board has no holes".to_string(),
                 _ => format!(
                     "the board's holes give no two columns {} mm or more apart along it",
@@ -1043,5 +1044,26 @@ pub(crate) mod tests {
         let ledges = CaseSpec { vents: None, ..no_holes(60.0, 30.0) }.with(&EXTRA_BACK, 25.0).settled().unwrap().layout(&[]).unwrap().0;
         let stops = ledges.stop_rects();
         assert!(stops.iter().any(|(w, r)| *w == BACK && (r.y1 - r.y0 - (25.0 + ledges.layout.grow[BACK])).abs() < 1e-9), "{stops:?}");
+    }
+
+    #[test]
+    fn a_case_without_a_board_is_its_inside_held_by_corner_columns() {
+        let spec = CaseSpec { no_board: true, ..CaseSpec::default() }.with(&BOARD_LENGTH, 70.0).with(&BOARD_WIDTH, 40.0).settled().unwrap();
+        let (laid, _) = spec.layout(&[]).unwrap();
+        assert!(laid.holes().is_empty() && laid.stop_rects().is_empty());
+        assert_eq!(laid.layout.supports, [[None; 2]; 2]);
+        assert_eq!(laid.layout.sides, [None; 2]);
+        assert!(laid.columns().len() >= 2, "corner columns hold the cover");
+        // the inside is the size given, plus what the corner columns grew it by
+        let inside = laid.outside_length() - 2.0 * laid.wall() - laid.layout.grow[LEFT] - laid.layout.grow[RIGHT];
+        assert!((inside - 70.0).abs() < 1e-9, "{inside}");
+        assert_eq!(laid.board_choice(), crate::catalogue::NO_BOARD);
+        // what a board would set is not checked: a clearance out of range does not matter
+        assert!(CaseSpec { no_board: true, ..CaseSpec::default() }.with(&CLEARANCE, 0.0).settled().is_ok());
+        // vents and openings as usual
+        let vented = CaseSpec { vents: Some(Wall::Top), ..spec };
+        let round = Opening { number: 1, wall: Wall::Front, shape: Shape::Round, width: 8.0, position: 35.0, above: 6.0, ..Opening::default() }.settled().unwrap();
+        let (_, plan) = vented.layout(&[round]).unwrap();
+        assert!(plan.made.len() > 3 && plan.made[0].0 == 1);
     }
 }

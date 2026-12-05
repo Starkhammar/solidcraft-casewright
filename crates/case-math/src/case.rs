@@ -271,6 +271,10 @@ pub struct CaseSpec {
     /// Right) bits: kept from Create Case on, so that an opening never moves the board (the
     /// review of 2026-12-05, F2); none: chosen by the rules.
     pub grow_at: Option<u8>,
+    /// No board: the board's length and width are the inside's, with no clearance, standoffs,
+    /// ledges or pressers; the base's rim is the standoff height high and corner columns hold
+    /// the cover.
+    pub no_board: bool,
     /// Where the vents are: the Top or a wall; none without vents.
     pub vents: Option<crate::opening::Wall>,
     pub layout: Layout,
@@ -289,6 +293,7 @@ impl Default for CaseSpec {
             pins: Pins::Up,
             addon: Addon::None,
             grow_at: None,
+            no_board: false,
             vents: None,
             layout: Layout::default(),
         }
@@ -576,6 +581,9 @@ impl CaseSpec {
         }));
         obstacles.extend(self.press_rects().into_iter().map(|(_, _, post)| post));
         let mut stops = Vec::new();
+        if self.no_board {
+            return Vec::new();
+        }
         // a board its holes do not hold could slide into extra room too
         let held = self.holes().len() >= 2;
         for wall in [FRONT, BACK, LEFT, RIGHT] {
@@ -1084,7 +1092,7 @@ impl CaseSpec {
         let inner = spec.inside_corner_radius();
         // The board's corners are taken as square (the makers' drawings give some boards round
         // corners, but no field says so yet): a round inside corner must leave them free.
-        if inner > spec.squarest_inside_radius() + 1e-9 {
+        if !spec.no_board && inner > spec.squarest_inside_radius() + 1e-9 {
             return Some("board");
         }
         // a case whose holes do not hold the cover gets corner columns (`layout`)
@@ -1137,6 +1145,9 @@ impl CaseSpec {
 
     /// The board choice as the dialog shows it: a board, "Custom (from ...)" or Custom.
     pub fn board_choice(&self) -> String {
+        if self.no_board {
+            return crate::catalogue::NO_BOARD.to_string();
+        }
         match (self.board, self.from) {
             (Some(b), _) => b.choice(),
             (None, Some(f)) => f.custom_from(),
@@ -1149,6 +1160,14 @@ impl CaseSpec {
     /// overhang), the thickness where the maker gives it, the holes. A field the board sets is
     /// greyed in the dialog, and its value there is not the person's.
     pub fn board_applied(&self) -> CaseSpec {
+        if self.no_board {
+            // the inside's size only: no clearance round it, no thickness, no holes or headers
+            let mut spec = CaseSpec { board: None, from: None, kind: HoleKind::None, list: HoleList::default(), pins: Pins::None, addon: Addon::None, ..*self };
+            for f in [&field::CLEARANCE, &field::BOARD_THICKNESS, &field::OVERHANG] {
+                spec.values[f.index] = 0.0;
+            }
+            return spec;
+        }
         let Some(board) = self.board else { return *self };
         let mut spec = *self;
         spec.layout.corner_place = None;
@@ -1374,6 +1393,10 @@ impl CaseSpec {
     fn settled_as_given(&self) -> Result<CaseSpec, Refusal> {
         let mut spec = CaseSpec { layout: Layout::default(), ..self.board_applied().rounded() };
         for field in &FIELDS {
+            // no board: what it would set is not the person's
+            if spec.no_board && [field::CLEARANCE.key, field::BOARD_THICKNESS.key, field::OVERHANG.key].contains(&field.key) {
+                continue;
+            }
             if let Err(refusal) = field.check(spec.value(field)) {
                 // Out of its own range: if the nearest value in it is refused too, by the rules
                 // that tie it to the other fields, their range is the one to give (a spacing of

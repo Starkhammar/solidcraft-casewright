@@ -1,0 +1,91 @@
+{
+  "description": "A case without a board with vents in the Top and 10 mm of extra room at the Front.",
+  "entry": "create",
+  "params": {
+    "board": "No board (inside size only)",
+    "board_length": 80,
+    "board_width": 50,
+    "room_above": 25,
+    "vents": "Top",
+    "extra_front": 10
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board": "No board (inside size only)",
+        "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
+          "x": 2.0,
+          "y": 17.95,
+          "z": 7.0
+        },
+        "case": "c1",
+        "component": "c1 Case 84 x 69.95 x 34",
+        "cover": "c1 Cover",
+        "notes": [
+          "The cover is held by columns in the case's front left and front right corners, with M2.5 screws from below through the base's corners, since the case has no board. For them, the case is 5.95 mm larger at the Front wall."
+        ],
+        "outside": {
+          "height": 34.0,
+          "length": 84.0,
+          "width": 69.95
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "vents": {
+          "apart": 2.0,
+          "lie": "across the board",
+          "place": "Top",
+          "slot_width": 2.0,
+          "slots": 12
+        },
+        "volume_mm3": {
+          "base": 15332.179078,
+          "cover": 25765.443648
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15332.179078,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -2.6436242623258803e-14
+            ],
+            "max": [
+              84.0,
+              69.95,
+              8.5
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 25765.443648,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              7.0
+            ],
+            "max": [
+              84.0,
+              69.95,
+              34.0
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

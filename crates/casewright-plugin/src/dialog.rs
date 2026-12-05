@@ -209,7 +209,66 @@ fn first_sentence(message: &str) -> &str {
     message.split(": use ").next().unwrap_or(message)
 }
 
+/// The vents offered and the live line under the fields (the outside and the screws, or the
+/// refusal, also at the field it names); returns the layout.
+fn live_line(reply: &mut Map<String, Value>, spec: &CaseSpec, openings: &[case_math::Opening], edit: bool) -> Result<CaseSpec, case_math::Refusal> {
+    let line = if edit { LINE_EDIT } else { LINE_CREATE };
+    let result = laid_out(spec, openings, true);
+    // the places vents have room on, on the case as laid out (without vents, if they are what is refused)
+    let for_vents = match &result {
+        Ok(laid) => Some(*laid),
+        Err(r) if r.field == VENTS_KEY => laid_out(&CaseSpec { vents: None, ..*spec }, openings, true).ok(),
+        Err(_) => None,
+    };
+    if let Some(laid) = for_vents {
+        let own: Vec<Opening> = if openings.is_empty() { laid.board.map(|b| b.openings(laid.board_thickness())).unwrap_or_default() } else { openings.to_vec() };
+        let offered = laid.vents_offered(&own);
+        let mut choices = vec![NO_VENTS.to_string()];
+        let mut left = Vec::new();
+        for place in VENT_PLACES {
+            if offered.contains(&place) { choices.push(place.name().to_string()) } else { left.push(place.name()) }
+        }
+        let mut vents = json!({"choices": choices});
+        if !left.is_empty() {
+            vents["hint"] = json!(format!("Not offered: {}: no room for 3 slots there (or the case grew at it).", left.join(", ")));
+        }
+        if spec.vents.is_some_and(|w| !offered.contains(&w)) {
+            vents["default"] = json!(NO_VENTS);
+        }
+        patch(reply, VENTS_KEY, vents);
+    }
+    match &result {
+        Ok(laid) => {
+            let size = format!("{} x {} x {} mm", shown(laid.outside_length()), shown(laid.outside_width()), shown(laid.outside_height()));
+            patch(reply, line, json!({"hint": cut(&format!("Outside {size}; {}.", laid.screws_text()))}));
+        }
+        Err(refusal) => {
+            patch(reply, line, json!({"hint": cut(&refusal.message)}));
+            if is_case_field(refusal.field) && !(edit && refusal.field == BOARD_KEY) {
+                patch(reply, refusal.field, json!({"hint": cut(&refusal.message)}));
+            }
+        }
+    }
+    result
+}
+
 fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings: &[case_math::Opening], edit: bool) {
+    // no board: the board's size is the inside's; what belongs to a board is greyed
+    if asked.no_board {
+        let why = json!({"enabled": false, "hint": "No board: the case is an inside size only."});
+        for key in [field::CLEARANCE.key, field::BOARD_THICKNESS.key, field::OVERHANG.key, field::HOLE_DIAMETER.key, field::HOLE_SPACING_ALONG.key, field::HOLE_SPACING_ACROSS.key, field::HOLE_OFFSET_ALONG.key, field::HOLE_OFFSET_ACROSS.key, field::ADDON_SPACING.key, field::ADDON_HEIGHT.key, HOLES_KEY, HOLE_LIST_KEY, Pins::KEY, Addon::KEY] {
+            patch(reply, key, why.clone());
+        }
+        patch(reply, field::BOARD_LENGTH.key, json!({"hint": "No board: the inside length."}));
+        patch(reply, field::BOARD_WIDTH.key, json!({"hint": "No board: the inside width."}));
+        patch(reply, field::STANDOFF_HEIGHT.key, json!({"hint": "No board: the height of the base's rim above its floor."}));
+        patch(reply, field::ROOM_ABOVE.key, json!({"hint": "No board: the inside height above the base's rim."}));
+        if !edit {
+            patch(reply, BOARD_KEY, json!({"choices": Board::choices_shown(None)}));
+        }
+        let _ = live_line(reply, asked, openings, edit);
+        return;
+    }
     // below the least an add-on or the board needs, a value is raised to it (the field's `value`)
     let mut spec = *asked;
     if spec.addon.stacked() && spec.addon_spacing() < spec.addon.least_spacing() {
@@ -357,43 +416,7 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
             patch(reply, field::STANDOFF_HEIGHT.key, json!({"default": needed.max(field::STANDOFF_HEIGHT.default)}));
         }
     }
-    let line = if edit { LINE_EDIT } else { LINE_CREATE };
-    let result = laid_out(&spec, openings, true);
-    // the places vents have room on, on the case as laid out (without vents, if they are what is refused)
-    let for_vents = match &result {
-        Ok(laid) => Some(*laid),
-        Err(r) if r.field == VENTS_KEY => laid_out(&CaseSpec { vents: None, ..spec }, openings, true).ok(),
-        Err(_) => None,
-    };
-    if let Some(laid) = for_vents {
-        let own: Vec<Opening> = if openings.is_empty() { laid.board.map(|b| b.openings(laid.board_thickness())).unwrap_or_default() } else { openings.to_vec() };
-        let offered = laid.vents_offered(&own);
-        let mut choices = vec![NO_VENTS.to_string()];
-        let mut left = Vec::new();
-        for place in VENT_PLACES {
-            if offered.contains(&place) { choices.push(place.name().to_string()) } else { left.push(place.name()) }
-        }
-        let mut vents = json!({"choices": choices});
-        if !left.is_empty() {
-            vents["hint"] = json!(format!("Not offered: {}: no room for 3 slots there (or the case grew at it).", left.join(", ")));
-        }
-        if spec.vents.is_some_and(|w| !offered.contains(&w)) {
-            vents["default"] = json!(NO_VENTS);
-        }
-        patch(reply, VENTS_KEY, vents);
-    }
-    match &result {
-        Ok(laid) => {
-            let size = format!("{} x {} x {} mm", shown(laid.outside_length()), shown(laid.outside_width()), shown(laid.outside_height()));
-            patch(reply, line, json!({"hint": cut(&format!("Outside {size}; {}.", laid.screws_text()))}));
-        }
-        Err(refusal) => {
-            patch(reply, line, json!({"hint": cut(&refusal.message)}));
-            if is_case_field(refusal.field) && !(edit && refusal.field == BOARD_KEY) {
-                patch(reply, refusal.field, json!({"hint": cut(&refusal.message)}));
-            }
-        }
-    }
+    let result = live_line(reply, &spec, openings, edit);
     match result.map_err(|r| r.message) {
         Ok(laid) => {
             let size = format!("{} x {} x {} mm", shown(laid.outside_length()), shown(laid.outside_width()), shown(laid.outside_height()));
@@ -536,7 +559,7 @@ mod tests {
         assert!(reply.get("board_length").is_none() && reply.get("headers").is_none());
         assert_eq!(reply["addon"]["choices"], json!(["none", "own board on spacers", "fan or heatsink"]));
         // the board choices: Custom and the boards, each "Custom (from ...)" only for the board chosen
-        assert_eq!(reply["board"]["choices"].as_array().unwrap().len(), 1 + case_math::catalogue::BOARDS.len());
+        assert_eq!(reply["board"]["choices"].as_array().unwrap().len(), 2 + case_math::catalogue::BOARDS.len());
     }
 
     #[test]
@@ -552,6 +575,17 @@ mod tests {
         // a board without holes: the corner columns' screws
         let reply = update_fields("create", &json!({"board": "lolin-d1-mini"}), &json!(null));
         assert!(reply["extra_above"]["hint"].as_str().unwrap().contains("M2 countersunk screws from below"), "{}", reply["extra_above"]);
+    }
+
+    #[test]
+    fn no_board_greys_what_belongs_to_a_board() {
+        let reply = update_fields("create", &json!({"board": "No board (inside size only)"}), &json!(null));
+        check_reply(&reply);
+        for key in ["clearance", "board_thickness", "holes", "headers", "addon"] {
+            assert_eq!(reply[key]["enabled"], false, "{key}");
+        }
+        assert_eq!(reply["board_length"]["hint"], "No board: the inside length.");
+        assert!(reply[LINE_CREATE]["hint"].as_str().unwrap().starts_with("Outside "), "{}", reply[LINE_CREATE]);
     }
 
     #[test]
@@ -573,7 +607,7 @@ mod tests {
     fn custom_from_a_board_starts_from_its_values_and_leaves_them_free() {
         let reply = update_fields("create", &json!({"board": "Raspberry Pi 4 Model B (complete)"}), &json!(null));
         let choices = reply["board"]["choices"].as_array().unwrap();
-        assert_eq!(choices.len(), 2 + case_math::catalogue::BOARDS.len());
+        assert_eq!(choices.len(), 3 + case_math::catalogue::BOARDS.len());
         let at = choices.iter().position(|c| c == "Raspberry Pi 4 Model B (complete)").unwrap();
         assert_eq!(choices[at + 1], "Custom (from Raspberry Pi 4 Model B)");
         let reply = update_fields("create", &json!({"board": "Custom (from Raspberry Pi 4 Model B)", "board_length": 90}), &json!(null));

@@ -2,7 +2,7 @@
 //! specification in the same form (which is how it is stored in the design).
 
 use case_math::case::MOST_HOLES;
-use case_math::catalogue::{Addon, Board, Pins, BOARD_KEY, BOARD_TITLE, CUSTOM};
+use case_math::catalogue::{Addon, Board, Pins, BOARD_KEY, BOARD_TITLE, CUSTOM, NO_BOARD};
 use case_math::layout::{grow_choices, grow_from_name, grow_name, GROW_AUTOMATIC, GROW_KEY, GROW_TITLE};
 use case_math::field::{not_an_object, not_offered, BOARD_SCREW_KEY, BOARD_SCREW_TITLE, HOLES_KEY, HOLES_TITLE, HOLE_LIST_KEY, HOLE_LIST_TITLE};
 use case_math::opening::{Opening, Shape, Wall, ABOVE, ACROSS, HEIGHT, NO_VENTS, POSITION, ROUNDING, VENTS_KEY, VENTS_TITLE, WIDTH};
@@ -51,8 +51,13 @@ pub fn read_case_over(raw: &Value, stored: &CaseSpec) -> Result<CaseSpec, Refusa
     if let Some(given) = raw.get(HOLE_LIST_KEY).filter(|v| !v.is_null()) {
         spec.list = read_hole_list(given)?;
     }
+    spec.no_board = match raw.get(BOARD_KEY) {
+        None | Some(Value::Null) => stored.no_board,
+        Some(given) => given.as_str() == Some(NO_BOARD),
+    };
     (spec.board, spec.from) = match raw.get(BOARD_KEY) {
         None | Some(Value::Null) => (stored.board, stored.from),
+        Some(Value::String(text)) if text == NO_BOARD => (None, None),
         Some(Value::String(text)) if text == CUSTOM => (None, None),
         Some(Value::String(text)) if Board::find_from(text).is_some() => (None, Board::find_from(text)),
         Some(given) => (

@@ -44,9 +44,10 @@
             "board": {
               "type": "string",
               "title": "Board",
-              "description": "A board from the catalogue fills in its outline, holes and thickness (where its maker gives one) and adds an opening for each of its connectors, with room for the plug; how good its numbers are is in brackets: complete (every number from the maker), size and holes (connector sizes partly typical), typical (no maker's drawing). Custom (from a board): its fields to start from, then yours to change, with no ready-made openings (Add Opening offers its connectors). Custom: every field is yours.",
+              "description": "A board from the catalogue fills in its outline, holes and thickness (where its maker gives one) and adds an opening for each of its connectors, with room for the plug; how good its numbers are is in brackets: complete (every number from the maker), size and holes (connector sizes partly typical), typical (no maker's drawing). Custom (from a board): its fields to start from, then yours to change, with no ready-made openings (Add Opening offers its connectors). Custom: every field is yours. No board (inside size only): the board's length and width are the inside's; corner columns hold the cover, with no standoffs, ledges or clearance.",
               "enum": [
                 "Custom",
+                "No board (inside size only)",
                 "Raspberry Pi 4 Model B (complete)",
                 "Custom (from Raspberry Pi 4 Model B)",
                 "Raspberry Pi 5 (complete)",

@@ -231,7 +231,7 @@ fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
         ));
     }
     let mut reply = case_reply(&id, &built, &spec, &openings, &plan, notes);
-    if spec.board.is_some() || spec.from.is_some() {
+    if spec.board.is_some() || spec.from.is_some() || spec.no_board {
         reply["board"] = json!(spec.board_choice());
     }
     Ok(reply)

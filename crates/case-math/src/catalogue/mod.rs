@@ -261,6 +261,9 @@ pub fn connector_choices() -> Vec<&'static str> {
     std::iter::once(OWN).chain(names).collect()
 }
 
+/// The board choice for a case with no board: an inside size only.
+pub const NO_BOARD: &str = "No board (inside size only)";
+
 /// The board choice that leaves every field free.
 pub const CUSTOM: &str = "Custom";
 pub const BOARD_KEY: &str = "board";
@@ -295,13 +298,13 @@ impl Board {
 
     /// Every choice of the dialog, Custom first, each board followed by its "Custom (from ...)".
     pub fn choices() -> Vec<String> {
-        std::iter::once(CUSTOM.to_string()).chain(BOARDS.iter().flat_map(|b| [b.choice(), b.custom_from()])).collect()
+        [CUSTOM.to_string(), NO_BOARD.to_string()].into_iter().chain(BOARDS.iter().flat_map(|b| [b.choice(), b.custom_from()])).collect()
     }
 
     /// The choices the dialog shows: Custom, the boards, and only the "Custom (from ...)" of the
     /// board chosen (`from`), when one is.
     pub fn choices_shown(from: Option<&Board>) -> Vec<String> {
-        let mut shown = vec![CUSTOM.to_string()];
+        let mut shown = vec![CUSTOM.to_string(), NO_BOARD.to_string()];
         for b in BOARDS {
             shown.push(b.choice());
             if from.is_some_and(|f| f.id == b.id) {
