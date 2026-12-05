@@ -1,5 +1,5 @@
 {
-  "description": "Edit Case from the Raspberry Pi 4 to Custom (from Arduino Nano Every): the dialog hook of a board on pressers tried every Grow at with the ways of holding the cover worked out again each time, over its 10 million fuel (the ninth review, solidcraft-cli 0.55.0). Its hook is in `just hook-check` as `edit-to-custom-from-nano-every-hook`; this run needs more than hook-check's fuel. Since 0.1.1 SolidCraft takes the dialog hook's defaults for the fields a script leaves out: Edit Case's hook gives the case's own board screw, M2.5, where the run took M2 from the board before; the corner columns' screws and the growth they need are M2.5's (as the dialog shows).",
+  "description": "Edit Case from the Raspberry Pi 4 to Custom (from Arduino Nano Every): the dialog hook of a board on pressers tried every Grow at with the ways of holding the cover worked out again each time, over its 10 million fuel (the ninth review, solidcraft-cli 0.55.0). Its hook is in `just hook-check` as `edit-to-custom-from-nano-every-hook`; this run needs more than hook-check's fuel.",
   "entry": "edit",
   "design": "catalogue-pi4-plain.sc",
   "params": {
@@ -12,12 +12,12 @@
         "base": "c1 Base",
         "board_corner": {
           "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
-          "x": 8.95,
+          "x": 8.5,
           "y": 3.0,
           "z": 7.0
         },
         "case": "c1",
-        "component": "c1 Case 61.08 x 23.78 x 28.6",
+        "component": "c1 Case 60.18 x 23.78 x 28.6",
         "cover": "c1 Cover",
         "holes": [
           {
@@ -48,14 +48,14 @@
         "notes": [
           "The case's board is now Custom (from Arduino Nano Every). Openings 1, 2, 3, 4, 5, 6, 7 and 8 (the old board's connectors) are gone.",
           "The board's holes are under 2 mm: each standoff carries a locating pin 1.45 mm thick instead of a screw.",
-          "The cover is held by columns in the case's front left and back right corners, with M2.5 screws from below through the base's corners, since the board's holes give no two columns 21.59 mm or more apart along it. For them, the case is 5.95 mm larger at the Left wall and 5.95 mm larger at the Right wall.",
-          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 6.66 and 12.88 mm across and on the Right wall at 4.9 and 11.12 mm across from the board's corner.",
-          "Pressers and ledges were moved from their places (3.5 mm from the board's corners on the end walls) to keep clear of openings, columns or standoffs: 6.66 mm on the Left wall, 12.88 mm on the Left wall, 4.9 mm on the Right wall and 11.12 mm on the Right wall.",
+          "The cover is held by columns in the case's front left and back right corners, with M2 screws from below through the base's corners, since the board's holes give no two columns 21.59 mm or more apart along it. For them, the case is 5.5 mm larger at the Left wall and 5.5 mm larger at the Right wall.",
+          "The board is held by fewer than two screws: it rests on 4 ledges and is held down by 4 pressers that come to 0.2 mm above it, on the Left wall at 6.21 and 12.88 mm across and on the Right wall at 4.9 and 11.57 mm across from the board's corner.",
+          "Pressers and ledges were moved from their places (3.5 mm from the board's corners on the end walls) to keep clear of openings, columns or standoffs: 6.21 mm on the Left wall, 12.88 mm on the Left wall, 4.9 mm on the Right wall and 11.57 mm on the Right wall.",
           "Custom (from Arduino Nano Every): the board's fields are yours, and the case has no ready-made openings, header rows or parts of the Arduino Nano Every; Add Opening offers its connectors by name, placed as on the Arduino Nano Every."
         ],
         "outside": {
           "height": 28.6,
-          "length": 61.08,
+          "length": 60.18,
           "width": 23.78
         },
         "position": {
@@ -63,8 +63,8 @@
           "y": 0.0
         },
         "volume_mm3": {
-          "base": 6527.241506,
-          "cover": 11046.982994
+          "base": 6392.905962,
+          "cover": 10742.185672
         }
       }
     },
@@ -74,15 +74,15 @@
         {
           "name": "c1 Base",
           "closed": true,
-          "volume_mm3": 6527.241506,
+          "volume_mm3": 6392.905962,
           "bbox": {
             "min": [
               0.0,
               0.0,
-              -2.6436242623258832e-14
+              -1.6744347256641704e-15
             ],
             "max": [
-              61.08,
+              60.18,
               23.78,
               10.099999999999998
             ]
@@ -91,7 +91,7 @@
         {
           "name": "c1 Cover",
           "closed": true,
-          "volume_mm3": 11046.982994,
+          "volume_mm3": 10742.185672,
           "bbox": {
             "min": [
               0.0,
@@ -99,7 +99,7 @@
               8.6
             ],
             "max": [
-              61.08,
+              60.18,
               23.78,
               28.6
             ]

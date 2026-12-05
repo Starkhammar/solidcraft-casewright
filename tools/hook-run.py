@@ -25,6 +25,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS = os.path.join(ROOT, "casewright", "tests")
 PI4 = "Raspberry Pi 4 Model B (complete)"
+S2 = "Custom (from LOLIN S2 mini)"
 OUTSIDE = "is outside the dialog hook's available choices"
 # what SolidCraft says when it throws a hook's reply away, or refuses an input
 BAD = ["hook reply ignored", "invalid input"]
@@ -44,6 +45,17 @@ CASES = [
     # Add Opening on that case: every connector of the Pi 4 is open, so my own only
     ("opening-pi4-connector-open", "opening", {"case": "c1", "connector": "micro-HDMI 0"}, "catalogue-pi4-plain.sc",
      {"refused": f"`connector` {OUTSIDE}"}),
+    # Custom (from a board): the hook gives the board screw its holes pass (the LOLIN S2 mini's
+    # 2 mm holes: M2), in Create Case and in Edit Case from a Pi 4 case with M2.5; 0.1.1 at first
+    # gave nothing there, so the schema's M2.5 (Create) or the case's (Edit) was refused for them
+    ("create-custom-from-s2-mini", "create", {"board": S2}, None,
+     {"note": "with M2 screws from below", "result": {"component": "c1 Case 45.8 x 31.4 x 26.6"}}),
+    ("create-custom-from-s2-mini-screw-m2.5", "create", {"board": S2, "board_screw": "M2.5"}, None,
+     {"refused": f"`board_screw` {OUTSIDE}"}),
+    ("edit-pi4-to-custom-from-s2-mini", "edit", {"case": "c1", "board": S2}, "catalogue-pi4-plain.sc",
+     {"note": "with M2 screws from below", "result": {"case": "c1"}}),
+    ("edit-pi4-to-custom-from-pico", "edit", {"case": "c1", "board": "Custom (from Raspberry Pi Pico, Pico W, Pico 2)"}, "catalogue-pi4-plain.sc",
+     {"note": "with M2 screws from below", "result": {"component": "c1 Case 68 x 27 x 28"}}),
     # a case started from the Pi 4 has none open: offered, and made
     ("opening-custom-from-pi4-connector", "opening", {"case": "c1", "connector": "micro-HDMI 0"}, "custom-from-pi4.sc",
      {"result": {"opening": 1, "openings": [{"above": -2.5, "height": 8.0, "made": "notch in base and cover", "number": 1, "position": 26.0,

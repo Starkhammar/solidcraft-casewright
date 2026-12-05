@@ -1,0 +1,14 @@
+{
+  "description": "Create Case for a Pico at clearance 0.68 with headers none: the tenth review found its hook over 10 million fuel with vents Right or Left; the tenth review's sweep of the hook's work (budget_sweep in dialog.rs) found it among the dearest. At clearance 0.68 the Pico's holes are too near its ends for M2 screws without headers (0.85 is the least), so the hook does not offer headers none (its hint: \"Not offered: none: Hole 1 along 2 mm is too small for M2 screws on the board's 51 mm length\"); since 0.1.1 SolidCraft takes that reply and refuses the script's run itself, before the plugin runs. The hook, whose fuel this case pins in `just hook-check`, still runs in full.",
+  "entry": "create",
+  "params": {
+    "board": "Raspberry Pi Pico, Pico W, Pico 2 (complete)",
+    "clearance": 0.68,
+    "headers": "none",
+    "vents": "none"
+  },
+  "expect": {
+    "error": "invalid_input",
+    "message": "`headers` is outside the dialog hook's available choices"
+  }
+}

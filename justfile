@@ -48,7 +48,7 @@ hook-check: build
     mkdir -p $pkg/tests
     cp casewright/casewright.wasm $pkg/
     jq -c '.runtime.limits.fuel = 6666666' casewright/plugin.json > $pkg/plugin.json
-    for case in mega-2560 catalogue-pi4-hat edit-own-feature-refused own-feature-refused pi4-remove-opening opening-no-holes-clearance-10 opening-narrow-no-holes-clearance-10 custom-from-pi4-connector edit-no-board-to-pi4 edit-to-custom-from-pico-hook edit-to-custom-from-nano-every-hook edit-to-nano-every-hook hook-feather-fan-extra-room-vents-left hook-pico-clearance-0.68 hook-nano-33-ble-vents-front hook-nano-every-vents-left hook-nano-33-iot-fan-extra-room edit-to-due-hook hook-campaign-custom-nine-openings hook-campaign-custom-vents-back manual-close-with-no-page; do
+    for case in mega-2560 catalogue-pi4-hat edit-own-feature-refused own-feature-refused pi4-remove-opening opening-no-holes-clearance-10 opening-narrow-no-holes-clearance-10 custom-from-pi4-connector edit-no-board-to-pi4 edit-to-custom-from-pico-hook edit-to-custom-from-nano-every-hook edit-to-nano-every-hook hook-feather-fan-extra-room-vents-left hook-pico-clearance-0.68-headers-none-not-offered hook-nano-33-ble-vents-front hook-nano-every-vents-left hook-nano-33-iot-fan-extra-room edit-to-due-hook hook-campaign-custom-nine-openings hook-campaign-custom-vents-back manual-close-with-no-page; do
         cp casewright/tests/$case.json $pkg/tests/
         design=$(jq -r '.design // empty' casewright/tests/$case.json)
         if [ -n "$design" ]; then cp casewright/tests/$design $pkg/tests/; fi

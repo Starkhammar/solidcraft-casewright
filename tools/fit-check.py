@@ -402,7 +402,6 @@ def check_board(name, params, steps, connectors, approved, model=None):
         listed = next(c for c in results[-1]["result"]["cases"] if c["case"] == "c1")["board_corner"]
     except (ValueError, KeyError, IndexError, TypeError, StopIteration):
         return name, [f"the run failed: {(out.stdout + out.stderr)[-400:]}"], ""
-    x, y, z = board_frame(params)
     at = dict(listed)
     reply = dict(reply, board_corner=at)
     x, y, z = at["x"], at["y"], at["z"] + params.get("board_thickness", 1.6)

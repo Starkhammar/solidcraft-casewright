@@ -373,6 +373,12 @@ fn live_line(reply: &mut Map<String, Value>, spec: &CaseSpec, openings: &[case_m
     result
 }
 
+/// The hint of Board screw narrowed to `fit`: the others too large for holes of `diameter`.
+fn too_large(fit: &[Screw], diameter: f64) -> String {
+    let left: Vec<&str> = Screw::ALL.iter().filter(|s| !fit.contains(s)).map(Screw::name).collect();
+    format!("{} too large for the board's {} mm holes.", left.join(" and ") + if left.len() == 1 { " is" } else { " are" }, shown(diameter))
+}
+
 fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings: &[case_math::Opening], edit: bool) {
     // no board: the board's size is the inside's; what belongs to a board is greyed
     if asked.no_board {
@@ -401,6 +407,39 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
             spec.screw = b.screw();
             spec.sizes = None;
         }
+    }
+    // Custom (from a board): the screw shown if the board's holes pass it, else the board's own,
+    // as Edit Case's run takes it (`params::from_screw`); narrowed to those the holes as they are
+    // now pass (holes the person made another size: the screw shown if they pass it, else the
+    // largest that does). Given as the field's default: SolidCraft takes it for a screw a script leaves out
+    // and for the dialog's field the person has not changed (0.1.1 at first gave none, so the
+    // schema's M2.5 in Create Case, or the case's own in Edit Case, was refused for the LOLIN S2
+    // mini's 2 mm holes, or kept for the Pico's)
+    let from_screws = match (spec.board, spec.from) {
+        (None, Some(f)) => {
+            let fit = spec.screws_that_fit();
+            // holes of the board's own size: its rule; holes the person changed: what they pass
+            let own_holes = (spec.hole_diameter() - f.hole_diameter).abs() < 0.005;
+            let mut screw = if own_holes { crate::params::from_screw(f, spec.screw) } else { spec.screw };
+            if !fit.contains(&screw) {
+                screw = *fit.last().unwrap_or(&screw);
+            }
+            if screw != spec.screw {
+                spec.screw = screw;
+                spec.sizes = None;
+            }
+            Some(fit)
+        }
+        _ => None,
+    };
+    if let Some(fit) = from_screws {
+        let mut field = json!({"default": spec.screw.name()});
+        if !fit.is_empty() && fit.len() < Screw::ALL.len() {
+            let names: Vec<&str> = fit.iter().map(Screw::name).collect();
+            field["choices"] = json!(names);
+            field["hint"] = json!(too_large(&fit, spec.hole_diameter()));
+        }
+        patch(reply, BOARD_SCREW_KEY, field);
     }
     let needed = spec.board_applied().standoff_needed();
     if spec.standoff_height() < needed {
@@ -437,9 +476,8 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
         let fit = b.screws_that_fit();
         if !b.holes.is_empty() && !applied.pins() && fit.len() < Screw::ALL.len() && !fit.is_empty() {
             let names: Vec<&str> = fit.iter().map(Screw::name).collect();
-            let left: Vec<&str> = Screw::ALL.iter().filter(|s| !fit.contains(s)).map(Screw::name).collect();
             let default = if fit.contains(&spec.screw) { spec.screw } else { b.screw() };
-            let mut screw = json!({"choices": names, "hint": format!("{} too large for the board's {} mm holes.", left.join(" and ") + if left.len() == 1 { " is" } else { " are" }, shown(b.hole_diameter))});
+            let mut screw = json!({"choices": names, "hint": too_large(&fit, b.hole_diameter)});
             if !edit || !fit.contains(&spec.screw) {
                 screw["default"] = json!(default.name());
             }
@@ -672,6 +710,42 @@ mod tests {
         assert_eq!(reply["addon_spacing"]["default"], 11.0);
         assert_eq!(reply["board_length"]["enabled"], false);
         assert_eq!(reply[LINE_CREATE]["hint"], "Outside 91 x 62 x 28.6 mm; screws: 4 M2.5 countersunk screws from below, 22 or 25 mm.");
+    }
+
+    /// Custom (from a board): the screw shown if the board's holes pass it, else the board's own,
+    /// as the field's default, which SolidCraft takes for a screw a script leaves out (the review
+    /// of 0.1.1: the schema's M2.5, or a Pi 4 case's in Edit Case, was refused for the LOLIN S2
+    /// mini's 2 mm holes, and kept for the Pico's 2.1 mm ones, the case 0.9 mm longer).
+    #[test]
+    fn custom_from_a_board_gets_a_screw_its_holes_pass() {
+        let s2 = "Custom (from LOLIN S2 mini)";
+        // Create Case: as SolidCraft fills in the schema's default, and with it left out
+        for values in [json!({"board": s2, "board_screw": "M2.5"}), json!({"board": s2})] {
+            let reply = update_fields("create", &values, &json!(null));
+            check_reply("create", &reply);
+            assert_eq!(reply["board_screw"], json!({"default": "M2", "choices": ["M2"], "hint": "M2.5 and M3 are too large for the board's 2 mm holes."}), "{values}");
+            assert!(reply[LINE_CREATE]["hint"].as_str().unwrap().starts_with("Outside 45.8 x 31.4 x 26.6 mm"), "{}", reply[LINE_CREATE]);
+        }
+        // a screw the holes pass is kept: the Pi 4's 2.7 mm holes, M2 asked
+        let reply = update_fields("create", &json!({"board": "Custom (from Raspberry Pi 4 Model B)", "board_screw": "M2"}), &json!(null));
+        assert_eq!(reply["board_screw"]["default"], "M2");
+        // holes the person made larger take larger screws
+        let reply = update_fields("create", &json!({"board": s2, "board_screw": "M3", "hole_diameter": 3.2}), &json!(null));
+        assert_eq!(reply["board_screw"], json!({"default": "M3"}));
+        // Edit Case from a Pi 4 case (M2.5): to the S2 mini, M2; the Pico's holes are left out
+        // for its headers and the Nano Every's take pins, so the board's own, M2, holds the
+        // cover's columns, and every screw is offered
+        let mut host = FakeHost::default();
+        crate::entries::execute(&mut host, "create", &json!({"board": "raspberry-pi-4b"})).unwrap();
+        let storage = storage(&mut host);
+        for (board, choices) in [(s2, Some(json!(["M2"]))), ("Custom (from Raspberry Pi Pico, Pico W, Pico 2)", None), ("Custom (from Arduino Nano Every)", None)] {
+            for values in [json!({"case": "c1", "board": board}), json!({"case": "c1", "board": board, "board_screw": "M2.5"})] {
+                let reply = update_fields("edit", &values, &storage);
+                check_reply("edit", &reply);
+                assert_eq!(reply["board_screw"]["default"], "M2", "{values}");
+                assert_eq!(reply["board_screw"].get("choices"), choices.as_ref(), "{values}");
+            }
+        }
     }
 
     /// Every field the hook narrows, in each entry with a hook, is one SolidCraft lets it narrow

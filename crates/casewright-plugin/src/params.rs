@@ -170,10 +170,23 @@ pub fn read_edit(raw: &Value, stored: &CaseSpec) -> Result<CaseSpec, Refusal> {
         let start = CaseSpec { board: Some(board), ..base }.board_applied();
         // and the screw its holes pass, as in Create Case (the ninth review: a script's Edit to
         // Custom (from LOLIN S2 mini) kept M2.5 and was refused for the board's 2 mm holes)
-        let screw = if board.screws_that_fit().contains(&stored.screw) { stored.screw } else { board.screw() };
-        base = CaseSpec { board: None, from: Some(board), screw, ..start };
+        let screw = from_screw(board, stored.screw);
+        // another screw takes the table's sizes
+        let sizes = if screw == stored.screw { stored.sizes } else { None };
+        base = CaseSpec { board: None, from: Some(board), screw, sizes, ..start };
     }
     read_case_over(raw, &base)
+}
+
+/// The board screw for "Custom (from <board>)": the one the case has (or the dialog shows) if the
+/// board's holes pass it, else the board's own. Edit Case's run and the dialog hook of Create
+/// Case and Edit Case (whose default a script's run takes for a screw it leaves out).
+pub fn from_screw(board: &Board, now: Screw) -> Screw {
+    if board.screws_that_fit().contains(&now) {
+        now
+    } else {
+        board.screw()
+    }
 }
 
 /// What Create Case starts from: the defaults, or for "Custom (from <board>)" the board's own

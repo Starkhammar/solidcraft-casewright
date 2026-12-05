@@ -686,6 +686,15 @@ impl CaseSpec {
         hundredths(self.hole_diameter()) < hundredths(PIN_BELOW)
     }
 
+    /// The board screws its holes as they are pass (the rule `settled` refuses by): all when
+    /// there are no holes or they take locating pins.
+    pub fn screws_that_fit(&self) -> Vec<Screw> {
+        if self.hole_points().is_empty() || self.pins() {
+            return Screw::ALL.to_vec();
+        }
+        Screw::ALL.into_iter().filter(|s| hundredths(s.nominal()) <= hundredths(self.hole_diameter())).collect()
+    }
+
     pub fn pin_diameter(&self) -> f64 {
         self.hole_diameter() - PIN_PLAY
     }

@@ -1,0 +1,80 @@
+{
+  "description": "Create Case with Custom (from LOLIN S2 mini), the screw left out: the dialog hook gives the screw the board's 2 mm holes pass, M2, as Board screw's default, which SolidCraft fills in. 0.1.1 at first gave none there, so the schema's M2.5 reached the run and was refused for the holes (as for the D1 mini V4 and the MKR WiFi 1010); 0.1.0 built every Custom (from <board>).",
+  "entry": "create",
+  "params": {
+    "board": "Custom (from LOLIN S2 mini)"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "board": "Custom (from LOLIN S2 mini)",
+        "board_corner": {
+          "frame": "the case's own: from the design's origin as made at Position X, Y, before any move of its component",
+          "x": 8.5,
+          "y": 3.0,
+          "z": 7.0
+        },
+        "case": "c1",
+        "component": "c1 Case 45.8 x 31.4 x 26.6",
+        "cover": "c1 Cover",
+        "notes": [
+          "Custom (from LOLIN S2 mini): the board's fields are yours, and the case has no ready-made openings, header rows or parts of the LOLIN S2 mini; Add Opening offers its connectors by name, placed as on the LOLIN S2 mini.",
+          "The cover is held by a column in the case's front left corner, with M2 screws from below through the base's corners, since the board's holes give no two columns 17.15 mm or more apart along it. For it, the case is 5.5 mm larger at the Left wall."
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 45.8,
+          "width": 31.4
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 5465.834439,
+          "cover": 8366.545452
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 5465.834439,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -1.3395477805313379e-14
+            ],
+            "max": [
+              45.8,
+              31.4,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 8366.545452,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              45.8,
+              31.4,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
