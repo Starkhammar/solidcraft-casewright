@@ -8,7 +8,7 @@ use crate::store::{Store, StoredCase};
 use case_math::field::{POS_X, POS_Y};
 use case_math::opening::{Opening, Plan};
 use case_math::place::{free_place, Footprint, BETWEEN};
-use case_math::{CaseSpec, Refusal, Wall};
+use case_math::{CaseSpec, Fix, Refusal, Wall};
 use serde_json::{json, Value};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -85,8 +85,24 @@ fn body_names(list: &Value) -> Vec<String> {
         .collect()
 }
 
+/// How the board's holes are held, for a reply and the list: each hole with its place and how.
+fn holes_reply(spec: &CaseSpec) -> Value {
+    spec.holes()
+        .iter()
+        .map(|h| {
+            let how = match h.fix {
+                Fix::Column(_) => "screw from below into a column",
+                Fix::FromAbove => "screw from above into the standoff",
+                Fix::Pin => "locating pin",
+            };
+            json!({"hole": h.number, "along": tidy(h.x), "across": tidy(h.y), "held_by": how})
+        })
+        .collect()
+}
+
 /// What an entry replies about a case as it now is.
 fn case_reply(id: &str, built: &Built, spec: &CaseSpec, openings: &[Opening], plan: &Plan, mut notes: Vec<String>) -> Value {
+    notes.extend(spec.layout_notes());
     notes.extend(plan.notes.iter().cloned());
     let mut reply = json!({
         "case": id,
@@ -99,6 +115,9 @@ fn case_reply(id: &str, built: &Built, spec: &CaseSpec, openings: &[Opening], pl
     });
     if !openings.is_empty() {
         reply["openings"] = openings_reply(openings, plan);
+    }
+    if spec.holes().iter().any(|h| !matches!(h.fix, Fix::Column(_))) {
+        reply["holes"] = holes_reply(spec);
     }
     if !plan.merged.is_empty() {
         reply["merged"] = plan.merged.iter().map(|(wall, numbers)| json!({"wall": wall.name(), "openings": numbers})).collect();
@@ -128,6 +147,8 @@ fn openings_reply(openings: &[Opening], plan: &Plan) -> Value {
 /// SolidCraft refuses ends the run and cannot be caught.
 fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     let asked = read_case(raw)?.settled()?;
+    // laid out before anything is built (its size with any corner columns)
+    let asked = asked.layout(&[])?.0;
     let mut store = Store::load(host)?;
     // An id whose body names other bodies have (the person's own, or a case's bodies renamed)
     // is passed over: a case's bodies are known by their names.
@@ -166,8 +187,7 @@ fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
             .into());
         }
     }
-    let spec = asked.with(&POS_X, place.x0);
-    let plan = Plan::default();
+    let (spec, plan) = asked.with(&POS_X, place.x0).layout(&[])?;
     let built = build::case(host, &id, &spec, &plan, &Design { list: &list })?;
     store.put(&id, &stored(&built, spec, Vec::new(), 1));
     store.save(host)?;
@@ -299,7 +319,7 @@ fn edit(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     let mut store = Store::load(host)?;
     let (id, old, _) = find_case(&store, raw)?;
     let spec = read_case_over(raw, &old.spec)?.settled()?;
-    let plan = spec.openings_plan(&old.openings).map_err(|r| edit_refusal(&r, &old.openings))?;
+    let (spec, plan) = spec.layout(&old.openings).map_err(|r| edit_refusal(&r, &old.openings))?;
     let list = host.run("component.list", json!({}))?;
     let mut reply = rebuild_and_store(host, &mut store, &id, &old, spec, old.openings.clone(), old.next_opening, &plan, raw, &list)?;
     // an edited case stays where it is; one that now reaches into another is told
@@ -377,12 +397,12 @@ fn opening(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     let new = read_opening(raw, old.next_opening, wall)?.settled()?;
     let mut openings = old.openings.clone();
     openings.push(new);
-    let plan = old.spec.openings_plan(&openings)?;
+    let (spec, plan) = old.spec.layout(&openings)?;
     let list = match listed {
         Some(list) => list,
         None => host.run("component.list", json!({}))?,
     };
-    let mut reply = rebuild_and_store(host, &mut store, &id, &old, old.spec, openings, old.next_opening + 1, &plan, raw, &list)?;
+    let mut reply = rebuild_and_store(host, &mut store, &id, &old, spec, openings, old.next_opening + 1, &plan, raw, &list)?;
     reply["opening"] = json!(new.number);
     Ok(reply)
 }
@@ -405,9 +425,9 @@ fn remove_opening(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError>
         })?,
     };
     let openings: Vec<Opening> = old.openings.iter().filter(|o| u64::from(o.number) != number).copied().collect();
-    let plan = old.spec.openings_plan(&openings)?;
+    let (spec, plan) = old.spec.layout(&openings)?;
     let list = host.run("component.list", json!({}))?;
-    let mut reply = rebuild_and_store(host, &mut store, &id, &old, old.spec, openings, old.next_opening, &plan, raw, &list)?;
+    let mut reply = rebuild_and_store(host, &mut store, &id, &old, spec, openings, old.next_opening, &plan, raw, &list)?;
     reply["removed"] = json!(number);
     Ok(reply)
 }
@@ -420,12 +440,12 @@ fn list(host: &mut dyn Host) -> Result<Value, EntryError> {
     for id in store.ids() {
         match store.case(&id) {
             Ok(Some(case)) => {
-                let spec = &case.spec;
                 // how each opening comes out; if the stored openings no longer fit, why
-                let (plan, refusal) = match spec.openings_plan(&case.openings) {
-                    Ok(plan) => (plan, None),
-                    Err(refusal) => (Plan::default(), Some(refusal.message)),
+                let (spec, plan, refusal) = match case.spec.layout(&case.openings) {
+                    Ok((spec, plan)) => (spec, plan, None),
+                    Err(refusal) => (case.spec, Plan::default(), Some(refusal.message)),
                 };
+                let spec = &spec;
                 let mut item = json!({
                     "case": id,
                     "component": case.component,
@@ -439,8 +459,13 @@ fn list(host: &mut dyn Host) -> Result<Value, EntryError> {
                 if !plan.merged.is_empty() {
                     item["merged"] = plan.merged.iter().map(|(wall, numbers)| json!({"wall": wall.name(), "openings": numbers})).collect();
                 }
-                if !plan.notes.is_empty() {
-                    item["notes"] = json!(plan.notes);
+                let mut notes = spec.layout_notes();
+                notes.extend(plan.notes.iter().cloned());
+                if !notes.is_empty() {
+                    item["notes"] = json!(notes);
+                }
+                if spec.holes().iter().any(|h| !matches!(h.fix, Fix::Column(_))) {
+                    item["holes"] = holes_reply(spec);
                 }
                 if let Some(message) = refusal {
                     item["error"] = json!(format!("The openings no longer fit as stored: {message}"));
@@ -492,7 +517,7 @@ mod tests {
         assert_eq!(stored["spec"]["wall"], 2.5);
         assert_eq!(stored["spec"]["board_screw"], "M3");
         assert_eq!(stored["spec"]["board_length"], 85.0);
-        assert_eq!(stored["spec"].as_object().unwrap().len(), 18);
+        assert_eq!(stored["spec"].as_object().unwrap().len(), case_math::FIELDS.len() + 3);
         assert_eq!(
             (&stored["component"], &stored["base"], &stored["cover"]),
             (&json!("c1 Case 92 x 63 x 26.6"), &json!("c1 Base"), &json!("c1 Cover"))

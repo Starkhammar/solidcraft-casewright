@@ -92,7 +92,17 @@ impl Store {
     /// Where the stored cases stand, by id. A record this version cannot read is passed over.
     pub fn footprints(&self) -> Vec<(String, Footprint)> {
         let Some(cases) = self.cases() else { return Vec::new() };
-        cases.iter().filter_map(|(id, record)| Some((id.clone(), read_case(record.get("spec")?).ok()?.footprint()))).collect()
+        cases
+            .iter()
+            .filter_map(|(id, record)| {
+                let spec = read_case(record.get("spec")?).ok()?;
+                // as built: with the corner columns and growth its openings gave it
+                let openings: Vec<Opening> =
+                    record.get("openings").and_then(Value::as_array).map(|l| l.iter().filter_map(stored_opening).collect()).unwrap_or_default();
+                let spec = spec.arranged(&openings).unwrap_or(spec);
+                Some((id.clone(), spec.footprint()))
+            })
+            .collect()
     }
 
     /// The ids of the stored cases, in the order they were made.
@@ -135,6 +145,10 @@ impl Store {
                 .and_then(|items| items.iter().map(stored_opening).collect::<Option<Vec<_>>>())
                 .ok_or_else(|| unreadable("its openings"))?,
         };
+        // laid out as it was built: the corner columns, growth and pressers its openings gave it
+        if let Ok(laid) = spec.arranged(&openings) {
+            spec = laid;
+        }
         let after_last = openings.iter().map(|o| o.number + 1).max().unwrap_or(1);
         let next_opening = record.get("next_opening").and_then(Value::as_u64).map_or(after_last, |n| (n as u32).max(after_last));
         let features = match record.get("features") {

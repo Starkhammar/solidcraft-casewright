@@ -8,9 +8,9 @@ use crate::entries::EntryError;
 use crate::host::{Host, HostError};
 use crate::placement::Design;
 use crate::store::StoredCase;
-use case_math::case::{GROOVE_DEPTH, LIP_HEIGHT};
+use case_math::case::{Column, GROOVE_DEPTH, LEFT, LIP_HEIGHT};
 use case_math::opening::{Part, Plan, Tool};
-use case_math::{CaseSpec, Refusal};
+use case_math::{CaseSpec, Fix, Rect, Refusal};
 use serde_json::{json, Value};
 
 /// The commands the plugin runs, which is the manifest's `runtime.commands` (pinned by
@@ -166,16 +166,20 @@ fn rim_point(spec: &CaseSpec) -> Value {
     json!([(place.x0 + place.x1) / 2.0, place.y0 + spec.wall() / 2.0, spec.split()])
 }
 
-/// The four mounting holes in the world, in the order of `CaseSpec::corners`.
-fn holes(spec: &CaseSpec) -> [(f64, f64); 4] {
-    let (x, y) = spec.first_hole();
-    let (dx, dy) = (spec.hole_spacing_along(), spec.hole_spacing_across());
-    [(x, y), (x + dx, y), (x, y + dy), (x + dx, y + dy)]
+fn box_join(host: &mut dyn Host, body: &str, r: &Rect, z0: f64, z1: f64, name: String) -> Result<Value, HostError> {
+    host.run(
+        "solid.box",
+        json!({
+            "corner": point(r.x0, r.y0, z0), "length": mm(r.x1 - r.x0), "width": mm(r.y1 - r.y0),
+            "height": mm(z1 - z0), "operation": "join", "targets": [body], "name": name
+        }),
+    )
 }
 
 /// The base: floor, a rim up to the board's top surface with the lip on it, a standoff under
-/// each mounting hole, and through floor and standoff a hole for the screw, countersunk
-/// underneath.
+/// each mounting hole (with a locating pin on it for holes under 2 mm), a pillar under each
+/// corner column, a ledge under each presser; through floor and standoff a hole for the screw
+/// from below, countersunk underneath, or a pilot hole for a screw from above.
 fn base(host: &mut dyn Host, id: &str, spec: &CaseSpec) -> Result<String, HostError> {
     let part = base_name(id);
     let screw = spec.screw_sizes();
@@ -187,33 +191,85 @@ fn base(host: &mut dyn Host, id: &str, spec: &CaseSpec) -> Result<String, HostEr
             "body": body, "name": format!("{part} Lip")
         }),
     )?;
-    for (n, (x, y)) in holes(spec).into_iter().enumerate() {
-        let n = n + 1;
+    let holes = spec.holes();
+    let standoff_top = spec.floor() + spec.standoff_height();
+    for hole in &holes {
+        let (x, y) = spec.hole_centre(hole);
+        let n = hole.number;
         host.run(
             "solid.cylinder",
             json!({
-                "base": point(x, y, spec.floor()), "diameter": mm(screw.standoff), "height": mm(spec.standoff_height()),
+                "base": point(x, y, spec.floor()), "diameter": mm(spec.standoff_diameter()), "height": mm(spec.standoff_height()),
                 "operation": "join", "targets": [body], "name": format!("{part} Standoff {n}")
             }),
         )?;
+        if hole.fix == Fix::Pin {
+            host.run(
+                "solid.cylinder",
+                json!({
+                    "base": point(x, y, standoff_top), "diameter": mm(spec.pin_diameter()), "height": mm(spec.board_thickness()),
+                    "operation": "join", "targets": [body], "name": format!("{part} Pin {n}")
+                }),
+            )?;
+        }
     }
-    // the holes after all the standoffs, so that no standoff fills a hole again
-    for (n, (x, y)) in holes(spec).into_iter().enumerate() {
-        let n = n + 1;
+    for (k, (_, rect)) in spec.pillar_rects().iter().enumerate() {
+        box_join(host, &body, rect, spec.floor(), spec.split(), format!("{part} Corner Pillar {}", k + 1))?;
+    }
+    for (k, (wall, u)) in spec.supports().into_iter().enumerate() {
+        let rect = spec.support_rect(wall, u, spec.support_reach_at(wall));
+        box_join(host, &body, &rect, spec.floor(), standoff_top, format!("{part} Ledge {}", k + 1))?;
+    }
+    // the holes after everything joined, so that nothing fills a hole again
+    for hole in &holes {
+        let (x, y) = spec.hole_centre(hole);
+        let n = hole.number;
+        match hole.fix {
+            Fix::Column(_) => host.run(
+                "solid.hole",
+                json!({
+                    "position": point(x, y, 0.0), "type": "countersink", "diameter": mm(screw.clearance), "cs_diameter": mm(screw.countersink),
+                    "cs_angle": "90 deg", "depth": mm(spec.floor() + spec.standoff_height()), "targets": [body], "name": format!("{part} Screw Hole {n}")
+                }),
+            )?,
+            Fix::FromAbove => host.run(
+                "solid.hole",
+                json!({
+                    "position": point(x, y, standoff_top), "diameter": mm(screw.pilot), "depth": mm(spec.standoff_pilot_depth()),
+                    "targets": [body], "name": format!("{part} Pilot Hole {n}")
+                }),
+            )?,
+            Fix::Pin => continue,
+        };
+    }
+    for (k, column) in spec.columns().iter().filter(|c| c.hole.is_none()).enumerate() {
+        let (x, y) = spec.column_centre(column);
         host.run(
             "solid.hole",
             json!({
                 "position": point(x, y, 0.0), "type": "countersink", "diameter": mm(screw.clearance), "cs_diameter": mm(screw.countersink),
-                "cs_angle": "90 deg", "depth": mm(spec.floor() + spec.standoff_height()), "targets": [body], "name": format!("{part} Screw Hole {n}")
+                "cs_angle": "90 deg", "depth": mm(spec.split()), "targets": [body], "name": format!("{part} Corner Screw Hole {}", k + 1)
             }),
         )?;
     }
     Ok(body)
 }
 
-/// The cover: four walls and the top, a groove for the base's lip, and over each mounting hole
-/// a screw column from the ceiling down to just above the board, held to the walls by a corner
-/// block or a web, with a pilot hole for the screw.
+/// A column's name: over hole `n`, or the `k`th in the case's corners.
+fn column_name(part: &str, what: &str, column: &Column, corner_number: &mut usize) -> String {
+    match column.hole {
+        Some(n) => format!("{part} {what} {n}"),
+        None => {
+            *corner_number += 1;
+            format!("{part} Corner {what} {corner_number}")
+        }
+    }
+}
+
+/// The cover: four walls and the top, a groove for the base's lip, a screw column over each
+/// hole a wall holds and in each corner that has one, from the ceiling down to just above the
+/// board, held to the walls by a corner block or a web, with a pilot hole for the screw; and the
+/// pressers, each a rib from the top and its wall down to just above the board.
 fn cover(host: &mut dyn Host, id: &str, spec: &CaseSpec) -> Result<String, HostError> {
     let part = cover_name(id);
     let screw = spec.screw_sizes();
@@ -226,35 +282,44 @@ fn cover(host: &mut dyn Host, id: &str, spec: &CaseSpec) -> Result<String, HostE
             "type": "groove", "side": "inside", "body": body, "name": format!("{part} Groove")
         }),
     )?;
-    for (n, (x, y)) in holes(spec).into_iter().enumerate() {
-        let n = n + 1;
+    let columns = spec.columns();
+    let mut corner_number = 0;
+    for column in &columns {
+        let (x, y) = spec.column_centre(column);
         host.run(
             "solid.cylinder",
             json!({
                 "base": point(x, y, spec.column_foot()), "diameter": mm(screw.column), "height": mm(spec.column_length()),
-                "operation": "join", "targets": [body], "name": format!("{part} Column {n}")
+                "operation": "join", "targets": [body], "name": column_name(&part, "Column", column, &mut corner_number)
             }),
         )?;
     }
     for (n, rect) in spec.hold_rects().into_iter().enumerate() {
-        let n = n + 1;
-        host.run(
-            "solid.box",
-            json!({
-                "corner": point(rect.x0, rect.y0, spec.web_bottom()), "length": mm(rect.x1 - rect.x0), "width": mm(rect.y1 - rect.y0),
-                "height": mm(spec.ceiling() - spec.web_bottom()), "operation": "join", "targets": [body], "name": format!("{part} Web {n}")
-            }),
-        )?;
+        box_join(host, &body, &rect, spec.web_bottom(), spec.ceiling(), format!("{part} Web {}", n + 1))?;
+    }
+    // a presser: the rib from a joint gap off the wall over the board, down to just above it,
+    // and a strip that joins it to the wall above the groove (beside the lip it keeps the gap)
+    let gap = spec.joint_gap();
+    for (k, (wall, u)) in spec.supports().into_iter().enumerate() {
+        let rect = spec.support_rect(wall, u, spec.support_reach_at(wall));
+        let (rib, strip) = if wall == LEFT {
+            (Rect { x0: rect.x0 + gap, ..rect }, Rect { x1: rect.x0 + gap, ..rect })
+        } else {
+            (Rect { x1: rect.x1 - gap, ..rect }, Rect { x0: rect.x1 - gap, ..rect })
+        };
+        box_join(host, &body, &rib, spec.column_foot(), spec.ceiling(), format!("{part} Presser {}", k + 1))?;
+        box_join(host, &body, &strip, spec.web_bottom(), spec.ceiling(), format!("{part} Presser {} Strip", k + 1))?;
     }
     // the pilot holes last: a web joined after its column's hole fills part of the hole again
     // (seen in a build: the cover came out a quarter of a pilot hole heavier at each block)
-    for (n, (x, y)) in holes(spec).into_iter().enumerate() {
-        let n = n + 1;
+    let mut corner_number = 0;
+    for column in &columns {
+        let (x, y) = spec.column_centre(column);
         host.run(
             "solid.hole",
             json!({
                 "position": point(x, y, spec.column_foot()), "diameter": mm(screw.pilot), "depth": mm(spec.pilot_depth()),
-                "targets": [body], "name": format!("{part} Pilot Hole {n}")
+                "targets": [body], "name": column_name(&part, "Pilot Hole", column, &mut corner_number)
             }),
         )?;
     }
@@ -307,7 +372,7 @@ fn bodies(host: &mut dyn Host, id: &str, spec: &CaseSpec, plan: &Plan) -> Result
     let cover = cover(&mut noting, id, spec)?;
     openings(&mut noting, id, spec, plan, &base, &cover)?;
     let Noting { host, features } = noting;
-    let (mx, my) = spec.pattern_middle();
+    let (mx, my) = spec.under_front_wall();
     host.run("body.print_face", json!({"body": base, "point": [mx, my, 0.0]}))?;
     // on the top above the front wall, where no opening in the top can be
     let place = spec.footprint();
@@ -661,7 +726,7 @@ mod tests {
         let host = built(CaseSpec::default());
         assert_eq!(
             host.all("body.print_face"),
-            [&json!({"body": "c1 Base", "point": [35.5, 31.0, 0.0]}), &json!({"body": "c1 Cover", "point": [45.5, 1.0, 26.6]})]
+            [&json!({"body": "c1 Base", "point": [45.5, 1.0, 0.0]}), &json!({"body": "c1 Cover", "point": [45.5, 1.0, 26.6]})]
         );
         assert_eq!(host.print_faces, ["c1 Base", "c1 Cover"]);
     }

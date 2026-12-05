@@ -1,11 +1,98 @@
 {
-  "description": "The near row is within reach of its wall, the far row 23.5 from its own: the spacing is what to change, and the message says what fits.",
+  "description": "The near row is within reach of its wall, the far row 23.5 from its own: the far holes are held by short screws from above into their standoffs, no column over them; the near row holds the cover.",
   "entry": "create",
   "params": {
     "hole_spacing_across": 30
   },
   "expect": {
-    "error": "invalid_input",
-    "message": "Hole spacing across the width 30 mm is too small for the far screw columns to be held by a wall (at most 10 mm from its inside): use 43.5 to 50.5 mm."
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 26.6",
+        "cover": "c1 Cover",
+        "holes": [
+          {
+            "across": 3.5,
+            "along": 3.5,
+            "held_by": "screw from below into a column",
+            "hole": 1
+          },
+          {
+            "across": 3.5,
+            "along": 61.5,
+            "held_by": "screw from below into a column",
+            "hole": 2
+          },
+          {
+            "across": 33.5,
+            "along": 3.5,
+            "held_by": "screw from below into a column",
+            "hole": 3
+          },
+          {
+            "across": 33.5,
+            "along": 61.5,
+            "held_by": "screw from above into the standoff",
+            "hole": 4
+          }
+        ],
+        "notes": [
+          "Hole 4 is more than 10 mm from every wall, too far for a column: each stands on a standoff with a pilot hole 6.2 mm deep for a short M2.5 screw from above through the board, and has no column over it."
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15919.721497,
+          "cover": 21704.957339
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15919.721497,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -4.693117523512557e-15
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.100000000000001
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 21704.957339,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              91.0,
+              62.0,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
   }
 }

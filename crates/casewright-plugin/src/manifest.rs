@@ -2,9 +2,9 @@
 //! case-math's, and the commands listed are the ones the plugin runs.
 
 use crate::host::FakeHost;
-use case_math::field::{BOARD_SCREW_KEY, BOARD_SCREW_TITLE};
+use case_math::field::{BOARD_SCREW_KEY, BOARD_SCREW_TITLE, HOLES_KEY, HOLES_TITLE, HOLE_LIST_KEY, HOLE_LIST_TITLE};
 use case_math::opening::{Shape, Wall, OPENING_FIELDS};
-use case_math::{Screw, FIELDS};
+use case_math::{HoleKind, Screw, FIELDS};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
@@ -133,7 +133,7 @@ fn create_case_shows_case_math_s_fields_in_order() {
     let keys: Vec<&str> = FIELDS.iter().map(|f| f.key).collect();
     assert!(declared("create", &keys), "the fields are not in case-math's order");
     let properties = schema["properties"].as_object().unwrap();
-    assert_eq!(properties.len(), FIELDS.len() + 1, "the number fields and the board screw");
+    assert_eq!(properties.len(), FIELDS.len() + 3, "the number fields, the board screw, the holes and the hole list");
     for field in &FIELDS {
         number_field("create", &properties[field.key], field, true);
     }
@@ -142,7 +142,13 @@ fn create_case_shows_case_math_s_fields_in_order() {
     assert_eq!((&screw["type"], &screw["title"]), (&json!("string"), &json!(BOARD_SCREW_TITLE)));
     assert_eq!(screw["enum"], json!(Screw::ALL.map(|s| s.name())));
     assert_eq!(screw["default"], Screw::DEFAULT.name());
-    assert!(declared("create", &["hole_offset_across", BOARD_SCREW_KEY, "standoff_height"]));
+    assert!(declared("create", &["board_thickness", HOLES_KEY, "hole_spacing_along", "hole_offset_across", HOLE_LIST_KEY, "hole_diameter", BOARD_SCREW_KEY, "standoff_height"]));
+    let holes = &properties[HOLES_KEY];
+    assert_eq!((&holes["type"], &holes["title"]), (&json!("string"), &json!(HOLES_TITLE)));
+    assert_eq!(holes["enum"], json!(HoleKind::ALL.map(|k| k.name())));
+    assert_eq!(holes["default"], HoleKind::Pattern.name());
+    let list = &properties[HOLE_LIST_KEY];
+    assert_eq!((&list["type"], &list["title"], &list["default"]), (&json!("string"), &json!(HOLE_LIST_TITLE), &json!("")));
     assert!(screw["description"].as_str().unwrap().ends_with(" (M2, M2.5 or M3)."));
 }
 
@@ -154,7 +160,7 @@ fn edit_case_shows_every_field_of_create_case() {
     let schema = &entry(&manifest, "edit")["input_schema"];
     assert_eq!(schema["x-solidcraft-field-order"], "declared");
     let properties = schema["properties"].as_object().unwrap();
-    assert_eq!(properties.len(), FIELDS.len() + 4, "body, case, the fields, the board screw, rebuild anyway");
+    assert_eq!(properties.len(), FIELDS.len() + 6, "body, case, the fields, the board screw, the holes, the hole list, rebuild anyway");
     let mut keys = vec!["body", "case"];
     keys.extend(FIELDS.iter().map(|f| f.key));
     keys.push("rebuild_anyway");
@@ -163,7 +169,7 @@ fn edit_case_shows_every_field_of_create_case() {
         number_field("edit", &properties[field.key], field, false);
     }
     let create = &entry(&manifest, "create")["input_schema"]["properties"];
-    for key in FIELDS.iter().map(|f| f.key).filter(|k| *k != "pos_x").chain([BOARD_SCREW_KEY]) {
+    for key in FIELDS.iter().map(|f| f.key).filter(|k| *k != "pos_x").chain([BOARD_SCREW_KEY, HOLES_KEY, HOLE_LIST_KEY]) {
         let mut theirs = create[key].clone();
         theirs.as_object_mut().unwrap().remove("default");
         assert_eq!(properties[key], theirs, "edit {key} is not create's without its default");

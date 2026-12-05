@@ -1,9 +1,10 @@
 //! Reading Create Case's parameters as the dialog or a script sends them, and writing a case's
 //! specification in the same form (which is how it is stored in the design).
 
-use case_math::field::{not_an_object, not_offered, BOARD_SCREW_KEY, BOARD_SCREW_TITLE};
+use case_math::case::MOST_HOLES;
+use case_math::field::{not_an_object, not_offered, BOARD_SCREW_KEY, BOARD_SCREW_TITLE, HOLES_KEY, HOLES_TITLE, HOLE_LIST_KEY, HOLE_LIST_TITLE};
 use case_math::opening::{Opening, Shape, Wall, ABOVE, ACROSS, HEIGHT, POSITION, ROUNDING, WIDTH};
-use case_math::{CaseSpec, Refusal, Screw, FIELDS};
+use case_math::{CaseSpec, HoleKind, HoleList, Refusal, Screw, FIELDS};
 use serde_json::{json, Map, Value};
 
 /// Parameters that are not an object of fields (a list, a text) are refused: read as "nothing
@@ -43,7 +44,52 @@ pub fn read_case_over(raw: &Value, stored: &CaseSpec) -> Result<CaseSpec, Refusa
     if spec.screw != stored.screw {
         spec.sizes = None;
     }
+    let kinds: Vec<&str> = HoleKind::ALL.iter().map(HoleKind::name).collect();
+    spec.kind = choice(raw, HOLES_KEY, HOLES_TITLE, &kinds, Some(stored.kind), HoleKind::from_name)?.unwrap_or(stored.kind);
+    if let Some(given) = raw.get(HOLE_LIST_KEY).filter(|v| !v.is_null()) {
+        spec.list = read_hole_list(given)?;
+    }
     Ok(spec)
+}
+
+/// The refusal of a hole list that cannot be read.
+fn unreadable_list(given: &str) -> Refusal {
+    let given: String = given.chars().take(30).collect();
+    Refusal {
+        field: HOLE_LIST_KEY,
+        message: format!(
+            "{HOLE_LIST_TITLE} \"{given}\" cannot be read: give each hole as along, across in mm from the board's corner, the holes apart by \";\", such as 3.5, 3.5; 61.5, 3.5."
+        ),
+    }
+}
+
+/// A hole list as the dialog gives it ("13.97, 2.54; 15.24, 50.8") or a script ([[13.97, 2.54], ...]).
+pub fn read_hole_list(given: &Value) -> Result<HoleList, Refusal> {
+    let points: Vec<(f64, f64)> = match given {
+        Value::String(text) => {
+            let mut points = Vec::new();
+            for hole in text.split(';').map(str::trim).filter(|h| !h.is_empty()) {
+                let numbers: Vec<f64> = hole.split(',').map(|n| n.trim().parse::<f64>()).collect::<Result<_, _>>().map_err(|_| unreadable_list(text))?;
+                match numbers.as_slice() {
+                    [x, y] if x.is_finite() && y.is_finite() => points.push((*x, *y)),
+                    _ => return Err(unreadable_list(text)),
+                }
+            }
+            points
+        }
+        Value::Array(items) => items
+            .iter()
+            .map(|item| match serde_json::from_value::<[f64; 2]>(item.clone()) {
+                Ok([x, y]) if x.is_finite() && y.is_finite() => Ok((x, y)),
+                _ => Err(unreadable_list(&given.to_string())),
+            })
+            .collect::<Result<_, _>>()?,
+        other => return Err(unreadable_list(&other.to_string())),
+    };
+    HoleList::new(&points).ok_or_else(|| Refusal {
+        field: HOLE_LIST_KEY,
+        message: format!("{HOLE_LIST_TITLE} has {} holes, too many: use 0 to {MOST_HOLES} holes.", points.len()),
+    })
 }
 
 /// A choice that is not offered, as text (case-math cuts it short).
@@ -165,6 +211,8 @@ pub fn case_params(spec: &CaseSpec) -> Value {
         params.insert(field.key.into(), json!(tidy(spec.value(field))));
     }
     params.insert(BOARD_SCREW_KEY.into(), json!(spec.screw.name()));
+    params.insert(HOLES_KEY.into(), json!(spec.kind.name()));
+    params.insert(HOLE_LIST_KEY.into(), json!(spec.list.text()));
     Value::Object(params)
 }
 
@@ -205,7 +253,10 @@ mod tests {
         let spec = CaseSpec { screw: Screw::M2, ..CaseSpec::default() }.with(&WALL, 2.31).with(&POS_X, -12.5).with(&BOARD_LENGTH, 51.0);
         assert_eq!(read_case(&case_params(&spec)), Ok(spec));
         assert_eq!(case_params(&CaseSpec::default())["board_screw"], "M2.5");
-        assert_eq!(case_params(&CaseSpec::default()).as_object().unwrap().len(), FIELDS.len() + 1);
+        assert_eq!(case_params(&CaseSpec::default()).as_object().unwrap().len(), FIELDS.len() + 3);
+        let uno = CaseSpec::default().with_holes(&[(13.97, 2.54), (15.24, 50.8)]);
+        assert_eq!(case_params(&uno)["hole_list"], "13.97, 2.54; 15.24, 50.8");
+        assert_eq!(read_case(&case_params(&uno)), Ok(uno));
     }
 
     #[test]
@@ -238,6 +289,24 @@ mod tests {
             fields_of(&json!([1]), "Add Opening").unwrap_err().message,
             "Add Opening takes its values as an object of fields, such as {\"wall\": 2}."
         );
+    }
+
+    #[test]
+    fn a_hole_list_is_read_as_text_or_as_pairs() {
+        let list = |v: Value| read_case(&json!({"holes": "list", "hole_list": v})).map(|s| s.list.points().to_vec());
+        assert_eq!(list(json!("13.97, 2.54; 15.24,50.8;")), Ok(vec![(13.97, 2.54), (15.24, 50.8)]));
+        assert_eq!(list(json!([[1, 2], [3.5, 4]])), Ok(vec![(1.0, 2.0), (3.5, 4.0)]));
+        assert_eq!(list(json!("")), Ok(vec![]));
+        assert_eq!(
+            list(json!("1, 2; 3")).unwrap_err().message,
+            "Hole list \"1, 2; 3\" cannot be read: give each hole as along, across in mm from the board's corner, the holes apart by \";\", such as 3.5, 3.5; 61.5, 3.5."
+        );
+        assert_eq!(list(json!("1,1;2,2;3,3;4,4;5,5;6,6;7,7;8,8;9,9")).unwrap_err().message, "Hole list has 9 holes, too many: use 0 to 8 holes.");
+        assert_eq!(
+            read_case(&json!({"holes": "grid"})).unwrap_err().message,
+            "Holes grid is not offered: use rectangular pattern, list, none."
+        );
+        assert_eq!(read_case(&json!({"holes": "none"})).unwrap().kind, HoleKind::None);
     }
 
     #[test]

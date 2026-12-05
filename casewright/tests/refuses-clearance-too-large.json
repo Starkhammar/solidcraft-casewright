@@ -6,6 +6,6 @@
   },
   "expect": {
     "error": "invalid_input",
-    "message": "Clearance round the board 10.01 mm is too large: use 0.2 to 8.55 mm."
+    "message": "Clearance round the board 10.01 mm is too large: use 0.2 to 10 mm."
   }
 }

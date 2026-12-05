@@ -2,7 +2,7 @@
   "id": "casewright",
   "name": "Casewright",
   "version": "0.1.0",
-  "description": "Make 3D-printable cases for electronics boards: a base with standoffs and a cover with screw columns round a board with four mounting holes, joined by a lip and groove, with openings for the connectors.",
+  "description": "Make 3D-printable cases for electronics boards: a base with standoffs and a cover with screw columns round a board with any mounting holes or none, joined by a lip and groove, with openings for the connectors.",
   "capabilities": [
     "commands@0.2",
     "storage@0.1",
@@ -37,7 +37,7 @@
         "input_schema": {
           "type": "object",
           "title": "Create Case",
-          "description": "Makes a case for a board with four mounting holes: a base with standoffs and a cover with screw columns, built assembled in a component of their own.",
+          "description": "Makes a case for a board with mounting holes (a rectangle of four, a list of up to eight) or none: a base with standoffs and a cover with screw columns, built assembled in a component of their own.",
           "x-solidcraft-field-order": "declared",
           "properties": {
             "board_length": {
@@ -60,6 +60,17 @@
               "description": "How thick the bare board is; the case splits level with its top surface (0.4 to 5 mm).",
               "default": 1.6,
               "unit": "mm"
+            },
+            "holes": {
+              "type": "string",
+              "title": "Holes",
+              "description": "How the board's mounting holes are given: four on a rectangle (the fields below), a list of up to eight, or none (the board then rests on ledges and is held down by pressers).",
+              "enum": [
+                "rectangular pattern",
+                "list",
+                "none"
+              ],
+              "default": "rectangular pattern"
             },
             "hole_spacing_along": {
               "type": "number",
@@ -89,10 +100,23 @@
               "default": 3.5,
               "unit": "mm"
             },
+            "hole_list": {
+              "type": "string",
+              "title": "Hole list",
+              "description": "Up to eight holes, each along, across in mm from the board's corner, apart by ;  such as 13.97, 2.54; 15.24, 50.8.",
+              "default": ""
+            },
+            "hole_diameter": {
+              "type": "number",
+              "title": "Board hole diameter",
+              "description": "The board's mounting holes; under 2 mm they take locating pins instead of screws (1 to 6 mm).",
+              "default": 3.2,
+              "unit": "mm"
+            },
             "board_screw": {
               "type": "string",
               "title": "Board screw",
-              "description": "The screw that goes up through the floor and the board's mounting hole into the cover (M2, M2.5 or M3).",
+              "description": "The screw that holds the board and the cover: up through the floor and the board's mounting hole into the cover (M2, M2.5 or M3).",
               "enum": [
                 "M2",
                 "M2.5",
@@ -224,6 +248,16 @@
               "description": "How thick the bare board is; the case splits level with its top surface (0.4 to 5 mm).",
               "unit": "mm"
             },
+            "holes": {
+              "type": "string",
+              "title": "Holes",
+              "description": "How the board's mounting holes are given: four on a rectangle (the fields below), a list of up to eight, or none (the board then rests on ledges and is held down by pressers).",
+              "enum": [
+                "rectangular pattern",
+                "list",
+                "none"
+              ]
+            },
             "hole_spacing_along": {
               "type": "number",
               "title": "Hole spacing along the length",
@@ -248,10 +282,21 @@
               "description": "From the board's corner to the first mounting hole's centre, across the width (1 to 200 mm).",
               "unit": "mm"
             },
+            "hole_list": {
+              "type": "string",
+              "title": "Hole list",
+              "description": "Up to eight holes, each along, across in mm from the board's corner, apart by ;  such as 13.97, 2.54; 15.24, 50.8."
+            },
+            "hole_diameter": {
+              "type": "number",
+              "title": "Board hole diameter",
+              "description": "The board's mounting holes; under 2 mm they take locating pins instead of screws (1 to 6 mm).",
+              "unit": "mm"
+            },
             "board_screw": {
               "type": "string",
               "title": "Board screw",
-              "description": "The screw that goes up through the floor and the board's mounting hole into the cover (M2, M2.5 or M3).",
+              "description": "The screw that holds the board and the cover: up through the floor and the board's mounting hole into the cover (M2, M2.5 or M3).",
               "enum": [
                 "M2",
                 "M2.5",

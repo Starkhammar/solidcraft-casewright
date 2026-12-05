@@ -66,7 +66,7 @@ mod tests {
         );
         assert_eq!(reply["case"], json!({"hint": "Case c2: 93 x 64 x 26.6 mm outside, no openings."}));
         // every field of the dialog has its default, and nothing else is patched
-        assert_eq!(reply.as_object().unwrap().len(), case_math::FIELDS.len() + 2);
+        assert_eq!(reply.as_object().unwrap().len(), case_math::FIELDS.len() + 4);
         // by a picked body
         let reply = update_fields("edit", &json!({"body": [{"type": "body", "name": "c1 Cover"}]}), &storage);
         assert_eq!(reply["wall"], json!({"default": 2.0}));

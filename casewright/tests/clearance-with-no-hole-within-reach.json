@@ -1,11 +1,99 @@
 {
-  "description": "Clearance 9 is in its range, but no hole can then be within 10 mm of a wall: refused naming Clearance (the review: the offset was blamed with \"use 1.45 to 1 mm\").",
+  "description": "Clearance 9: no hole can then be within 10 mm of a wall. Each hole is held by a short screw from above into its standoff, and the cover by two columns in diagonally opposite corners, the case grown at two walls for them (it was refused until 2026-12-05).",
   "entry": "create",
   "params": {
     "clearance": 9
   },
   "expect": {
-    "error": "invalid_input",
-    "message": "Clearance round the board 9 mm is too large for a screw column to be held by a wall (a hole at least 1.45 mm from the board's edge is then more than 10 mm from the wall): use 0.2 to 8.55 mm."
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 107 x 83.95 x 26.6",
+        "cover": "c1 Cover",
+        "holes": [
+          {
+            "across": 3.5,
+            "along": 3.5,
+            "held_by": "screw from above into the standoff",
+            "hole": 1
+          },
+          {
+            "across": 3.5,
+            "along": 61.5,
+            "held_by": "screw from above into the standoff",
+            "hole": 2
+          },
+          {
+            "across": 52.5,
+            "along": 3.5,
+            "held_by": "screw from above into the standoff",
+            "hole": 3
+          },
+          {
+            "across": 52.5,
+            "along": 61.5,
+            "held_by": "screw from above into the standoff",
+            "hole": 4
+          }
+        ],
+        "notes": [
+          "Holes 1, 2, 3 and 4 are more than 10 mm from every wall, too far for a column: each stands on a standoff with a pilot hole 6.2 mm deep for a short M2.5 screw from above through the board, and has no column over it.",
+          "The cover is held by columns in the case's front left and front right corners, with M2.5 screws from below through the base's corners, since the board's holes give no two columns 42.5 mm or more apart along it. For them, the case is 5.95 mm larger at the Front wall."
+        ],
+        "outside": {
+          "height": 26.6,
+          "length": 107.0,
+          "width": 83.95
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 24142.325354,
+          "cover": 29830.709835
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 24142.325354,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              -5.26504406415925e-14
+            ],
+            "max": [
+              107.0,
+              83.95,
+              10.099999999999998
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 29830.709835,
+          "bbox": {
+            "min": [
+              0.0,
+              0.0,
+              8.6
+            ],
+            "max": [
+              107.0,
+              83.95,
+              26.6
+            ]
+          }
+        }
+      ]
+    }
   }
 }

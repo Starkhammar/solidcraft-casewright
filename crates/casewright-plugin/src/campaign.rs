@@ -1,12 +1,13 @@
-//! Random cases with openings for a headless build campaign (`tools/campaign.py`): each case
-//! accepted with three to ten openings that its rules accept, two in five of them pushed to an
+//! Random cases with openings for a headless build campaign (`tools/campaign.py`): the three
+//! kinds of holes in turn (the rectangular pattern, a list of none to eight holes, some under
+//! 2 mm, and a board without holes), each case accepted with three to ten openings that its rules accept, two in five of them pushed to an
 //! end of the range a refusal gave. `CAMPAIGN_OUT=file CAMPAIGN_N=100 CAMPAIGN_SEED=1 cargo test
 //! -p casewright-plugin campaign -- --ignored` writes them.
 
 use crate::params::{case_params, opening_json};
 use case_math::field::FIELDS;
 use case_math::opening::{Opening, Shape, Wall};
-use case_math::{CaseSpec, Screw};
+use case_math::{CaseSpec, HoleKind, Screw};
 use serde_json::{json, Value};
 
 struct Rng(u64);
@@ -30,7 +31,7 @@ impl Rng {
     }
 }
 
-fn case(rng: &mut Rng) -> CaseSpec {
+fn case(rng: &mut Rng, kind: HoleKind) -> CaseSpec {
     loop {
         let screw = [Screw::M2, Screw::M2_5, Screw::M3][(rng.next() % 3) as usize];
         let mut spec = CaseSpec { screw, ..CaseSpec::default() };
@@ -56,8 +57,35 @@ fn case(rng: &mut Rng) -> CaseSpec {
         set("corner_radius", if rng.chance(30) { 0.0 } else { rng.between(1.0, 8.0) });
         set("pos_x", rng.between(-60.0, 60.0));
         set("pos_y", rng.between(-60.0, 60.0));
+        match kind {
+            HoleKind::Pattern => {}
+            HoleKind::List => {
+                if rng.chance(25) {
+                    set("hole_diameter", rng.between(1.2, 1.99));
+                }
+                let count = (rng.next() % 9) as usize;
+                let mut points = Vec::new();
+                for _ in 0..count {
+                    let mut near = |side: f64| {
+                        if rng.chance(60) {
+                            let d = rng.between(2.0, 8.0);
+                            if rng.chance(50) { d } else { side - d }
+                        } else {
+                            rng.between(2.0, side - 2.0)
+                        }
+                    };
+                    let x = near(length);
+                    let y = near(width);
+                    points.push((x, y));
+                }
+                spec = spec.with_holes(&points);
+            }
+            HoleKind::None => spec.kind = HoleKind::None,
+        }
         if let Ok(spec) = spec.settled() {
-            return spec;
+            if spec.arranged(&[]).is_ok() {
+                return spec;
+            }
         }
     }
 }
@@ -101,7 +129,7 @@ fn campaign() {
     let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut cases: Vec<Value> = Vec::new();
     while cases.len() < n {
-        let spec = case(&mut rng);
+        let spec = case(&mut rng, HoleKind::ALL[cases.len() % 3]);
         let want = 3 + rng.next() % 8;
         let mut openings: Vec<Opening> = Vec::new();
         for _ in 0..60 {
@@ -116,7 +144,7 @@ fn campaign() {
                 let far = Opening { position: if low { -10.0 } else { 410.0 }, ..o };
                 let mut with = openings.clone();
                 with.push(far);
-                if let Err(refusal) = spec.openings_plan(&with) {
+                if let Err(refusal) = spec.layout(&with) {
                     if let Some(end) = an_end(&refusal.message, low) {
                         o.position = end;
                     }
@@ -124,7 +152,7 @@ fn campaign() {
             }
             let mut with = openings.clone();
             with.push(o);
-            if spec.openings_plan(&with).is_ok() {
+            if spec.layout(&with).is_ok() {
                 openings = with;
             }
         }
