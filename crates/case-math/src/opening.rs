@@ -351,6 +351,15 @@ pub(crate) fn and_list(names: &[String]) -> String {
     }
 }
 
+/// Choices as a sentence offers them: "a", "a or b", "a, b or c".
+pub(crate) fn or_list(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [first @ .., last] => format!("{} or {last}", first.join(", ")),
+    }
+}
+
 fn overlap(a0: f64, a1: f64, b0: f64, b1: f64) -> bool {
     hundredths(a0) < hundredths(b1) && hundredths(b0) < hundredths(a1)
 }
@@ -959,6 +968,9 @@ impl CaseSpec {
         for column in self.columns() {
             let (x, y) = self.column_centre(&column);
             taken.push(board(Rect::round(x, y, screw.column)));
+        }
+        for (pad, _, _) in self.press_rects() {
+            taken.push(board(pad));
         }
         for (wall, u) in self.supports() {
             taken.push(board(self.support_rect(wall, u, self.support_reach_at(wall))));

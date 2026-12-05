@@ -326,6 +326,10 @@ impl CaseSpec {
             let (x, y) = self.hole_centre(&hole);
             parts.push(Rect::round(x, y, self.standoff_diameter()));
         }
+        // the pin-header rows: no presser over them, no ledge under them
+        for z in self.rows() {
+            parts.push(Rect { x0: bx + z.x0, x1: bx + z.x1, y0: by + z.y0, y1: by + z.y1 });
+        }
         let mut blocked = Vec::new();
         for r in parts {
             if wall == LEFT || wall == RIGHT {
@@ -384,9 +388,16 @@ impl CaseSpec {
                 blocked.extend(self.opening_blocks(side, openings));
             }
             let (nominal, (lo, hi)) = self.side_bounds(end);
-            let x = rounded(nearest_free(lo, hi, h, &blocked, nominal)?);
-            on_sides.push((x - h - APART, x + h + APART));
-            layout.sides[end] = Some(x);
+            match nearest_free(lo, hi, h, &blocked, nominal) {
+                Some(x) => {
+                    let x = rounded(x);
+                    on_sides.push((x - h - APART, x + h + APART));
+                    layout.sides[end] = Some(x);
+                }
+                // a part on the board in that end's half to press on, with a post under it
+                None if self.press_at(end).is_some() => layout.press[end] = true,
+                None => return None,
+            }
         }
         Some(layout)
     }
@@ -553,7 +564,7 @@ impl CaseSpec {
                 where_.join(" and "),
                 n = supports.len()
             ));
-            if self.overhang() > 0.0 {
+            if self.overhang() > 0.0 && self.layout.sides[1].is_some() {
                 notes.push(format!(
                     "Nothing presses on the board's last {} mm at the Right end (the overhang): that end is held from the Front and Back walls just inside it.",
                     shown(self.overhang())
@@ -580,6 +591,31 @@ impl CaseSpec {
                     crate::opening::and_list(&moved)
                 ));
             }
+        }
+        for (end, name) in [(0, "Left"), (1, "Right")] {
+            if let (true, Some(p)) = (self.layout.press[end], self.press_at(end)) {
+                notes.push(format!(
+                    "The board's {name} end is held by a pad from the cover's top that ends {} mm above the part at {}, {} mm on the board ({} mm high), and a post under the board at {} mm along: the pin rows along its long edges leave no room for pressers there.",
+                    shown(crate::case::FOOT_GAP),
+                    shown(p.x),
+                    shown(p.y),
+                    shown(p.top),
+                    shown(p.post_x)
+                ));
+            }
+        }
+        if self.addon.stacked() {
+            let screw = self.screw.name();
+            let through = self.floor() + self.standoff_height() + self.board_thickness() + self.stack() + crate::case::FOOT_GAP;
+            notes.push(format!(
+                "The {} stands on spacers {} mm long at the board's holes (print them or buy {screw} spacers); the screws from below go through floor, standoff, both boards and a spacer ({} mm) and then up to {} mm into the column: use {screw} screws {} to {} mm long.",
+                self.addon.name(),
+                shown(self.addon_spacing()),
+                shown(through),
+                shown(self.holes().iter().filter_map(|h| match h.fix { Fix::Column(_) => Some(h.number), _ => None }).next().and_then(|n| self.columns().into_iter().find(|c| c.hole == Some(n))).map_or(0.0, |c| self.pilot_of(&c))),
+                shown((through + 3.0).ceil()),
+                shown((through + 6.0).ceil().min(through + 10.0)),
+            ));
         }
         notes
     }

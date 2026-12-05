@@ -16,6 +16,7 @@
 //! corner is then a wall and the clearance further in (more where the case grows for a corner
 //! column), the board's length along X.
 
+use crate::catalogue::{Addon, Board, Headers, Pins, Press, ADDON_BOARD, AIR_ABOVE, AIR_BELOW, PINS_DOWN};
 use crate::field::{self, radius_range, range_text, Field, FIELDS};
 use crate::place::Footprint;
 use crate::screw::{Screw, ScrewSizes};
@@ -33,6 +34,12 @@ pub const GROOVE_DEPTH: f64 = LIP_HEIGHT + 0.3;
 pub const THINNEST: f64 = 0.8;
 /// How far above the board a screw column ends, and a presser.
 pub const FOOT_GAP: f64 = 0.2;
+/// The side of the square pad that presses on a part of the board, and of the post under it.
+pub const PAD: f64 = 3.0;
+/// Where a pad presses on an end's connector, from the board's edge, and where the post under
+/// the board stands, beyond the connector's body: typical connectors reach 4.3 to 7 mm in.
+pub const PRESS_IN: f64 = 2.0;
+pub const POST_IN: f64 = 9.0;
 /// The deepest pilot hole, from the column's foot.
 pub const DEEPEST_PILOT: f64 = 10.0;
 /// How much of the column a pilot hole leaves under the ceiling, so that it never reaches into
@@ -206,6 +213,10 @@ pub struct Layout {
     /// end is an overhang nothing may press on: a presser and ledge on the Front and on the Back
     /// wall instead, their centre along the board from its corner.
     pub sides: [Option<f64>; 2],
+    /// For a board whose far end its pin rows and an overhang leave no room to press on at the
+    /// walls: held there by a pad from the cover's top onto a part on the board (`Board::press`)
+    /// and a post under the board below it.
+    pub press: [bool; 2],
     /// `corner_column_place` as worked out when the corner columns were chosen (it depends on
     /// the values only, not on the layout): a search, kept so that it is done once.
     pub corner_place: Option<(f64, f64)>,
@@ -237,6 +248,12 @@ pub struct CaseSpec {
     pub kind: HoleKind,
     /// The holes of `HoleKind::List`.
     pub list: HoleList,
+    /// The board chosen from the catalogue (none: Custom): it sets the board's fields.
+    pub board: Option<&'static Board>,
+    /// How the pin headers point.
+    pub pins: Pins,
+    /// What stands on the board or is stacked over it.
+    pub addon: Addon,
     pub layout: Layout,
 }
 
@@ -248,6 +265,9 @@ impl Default for CaseSpec {
             sizes: None,
             kind: HoleKind::Pattern,
             list: HoleList::default(),
+            board: None,
+            pins: Pins::Up,
+            addon: Addon::None,
             layout: Layout::default(),
         }
     }
@@ -332,7 +352,7 @@ impl CaseSpec {
         hole_spacing_along => HOLE_SPACING_ALONG, hole_spacing_across => HOLE_SPACING_ACROSS,
         hole_offset_along => HOLE_OFFSET_ALONG, hole_offset_across => HOLE_OFFSET_ACROSS,
         hole_diameter => HOLE_DIAMETER,
-        overhang => OVERHANG,
+        overhang => OVERHANG, addon_spacing => ADDON_SPACING, addon_height => ADDON_HEIGHT,
         standoff_height => STANDOFF_HEIGHT, room_above => ROOM_ABOVE, clearance => CLEARANCE,
         wall => WALL, floor => FLOOR, top => TOP, corner_radius => CORNER_RADIUS, joint_gap => JOINT_GAP,
         pos_x => POS_X, pos_y => POS_Y,
@@ -425,6 +445,55 @@ impl CaseSpec {
 
     pub fn pilot_depth(&self) -> f64 {
         (self.column_length() - PILOT_ROOF).min(DEEPEST_PILOT)
+    }
+
+    /// Where a column ends: over a hole with a board stacked on spacers above it, on that board
+    /// (its screw goes through both boards and a spacer); else just above the board.
+    pub fn foot_of(&self, column: &Column) -> f64 {
+        if column.hole.is_some() {
+            self.column_foot() + self.stack()
+        } else {
+            self.column_foot()
+        }
+    }
+
+    pub fn length_of(&self, column: &Column) -> f64 {
+        self.ceiling() - self.foot_of(column)
+    }
+
+    pub fn pilot_of(&self, column: &Column) -> f64 {
+        (self.length_of(column) - PILOT_ROOF).min(DEEPEST_PILOT)
+    }
+
+    /// What an end of the board (0 Left, 1 Right) may be pressed on when its walls have no room
+    /// for pressers: a part the catalogue names in that half of the board (the ESP32 module's
+    /// shield), else the connector on that end's wall, pressed just inside the board's edge, with
+    /// the post under the board beyond the connector.
+    pub fn press_at(&self, end: usize) -> Option<Press> {
+        let board = self.board?;
+        let l = self.board_length();
+        if let Some(press) = board.press {
+            if (press.x > l / 2.0) == (end == 1) {
+                return Some(press);
+            }
+        }
+        let wall = if end == 0 { crate::opening::Wall::Left } else { crate::opening::Wall::Right };
+        let c = board.connectors.iter().filter(|c| c.wall == wall && !c.under).max_by(|a, b| a.width.partial_cmp(&b.width).expect("numbers"))?;
+        let (x, post_x) = if end == 0 { (PRESS_IN, POST_IN) } else { (l - PRESS_IN, l - POST_IN) };
+        Some(Press { x, y: c.centre, top: c.bottom + c.height, post_x })
+    }
+
+    /// The pads and posts of `Layout::press`: each pad's box on the ground and its foot, and its
+    /// post's box (from the floor to the board's underside).
+    pub fn press_rects(&self) -> Vec<(Rect, f64, Rect)> {
+        let (bx, by) = self.board_corner();
+        let h = PAD / 2.0;
+        let square = |x: f64, y: f64| Rect { x0: bx + x - h, x1: bx + x + h, y0: by + y - h, y1: by + y + h };
+        (0..2)
+            .filter(|&end| self.layout.press[end])
+            .filter_map(|end| self.press_at(end))
+            .map(|p| (square(p.x, p.y), rounded(self.split() + p.top + FOOT_GAP), square(p.post_x, p.y)))
+            .collect()
     }
 
     /// How deep the pilot hole of a screw from above goes into its standoff, from the standoff's
@@ -685,6 +754,19 @@ impl CaseSpec {
         self.columns().iter().flat_map(|c| self.hold_boxes(&c.corner, c.hold).into_iter().map(move |b| (c.corner, b))).map(|(corner, b)| self.world_rect(&corner, b)).collect()
     }
 
+    /// Where each box of [`CaseSpec::hold_rects`] ends below: at [`CaseSpec::web_bottom`], or as
+    /// much higher as its column ends on a board stacked over the board (the box stands over
+    /// the boards' corners).
+    pub fn hold_bottoms(&self) -> Vec<f64> {
+        self.columns()
+            .iter()
+            .flat_map(|c| {
+                let bottom = self.web_bottom() + self.foot_of(c) - self.column_foot();
+                self.hold_boxes(&c.corner, c.hold).into_iter().map(move |_| bottom)
+            })
+            .collect()
+    }
+
     /// The pillars under the corner columns in the base, as boxes in the world, from the floor
     /// to the split, with the corner each stands in.
     pub fn pillar_rects(&self) -> Vec<(usize, Rect)> {
@@ -747,6 +829,7 @@ impl CaseSpec {
         for (wall, _) in self.supports() {
             volume += self.support_reach_at(wall) * SUPPORT_WIDTH * self.standoff_height();
         }
+        volume += self.press_rects().len() as f64 * PAD * PAD * self.standoff_height();
         volume
     }
 
@@ -763,7 +846,8 @@ impl CaseSpec {
         let mut holds = 0.0;
         for column in &columns {
             let (a, b) = (column.corner.along, column.corner.across);
-            holds += match column.hold {
+            let high = self.ceiling() - self.web_bottom() - (self.foot_of(column) - self.column_foot());
+            holds += high * match column.hold {
                 Hold::CornerBlock => a * b - wall_in_box(a, b, radius) - circle(screw.column) / 4.0,
                 Hold::WebToEndWall => {
                     screw.column * a - (wall_in_box(a, b + half, radius) - wall_in_box(a, b - half, radius)) - circle(screw.column) / 2.0
@@ -773,7 +857,9 @@ impl CaseSpec {
                 }
             };
         }
-        let n = columns.len() as f64;
+        let column_volume: f64 =
+            columns.iter().map(|c| circle(screw.column) * self.length_of(c) - circle(screw.pilot) * self.pilot_of(c)).sum();
+        let pad: f64 = self.press_rects().iter().map(|(_, foot, _)| PAD * PAD * (self.ceiling() - foot)).sum();
         let pressers: f64 = self
             .supports()
             .iter()
@@ -784,9 +870,9 @@ impl CaseSpec {
             })
             .sum();
         outside * self.top() + (outside - inside) * self.room_above() - self.band_area(self.lip_width() + self.joint_gap()) * GROOVE_DEPTH
-            + n * circle(screw.column) * self.column_length()
-            - n * circle(screw.pilot) * self.pilot_depth()
-            + holds * (self.ceiling() - self.web_bottom())
+            + column_volume
+            + pad
+            + holds
             + pressers
     }
 
@@ -925,6 +1011,132 @@ impl CaseSpec {
     }
 
     /// The case with every length rounded to the step (0.01 mm).
+    /// The case with its board's numbers in the fields the board sets: the outline (with the
+    /// overhang), the thickness where the maker gives it, the holes. A field the board sets is
+    /// greyed in the dialog, and its value there is not the person's.
+    pub fn board_applied(&self) -> CaseSpec {
+        let Some(board) = self.board else { return *self };
+        let mut spec = *self;
+        spec.layout.corner_place = None;
+        spec.values[field::BOARD_LENGTH.index] = rounded(board.whole_length());
+        spec.values[field::BOARD_WIDTH.index] = board.width;
+        if let Some(thickness) = board.thickness {
+            spec.values[field::BOARD_THICKNESS.index] = thickness;
+        }
+        spec.values[field::OVERHANG.index] = board.overhang;
+        if board.holes.is_empty() {
+            spec.kind = HoleKind::None;
+            spec.list = HoleList::default();
+        } else {
+            spec.kind = HoleKind::List;
+            spec.list = HoleList::new(board.holes).expect("a catalogue board has at most eight holes");
+            spec.values[field::HOLE_DIAMETER.index] = board.hole_diameter;
+        }
+        spec
+    }
+
+    /// Whether the board has pin rows that stand where pressers, ledges and posts may not.
+    pub fn rows(&self) -> &'static [crate::catalogue::Zone] {
+        match self.board {
+            Some(board) if self.pins != Pins::None && board.headers != Headers::None => board.rows,
+            _ => &[],
+        }
+    }
+
+    /// How far above the board's top a stacked add-on's board ends: its spacing and its board.
+    pub fn stack(&self) -> f64 {
+        if self.addon.stacked() {
+            self.addon_spacing() + ADDON_BOARD
+        } else {
+            0.0
+        }
+    }
+
+    /// The room the board's own parts and the add-on need above the board.
+    pub fn room_needed(&self) -> f64 {
+        let board = self.board.map_or(0.0, |b| b.least_room(self.board_thickness()));
+        let addon = match self.addon {
+            Addon::None => 0.0,
+            a if a.stacked() => self.stack() + (self.addon_height() + AIR_ABOVE).max(field::ROOM_ABOVE.min),
+            _ => self.addon_height() + AIR_ABOVE,
+        };
+        step_up(board.max(addon))
+    }
+
+    /// The least standoff: what hangs under the board (its maker's tallest part, a connector
+    /// there, the pins of headers) and air; for a board of one's own, the pins of headers that
+    /// point down.
+    pub fn standoff_needed(&self) -> f64 {
+        match self.board {
+            Some(board) => board.least_standoff(self.pins, self.board_thickness()),
+            None if self.pins == Pins::Down => step_up(PINS_DOWN + AIR_BELOW),
+            None => field::STANDOFF_HEIGHT.min,
+        }
+    }
+
+    /// The rules of the board chosen from the catalogue, its headers and the add-on; and the room
+    /// above the board raised to what they need (a value below it is not refused: the cover is
+    /// made as high as they need, and the reply says so).
+    fn catalogue_rules(&mut self) -> Result<(), Refusal> {
+        let named = self.board.map_or_else(|| "this board".to_string(), |b| format!("the {}", b.name));
+        if let Some(board) = self.board {
+            // a screw the board's holes do not pass: the largest that does (a script's run gets
+            // the field's default, which the dialog narrows; the reply says so)
+            let fit = board.screws_that_fit();
+            if !board.holes.is_empty() && !self.pins() && !fit.contains(&self.screw) && !fit.is_empty() {
+                self.screw = board.screw();
+                self.sizes = None;
+            }
+            let offered = board.pins_offered();
+            if !offered.contains(&self.pins) {
+                let names: Vec<String> = offered.iter().map(|p| p.name().to_string()).collect();
+                return Err(Refusal {
+                    field: Pins::KEY,
+                    message: format!(
+                        "{} {} is not offered for {named}: its headers are soldered on its top by its maker: use {}.",
+                        Pins::TITLE,
+                        self.pins.name(),
+                        crate::opening::or_list(&names)
+                    ),
+                });
+            }
+        }
+        if let Err(why) = self.addon.fits(self.board, self.board_screws() >= 2) {
+            let offered: Vec<String> =
+                Addon::ALL.iter().filter(|a| a.fits(self.board, self.board_screws() >= 2).is_ok()).map(|a| a.name().to_string()).collect();
+            return Err(Refusal {
+                field: Addon::KEY,
+                message: format!("{} {} is not offered for {named} ({why}): use {}.", Addon::TITLE, self.addon.name(), offered.join(", ")),
+            });
+        }
+        // below what the add-on needs between the boards: raised to it, as Room above the board
+        if self.addon.stacked() && hundredths(self.addon_spacing()) < hundredths(self.addon.least_spacing()) {
+            self.values[field::ADDON_SPACING.index] = self.addon.least_spacing();
+        }
+        let room = self.room_needed();
+        if hundredths(room) > hundredths(field::ROOM_ABOVE.max) {
+            let over = room - field::ROOM_ABOVE.max;
+            let largest = step_down(self.addon_height() - over).max(0.0);
+            return Err(field::ADDON_HEIGHT.refuse(
+                self.addon_height(),
+                &format!("too large for a cover at most {} mm above the board", shown(field::ROOM_ABOVE.max)),
+                &range_text(0.0, largest),
+            ));
+        }
+        // below what hangs under the board or the pins of headers that point down: raised to it
+        let least = self.standoff_needed();
+        if hundredths(least) > hundredths(field::STANDOFF_HEIGHT.max) {
+            return Err(field::STANDOFF_HEIGHT.refuse(self.standoff_height(), "too small for what hangs under the board", &range_text(least, least)));
+        }
+        if hundredths(self.standoff_height()) < hundredths(least) {
+            self.values[field::STANDOFF_HEIGHT.index] = least;
+        }
+        if hundredths(self.room_above()) < hundredths(room) {
+            self.values[field::ROOM_ABOVE.index] = room;
+        }
+        Ok(())
+    }
+
     pub fn rounded(&self) -> CaseSpec {
         let mut list = self.list;
         for point in list.points.iter_mut() {
@@ -937,7 +1149,7 @@ impl CaseSpec {
     /// decided before anything is built: each field's range in the dialog's order, then the
     /// rules that tie fields together. The layout is decided later, with the openings.
     pub fn settled(&self) -> Result<CaseSpec, Refusal> {
-        let spec = CaseSpec { layout: Layout::default(), ..self.rounded() };
+        let mut spec = CaseSpec { layout: Layout::default(), ..self.board_applied().rounded() };
         for field in &FIELDS {
             if let Err(refusal) = field.check(spec.value(field)) {
                 // Out of its own range: if the nearest value in it is refused too, by the rules
@@ -959,11 +1171,19 @@ impl CaseSpec {
                         return Err(field.refuse(value, wrong, &radius_range(spec.largest_corner_radius())));
                     }
                     for end in [nearest, other].into_iter().chain(between) {
-                        if let Err(again) = spec.with(field, end).settled() {
+                        // refused for another field first (a radius too large for the narrowest
+                        // board), that field is set to its default and the end asked again
+                        let mut probe = spec.with(field, end);
+                        for _ in 0..3 {
+                            let Err(again) = probe.settled() else { break };
                             if again.field == field.key {
                                 let wrong = if value < field.min { "too small" } else { "too large" };
                                 let (_, range) = again.message.rsplit_once(": use ").expect("a refusal gives a range");
                                 return Err(field.refuse(value, wrong, range.trim_end_matches('.')));
+                            }
+                            match FIELDS.iter().find(|g| g.key == again.field) {
+                                Some(other_field) => probe = probe.with(other_field, other_field.default),
+                                None => break,
                             }
                         }
                     }
@@ -971,6 +1191,7 @@ impl CaseSpec {
                 return Err(refusal);
             }
         }
+        spec.catalogue_rules()?;
         let name = spec.screw.name();
 
         // An overhang the pressers stand just inside of, no further in than the board's middle.
@@ -1440,6 +1661,10 @@ mod tests {
             ("standoff_height", 50.01, "Standoff height 50.01 mm is too large: use 1 to 50 mm."),
             ("room_above", 4.99, "Room above the board 4.99 mm is too small: use 5 to 300 mm."),
             ("room_above", 300.01, "Room above the board 300.01 mm is too large: use 5 to 300 mm."),
+            ("addon_spacing", -0.01, "Add-on spacing -0.01 mm is too small: use 0 to 100 mm."),
+            ("addon_spacing", 100.01, "Add-on spacing 100.01 mm is too large: use 0 to 100 mm."),
+            ("addon_height", -0.01, "Add-on height -0.01 mm is too small: use 0 to 200 mm."),
+            ("addon_height", 200.01, "Add-on height 200.01 mm is too large: use 0 to 200 mm."),
             ("clearance", 0.19, "Clearance round the board 0.19 mm is too small: use 0.2 to 10 mm."),
             ("clearance", 10.01, "Clearance round the board 10.01 mm is too large: use 0.2 to 10 mm."),
             ("wall", 1.69, "Wall 1.69 mm is too small: use 1.7 to 10 mm."),

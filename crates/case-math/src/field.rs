@@ -37,23 +37,28 @@ pub const HOLE_DIAMETER: Field = field(7, "hole_diameter", "Board hole diameter"
 pub const OVERHANG: Field = field(8, "overhang", "Overhang at the far end", 0.0, 30.0, 0.0);
 pub const STANDOFF_HEIGHT: Field = field(9, "standoff_height", "Standoff height", 1.0, 50.0, 5.0);
 pub const ROOM_ABOVE: Field = field(10, "room_above", "Room above the board", 5.0, 300.0, 16.0);
-pub const CLEARANCE: Field = field(11, "clearance", "Clearance round the board", 0.2, 10.0, 1.0);
+/// How far above the board's top an add-on stacked on spacers starts (its board's underside).
+pub const ADDON_SPACING: Field = field(11, "addon_spacing", "Add-on spacing", 0.0, 100.0, 8.0);
+/// How tall the add-on's parts stand above its own board; for a fan or heatsink, its whole height
+/// above the board.
+pub const ADDON_HEIGHT: Field = field(12, "addon_height", "Add-on height", 0.0, 200.0, 5.0);
+pub const CLEARANCE: Field = field(13, "clearance", "Clearance round the board", 0.2, 10.0, 1.0);
 /// The joint needs 1.6 mm of wall and the gap (see `CaseSpec::settled`), so with the smallest
 /// gap the thinnest wall is 1.7.
-pub const WALL: Field = field(12, "wall", "Wall", 1.7, 10.0, 2.0);
-pub const FLOOR: Field = field(13, "floor", "Floor", 0.8, 10.0, 2.0);
-pub const TOP: Field = field(14, "top", "Top", 0.8, 10.0, 2.0);
+pub const WALL: Field = field(14, "wall", "Wall", 1.7, 10.0, 2.0);
+pub const FLOOR: Field = field(15, "floor", "Floor", 0.8, 10.0, 2.0);
+pub const TOP: Field = field(16, "top", "Top", 0.8, 10.0, 2.0);
 pub const CORNER_RADIUS: Field = Field {
     range_note: ", and no more than the outline and the screw columns leave room for",
-    ..field(15, "corner_radius", "Outside corner radius", 0.0, 50.0, 3.0)
+    ..field(17, "corner_radius", "Outside corner radius", 0.0, 50.0, 3.0)
 };
-pub const JOINT_GAP: Field = field(16, "joint_gap", "Joint gap", 0.1, 0.5, 0.2);
-pub const POS_X: Field = field(17, "pos_x", "Position X", -10000.0, 10000.0, 0.0);
-pub const POS_Y: Field = field(18, "pos_y", "Position Y", -10000.0, 10000.0, 0.0);
+pub const JOINT_GAP: Field = field(18, "joint_gap", "Joint gap", 0.1, 0.5, 0.2);
+pub const POS_X: Field = field(19, "pos_x", "Position X", -10000.0, 10000.0, 0.0);
+pub const POS_Y: Field = field(20, "pos_y", "Position Y", -10000.0, 10000.0, 0.0);
 
 /// The number fields, in the order they are checked in (the dialog's order; the board screw,
 /// which is a choice, stands between the hole fields and the standoff height there).
-pub const FIELDS: [Field; 19] = [
+pub const FIELDS: [Field; 21] = [
     BOARD_LENGTH,
     BOARD_WIDTH,
     BOARD_THICKNESS,
@@ -65,6 +70,8 @@ pub const FIELDS: [Field; 19] = [
     OVERHANG,
     STANDOFF_HEIGHT,
     ROOM_ABOVE,
+    ADDON_SPACING,
+    ADDON_HEIGHT,
     CLEARANCE,
     WALL,
     FLOOR,
@@ -194,6 +201,8 @@ mod tests {
                 ("overhang", 0.0),
                 ("standoff_height", 5.0),
                 ("room_above", 16.0),
+                ("addon_spacing", 8.0),
+                ("addon_height", 5.0),
                 ("clearance", 1.0),
                 ("wall", 2.0),
                 ("floor", 2.0),

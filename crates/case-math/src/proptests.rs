@@ -273,7 +273,7 @@ mod tests {
                     for value in tries(&mut rng, &ranges) {
                         checked += 1;
                         if let Err(again) = spec.with(f, value).settled() {
-                            assert_ne!(again.field, f.key, "{}\n  {value} gives: {}\n  case: {spec:?}", refusal.message, again.message);
+                            assert_ne!(again.field, f.key, "{}\n  {value} gives: {}\n  case: {:?} {:?} {:?}", refusal.message, again.message, spec.values, spec.kind, spec.list);
                         }
                     }
                 }

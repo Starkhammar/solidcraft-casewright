@@ -8,6 +8,7 @@
 //! is tied to a test.
 
 pub mod case;
+pub mod catalogue;
 pub mod field;
 pub mod layout;
 pub mod opening;
