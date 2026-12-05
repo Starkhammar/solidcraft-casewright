@@ -1,0 +1,101 @@
+{
+  "description": "The ninth review's campaign with seed 21: extra room of 0.09 mm at the Back, narrower than a stop stands off the wall: no stop there (it was made -0.01 deep, and the base measured 0.84 mm\u00b3 more than the reply said). The model's volumes are checked against the reply's.",
+  "entry": "create",
+  "params": {
+    "addon": "none",
+    "addon_height": 5.0,
+    "addon_spacing": 8.0,
+    "board": "Custom",
+    "board_length": 31.1,
+    "board_screw": "M2.5",
+    "board_thickness": 1.6,
+    "board_width": 49.88,
+    "clearance": 0.53,
+    "corner_radius": 0.0,
+    "extra_above": 0.0,
+    "extra_back": 0.09,
+    "extra_front": 0.0,
+    "extra_left": 0.0,
+    "extra_right": 0.0,
+    "floor": 2.35,
+    "headers": "up",
+    "hole_diameter": 3.2,
+    "hole_list": "",
+    "hole_offset_across": 7.43,
+    "hole_offset_along": 7.92,
+    "hole_spacing_across": 39.32,
+    "hole_spacing_along": 17.84,
+    "holes": "rectangular pattern",
+    "joint_gap": 0.2,
+    "overhang": 0.0,
+    "pos_x": -30.76,
+    "pos_y": -17.93,
+    "room_above": 16.97,
+    "standoff_height": 5.36,
+    "top": 1.39,
+    "vents": "none",
+    "wall": 3.25
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 38.66 x 57.53 x 27.67",
+        "cover": "c1 Cover",
+        "outside": {
+          "height": 27.67,
+          "length": 38.66,
+          "width": 57.53
+        },
+        "position": {
+          "x": -30.76,
+          "y": -17.93
+        },
+        "volume_mm3": {
+          "base": 10034.071359,
+          "cover": 16085.297325
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 10034.071359,
+          "bbox": {
+            "min": [
+              -30.76,
+              -17.93,
+              -1.3329143614091927e-14
+            ],
+            "max": [
+              7.899999999999995,
+              39.6,
+              10.81
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 16085.297325,
+          "bbox": {
+            "min": [
+              -30.76,
+              -17.93,
+              9.31
+            ],
+            "max": [
+              7.899999999999995,
+              39.6,
+              27.67
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

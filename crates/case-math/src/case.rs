@@ -602,7 +602,11 @@ impl CaseSpec {
         // never slides more than the clearance (the coordinator's rule, 2026-12-05)
         for wall in [FRONT, BACK, LEFT, RIGHT] {
             let grow = self.layout.grow[wall] + self.extra(wall);
-            if grow <= 0.0 {
+            // a strip no wider than the stop stands off the wall leaves it no depth (extra room
+            // of 0.09 at a wall made a stop of -0.01, whose volume the reply took off and the
+            // build added: the ninth review's campaign with seed 21); the board then slides at
+            // most STOP_SHY more than the clearance
+            if hundredths(grow) <= hundredths(STOP_SHY) {
                 continue;
             }
             // the strip, and the wall's straight part along it within the board's edge; the stop
@@ -1754,6 +1758,20 @@ pub const SUPPORT_HOLD: f64 = 1.0;
 mod tests {
     use super::*;
     use crate::field::*;
+
+    /// Extra room no wider than a stop stands off the wall gets no stop (seed 21's campaign:
+    /// 0.09 at the Back made a stop -0.01 deep).
+    #[test]
+    fn a_strip_too_narrow_for_a_stop_has_none() {
+        for extra in [0.01, 0.09, 0.1] {
+            let spec = case().with(&EXTRA_BACK, extra).settled().unwrap();
+            let (laid, _) = spec.layout(&[]).unwrap();
+            assert!(laid.stop_rects().iter().all(|(wall, _)| *wall != BACK), "{extra}");
+        }
+        let (laid, _) = case().with(&EXTRA_BACK, 0.11).settled().unwrap().layout(&[]).unwrap();
+        assert!(laid.stop_rects().iter().all(|(_, r)| r.y1 > r.y0 && r.x1 > r.x0));
+        assert!(laid.stop_rects().iter().any(|(wall, _)| *wall == BACK));
+    }
 
     /// The QT Py is short enough that the posts under its two ends meet: the base's volume
     /// counts them once where they do (the ninth review's campaigns: 1.7 to 3.9 mm³ too much).
