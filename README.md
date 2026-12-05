@@ -1,8 +1,18 @@
+<p align="center"><img src="docs/images/casewright-logo.svg" alt="Casewright" width="440"></p>
+
 # Casewright for SolidCraft
 
 A plugin for the SolidCraft CAD app that makes 3D-printable cases for electronics boards.
 
-**State: early development.** Version 0.1.0 is not released. It makes a two-part case round a board with four mounting holes, cuts openings for the connectors, and edits a case by building it again. Board presets and boards without mounting holes are still to come. The screw sizes are starting values that have not yet been checked against a standard.
+**State: early development.** Version 0.1.0 is not released. It makes a two-part case round a board of its catalogue (44 boards) or one of your own, with any mounting holes or none, or round an inside size with no board; cuts openings for the connectors and vents; edits a case by building it again; and has a manual inside the app. The screw sizes are starting values that have not yet been checked against a standard.
+
+| ![Three cases made by Casewright: a Raspberry Pi 4 with vents in its top, an Arduino Uno and an ESP32 DevKit with extra room](docs/images/showcase.png) |
+|---|
+| Cases made by the plugin, headless (`tools/showcase.py`): a Raspberry Pi 4 Model B with vents in the Top, an Arduino Uno R3, and an ESP32-DevKitC with extra room at its Right end. |
+
+| ![The Raspberry Pi 4's case with its cover see-through](docs/images/inside.png) | ![The manual's Extra room page](docs/images/manual-extra-room.png) |
+|---|---|
+| The Pi 4's case, the cover see-through: standoffs, screw columns and the openings for its connectors | A page of the manual as the plugin draws it in the 3D view (headless render): Extra room |
 
 ## What works now
 
@@ -50,7 +60,7 @@ The reply and List Cases say how each hole is held, which corner columns were ad
 - The **Active Cooler** is taken by its height only: no room for its air and no opening; the reply says so.
 - **Add-ons** raise the cover. A HAT, shield, FeatherWing or a board of your own stands on spacers at the board's holes: the columns end on it, and the reply gives the spacer and screw lengths. The Active Cooler and a fan or heatsink only need the room.
 
-**Extra room** at a side moves the board away from that wall by the amount given; extra room above raises the cover. A board on ledges (no screws) gets a stop in that strip, so it still slides no more than the clearance.
+**Extra room** at a side moves the board away from that wall by the amount given; extra room above raises the cover. Every board, whatever holds it, gets a stop in that strip (6 mm long, or down to 2 mm where ledges or columns leave less room), so that it slides no more than the clearance.
 
 **Vents** are a row of slots 2 mm wide, 2 mm apart, in the Top (across the board, up to 30 mm long) or up a wall (above the notch limit, so each is closed), placed from the middle outwards. They keep a strip of wall from each other, clear of the columns, their webs and blocks, the pressers, the pads, the lip and the case's other openings (a leg's width, 4 mm, from those on a wall). At most 12 slots; Vents offers only the places with room for three, and a wall the case grew at is not offered.
 
@@ -75,8 +85,17 @@ The other entries:
 - **Remove Opening** takes one away again, by its number.
 - **Edit Case** changes any value of a case; a value left out keeps what the case has. **Grow at** chooses the walls a case grows at for its corner columns: Create Case picks them, and they are kept, so an opening never moves the board; an opening on such a wall is refused with the reason, and Grow at offers only the walls with which the case's openings fit. A case made by an earlier version gets this version's screw-hole sizes, and the reply says what changed. The case is built again where it stands, with its openings at the same places from the board's corner.
 - **List Cases** shows each case with its id, outside and board sizes and its openings by number.
+- **Manual** draws a page of the manual in the 3D view: see [The manual](#the-manual).
 
 Edit Case, Add Opening and Remove Opening build the case again from its stored values. Features you made on its base or cover yourself would be lost: the plugin refuses and names them, unless **Rebuild anyway** is ticked. A case can be moved by its Position X and Y in Edit Case, or by moving or turning its component in the design (also inside a component of your own): it is built again where you put it. Only a move you have not captured yet (Capture Position) is refused, since building would lose it. A case is always made in the design itself, whichever component is active, and that component is active again afterwards.
+
+## The manual
+
+Open it with **Casewright › manual**; its one field is the Topic. Choose a topic and press **Run**: the page is drawn in the 3D view, in the design itself, beside your cases (at the origin in a design without cases, otherwise 20 mm clear of them), and the camera turns square on to it. A page is a title, a picture drawn from a case as the plugin makes it (seen from above, or cut across through a mounting hole), a short explanation and the related topics. The topics: Start here; A case for a board; Custom: your own board; No board; Openings; Vents; Extra room; Add-ons; Headers; How the board is held; Printing (0.4 mm nozzle); Screws to buy; What the notes mean; Limits. The first choice of the list, **Close the manual**, removes the page and returns the view to Home. The next run of the manual replaces the page; a page you built a feature on is kept, and the manual names that feature. The page is placed clear of the cases, not of bodies of your own.
+
+## Icons
+
+The ribbon's **Casewright** group and each entry (Create Case, Add Opening, Remove Opening, Edit Case, List Cases, Manual) have an icon in the xxxWright family style: an isometric case, neutral greys with a navy outline, and Casewright's copper. The plugin's icon and the logo above come from the brand kit; the entry icons are drawn by `tools/icons/icons.py`, which reads every colour from one place, `tools/icons/brand.json`. SolidCraft lets an entry's icon use only its own palette, so the entry icons show the app's orange nearest to the copper.
 
 ## Build and test
 
@@ -89,6 +108,9 @@ just test       # clippy, the native tests and the plugin's cases on SolidCraft 
 just fit-check  # base against cover in built cases, and a Raspberry Pi 4 model in its case
 just fixtures   # make the designs some plugin cases start from again
 just release    # casewright.zip for Install plugin..., free of the builder's paths
+python3 tools/showcase.py            # the README's pictures, built headless with the plugin
+python3 tools/showcase.py --manual   # every manual page to target/manual/<topic>.png
+python3 tools/icons/icons.py         # the icons, from tools/icons/brand.json
 ```
 
 See [docs/development.md](docs/development.md) for how the tests run, the rules and the builds they come from.

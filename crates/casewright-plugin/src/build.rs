@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 
 /// The commands the plugin runs, which is the manifest's `runtime.commands` (pinned by
 /// `manifest::the_manifest_lists_the_commands_the_plugin_runs_and_no_more`).
-pub const COMMANDS: [&str; 17] = [
+pub const COMMANDS: [&str; 26] = [
     "storage.get",
     "storage.set",
     "component.list",
@@ -33,6 +33,16 @@ pub const COMMANDS: [&str; 17] = [
     "body.print_face",
     "occurrence.move",
     "component.revert_position",
+    // the manual's page
+    "document.inspect",
+    "sketch.create",
+    "sketch.line",
+    "sketch.arc.center_point",
+    "sketch.circle.center",
+    "sketch.text",
+    "sketch.finish",
+    "view.apply",
+    "view.home",
 ];
 
 pub fn base_name(id: &str) -> String {

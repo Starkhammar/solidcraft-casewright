@@ -6,6 +6,7 @@ mod campaign;
 pub mod dialog;
 pub mod entries;
 pub mod host;
+pub mod manual;
 #[cfg(test)]
 mod manifest;
 pub mod params;

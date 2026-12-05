@@ -42,6 +42,7 @@ pub fn execute(host: &mut dyn Host, entry: &str, params: &Value) -> Result<Value
         "opening" => opening(host, params),
         "remove-opening" => remove_opening(host, params),
         "list" => list(host),
+        "manual" => crate::manual::manual(host, params),
         #[cfg(feature = "probe")]
         "probe" => {
             let mut results = Vec::new();

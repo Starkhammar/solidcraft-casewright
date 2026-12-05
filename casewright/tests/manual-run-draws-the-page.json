@@ -1,0 +1,9 @@
+{
+  "description": "Run pressed in the Manual dialog: the page of Extra room is drawn in the design, sketches only, no body. A case's model has no sketches: what the run leaves is checked natively (manual::tests) and by eye on the pages tools/showcase.py --manual draws.",
+  "entry": "manual",
+  "params": {"topic": "extra_room"},
+  "expect": {
+    "reply": {"result": {"topic": "extra_room", "shown": true}},
+    "model": {"body_count": 0, "bodies": []}
+  }
+}

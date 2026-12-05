@@ -25,7 +25,7 @@ fn entry<'a>(manifest: &'a Value, name: &str) -> &'a Value {
 fn entry_text(name: &str) -> &'static str {
     let at = |entry: &str| TEXT.find(&format!("\"name\": \"{entry}\""));
     let start = at(name).unwrap_or_else(|| panic!("no entry {name}"));
-    let end = ["create", "edit", "opening", "remove-opening", "list"]
+    let end = ["create", "edit", "opening", "remove-opening", "list", "manual"]
         .iter()
         .filter_map(|e| at(e))
         .filter(|&place| place > start)
@@ -54,11 +54,11 @@ fn the_plugin_is_casewright_at_the_crates_version() {
 }
 
 #[test]
-fn the_entries_are_create_edit_opening_remove_opening_and_list() {
+fn the_entries_are_create_edit_opening_remove_opening_list_and_manual() {
     let manifest = manifest();
     let names: Vec<&str> = manifest["runtime"]["entries"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["create", "edit", "opening", "remove-opening", "list"]);
-    for name in ["create", "edit", "opening", "remove-opening"] {
+    assert_eq!(names, ["create", "edit", "opening", "remove-opening", "list", "manual"]);
+    for name in ["create", "edit", "opening", "remove-opening", "manual"] {
         assert_eq!(entry(&manifest, name)["effect"], "edit", "{name}");
     }
     assert_eq!(entry(&manifest, "list")["effect"], "read");
@@ -66,7 +66,7 @@ fn the_entries_are_create_edit_opening_remove_opening_and_list() {
     let hooked: Vec<&str> = names.iter().copied().filter(|n| entry(&manifest, n)["dialog_hook"] == true).collect();
     assert_eq!(hooked, ["create", "edit", "opening"]);
     let titles: Vec<&str> = names.iter().map(|n| entry(&manifest, n)["input_schema"]["title"].as_str().unwrap()).collect();
-    assert_eq!(titles, ["Create Case", "Edit Case", "Add Opening", "Remove Opening", "List Cases"]);
+    assert_eq!(titles, ["Create Case", "Edit Case", "Add Opening", "Remove Opening", "List Cases", "Manual"]);
 }
 
 #[test]
@@ -82,6 +82,8 @@ fn the_manifest_lists_the_commands_the_plugin_runs_and_no_more() {
     run("opening", json!({"wall": "Front", "position": 30}));
     run("edit", json!({"board_length": 90}));
     run("list", json!({}));
+    run("manual", json!({"topic": "openings"}));
+    run("manual", json!({"topic": "close"}));
     // a case whose component was moved is built with its placement at the origin for a while
     host.placed.insert(1, (0, json!([[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [5.0, 0.0, 0.0, 1.0]])));
     crate::entries::execute(&mut host, "edit", &json!({})).unwrap();
@@ -268,4 +270,32 @@ fn the_wall_and_floor_descriptions_give_the_code_s_numbers() {
         let needs = format!("so M2 needs {} mm, M2.5 {} mm and M3 {} mm", depth(Screw::M2), depth(Screw::M2_5), depth(Screw::M3));
         assert!(floor.contains(&needs), "{entry_name}: `{floor}` lacks `{needs}`");
     }
+}
+
+/// Every entry has its icon in the package, in SolidCraft's icon palette only (else the app
+/// shows the generic icon), and the ribbon group holds every entry under the plugin's icon.
+#[test]
+fn every_entry_has_an_icon_of_the_apps_palette() {
+    let manifest = manifest();
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../casewright");
+    let palette = [
+        "#b9ddf8", "#328bd3", "#236ead", "#f1d2af", "#c06f00", "#a45000", "#e5d99b", "#a28200", "#826700", "#ffffff", "#6f879c",
+        "#34465b", "#e2e8ef", "#b8c3cf", "#8e9faf",
+    ];
+    let mut names = Vec::new();
+    for e in manifest["runtime"]["entries"].as_array().unwrap() {
+        names.push(e["name"].as_str().unwrap());
+        let icon = e["input_schema"]["x-solidcraft-icon"].as_str().unwrap_or_else(|| panic!("{} has no icon", e["name"]));
+        let svg = std::fs::read_to_string(dir.join(icon)).unwrap();
+        for colour in svg.match_indices('#').map(|(i, _)| svg[i..i + 7].to_lowercase()) {
+            assert!(palette.contains(&colour.as_str()), "{icon}: {colour}");
+        }
+    }
+    let group = &manifest["runtime"]["ribbon_groups"][0];
+    assert_eq!(group["icon"], "icons/casewright.svg");
+    assert!(dir.join("icons/casewright.svg").is_file());
+    let mut grouped: Vec<&str> = group["entries"].as_array().unwrap().iter().map(|e| e.as_str().unwrap()).collect();
+    grouped.sort();
+    names.sort();
+    assert_eq!(grouped, names);
 }

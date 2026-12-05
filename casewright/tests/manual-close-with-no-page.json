@@ -1,0 +1,10 @@
+{
+  "description": "Close the manual in a design with a case and no page: nothing to remove, the case stays, and the reply says nothing was removed.",
+  "entry": "manual",
+  "design": "one-case.sc",
+  "params": {"topic": "close"},
+  "expect": {
+    "reply": {"result": {"topic": "close", "shown": false, "removed": false}},
+    "model": {"body_count": 2}
+  }
+}

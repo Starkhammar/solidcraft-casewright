@@ -1,0 +1,10 @@
+{
+  "description": "The Start here page drawn in a design with a case: the page goes beside it, the case's two bodies stay.",
+  "entry": "manual",
+  "design": "one-case.sc",
+  "params": {"topic": "start_here"},
+  "expect": {
+    "reply": {"result": {"topic": "start_here", "shown": true}},
+    "model": {"body_count": 2}
+  }
+}

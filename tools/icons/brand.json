@@ -1,0 +1,20 @@
+{
+  "about": "Taken from the xxxWright brand kit by tools/icons/icons.py --from-kit; the one place Casewright's colours are read from.",
+  "tones": {
+    "tint": "#F7D1BA",
+    "main": "#C47948",
+    "deep": "#995B31"
+  },
+  "icon": {
+    "outline": "#34465B",
+    "top": "#E2E8EF",
+    "side": "#B8C3CF",
+    "shade": "#8E9FAF"
+  },
+  "ink": {
+    "family_on_dark": "#FFFFFF",
+    "family_on_light": "#1F2A38",
+    "text_on_dark": "#D5DCE5",
+    "text_on_light": "#46566A"
+  }
+}

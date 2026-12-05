@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Casewright icon</title>
+  <path d="M26.79 24.09L52.41 38.88L52.41 44.21L26.79 29.42Z" fill="#B8C3CF" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M26.79 24.09L11.59 32.86L11.59 38.19L26.79 29.42Z" fill="#8E9FAF" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M26.79 29.42L52.41 44.21L37.21 52.98L11.59 38.19Z" fill="#B8C3CF" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M26.79 28.04L51.22 42.15L37.21 50.23L12.78 36.13Z" fill="#C47948" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M12.78 36.13L37.21 50.23L37.21 51.44L12.78 37.33Z" fill="#995B31" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M51.22 42.15L37.21 50.23L37.21 51.44L51.22 43.35Z" fill="#995B31" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M26.79 21.68L56.58 38.88L37.21 50.06L7.42 32.86ZM26.79 24.09L11.59 32.86L37.21 47.65L52.41 38.88Z" fill="#E2E8EF" fill-rule="evenodd" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M7.42 32.86L37.21 50.06L37.21 56.94L7.42 39.74Z" fill="#B8C3CF" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M56.58 38.88L37.21 50.06L37.21 56.94L56.58 45.76Z" fill="#8E9FAF" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M20.16 44.77L20.60 44.94L20.99 44.94L21.30 44.76L21.50 44.42L21.57 43.95L21.50 43.41L21.30 42.84L20.99 42.30L20.60 41.84L20.16 41.50L15.54 38.84L15.10 38.66L14.71 38.67L14.40 38.85L14.19 39.19L14.13 39.65L14.19 40.20L14.40 40.77L14.71 41.31L15.10 41.77L15.54 42.11Z" fill="#995B31" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M26.79 21.68L56.58 38.88L56.58 45.76L37.21 56.94L7.42 39.74L7.42 32.86Z" fill="none" stroke="#34465B" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M26.79 7.06L56.58 24.26L37.21 35.44L7.42 18.24Z" fill="#F7D1BA" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M7.42 18.24L37.21 35.44L37.21 39.74L7.42 22.54Z" fill="#B8C3CF" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M56.58 24.26L37.21 35.44L37.21 39.74L56.58 28.56Z" fill="#8E9FAF" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M26.79 7.06L56.58 24.26L56.58 28.56L37.21 39.74L7.42 22.54L7.42 18.24Z" fill="none" stroke="#34465B" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

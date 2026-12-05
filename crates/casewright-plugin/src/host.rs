@@ -59,6 +59,12 @@ pub struct FakeHost {
     /// For each feature there is: its name, the body it made or changed (empty: none), the
     /// component it is in, and whether it made the body.
     pub made: Vec<(String, String, usize, bool)>,
+    /// The sketches there are (the manual's pages), by timeline id and name, and the one being
+    /// drawn in.
+    pub sketches: Vec<(u64, String)>,
+    pub drawing: Option<u64>,
+    /// Features of the person's own built on a sketch: (sketch's name, feature's name).
+    pub built_on: Vec<(String, String)>,
 }
 
 #[cfg(test)]
@@ -222,6 +228,55 @@ impl Host for FakeHost {
                 }
                 _ => Err(Self::failed(command, format!("no component {}", params["component"]))),
             },
+            "timeline.dependents" if params["feature"].is_u64() => {
+                let id = params["feature"].as_u64().unwrap_or_default();
+                let Some((_, sketch)) = self.sketches.iter().find(|(s, _)| *s == id) else {
+                    return Err(Self::failed(command, format!("no feature {id}")));
+                };
+                let on: Vec<&String> = self.built_on.iter().filter(|(s, _)| s == sketch).map(|(_, f)| f).collect();
+                Ok(json!({"deleted_with_it": on, "would_fail": []}))
+            }
+            "timeline.delete" if params["features"].as_array().is_some_and(|f| f.iter().all(Value::is_u64)) => {
+                let ids: Vec<u64> = params["features"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
+                if let Some(missing) = ids.iter().find(|id| !self.sketches.iter().any(|(s, _)| s == *id)) {
+                    return Err(Self::failed(command, format!("no feature {missing}")));
+                }
+                self.sketches.retain(|(s, _)| !ids.contains(s));
+                Ok(json!({"deleted": ids.len()}))
+            }
+            "sketch.create" => {
+                if self.drawing.is_some() {
+                    return Err(Self::failed(command, "a sketch is being edited".into()));
+                }
+                if !params["plane"].is_object() {
+                    return Err(Self::failed(command, "the manual gives its plane in world coordinates".into()));
+                }
+                let name = params["name"].as_str().unwrap_or("Sketch").to_string();
+                if self.sketches.iter().any(|(_, n)| *n == name) || self.features.contains(&name) {
+                    return Err(Self::failed(command, format!("the name `{name}` is taken")));
+                }
+                let id = 5000 + self.calls.len() as u64;
+                self.sketches.push((id, name));
+                self.drawing = Some(id);
+                Ok(json!({"sketch": id}))
+            }
+            "sketch.line" | "sketch.circle.center" | "sketch.arc.center_point" | "sketch.text" => {
+                if self.drawing.is_none() {
+                    return Err(Self::failed(command, "no sketch is being edited".into()));
+                }
+                Ok(json!({"created": {"curves": []}}))
+            }
+            "sketch.finish" => match self.drawing.take() {
+                Some(id) => Ok(json!({"profiles": 0, "sketch": id})),
+                None => Err(Self::failed(command, "no sketch is being edited".into())),
+            },
+            "document.inspect" => {
+                let sketches: Vec<Value> = self.sketches.iter().map(|(id, name)| json!({"id": id, "name": name})).collect();
+                let mut timeline = sketches.clone();
+                timeline.extend(self.features.iter().enumerate().map(|(i, name)| json!({"id": 1 + i, "name": name})));
+                Ok(json!({"sketches": sketches, "timeline": timeline}))
+            }
+            "view.apply" | "view.home" => Ok(json!({})),
             "timeline.dependents" => {
                 let name = params["feature"].as_str().unwrap_or_default();
                 let Some(at) = self.made.iter().position(|m| m.0 == name) else {

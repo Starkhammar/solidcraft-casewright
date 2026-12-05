@@ -10,6 +10,20 @@
   ],
   "runtime": {
     "module": "casewright.wasm",
+    "ribbon_groups": [
+      {
+        "label": "Casewright",
+        "icon": "icons/casewright.svg",
+        "entries": [
+          "create",
+          "opening",
+          "remove-opening",
+          "edit",
+          "list",
+          "manual"
+        ]
+      }
+    ],
     "data_format": 1,
     "commands": [
       "storage.get",
@@ -28,7 +42,16 @@
       "plastic.lip",
       "body.print_face",
       "occurrence.move",
-      "component.revert_position"
+      "component.revert_position",
+      "document.inspect",
+      "sketch.create",
+      "sketch.line",
+      "sketch.arc.center_point",
+      "sketch.circle.center",
+      "sketch.text",
+      "sketch.finish",
+      "view.apply",
+      "view.home"
     ],
     "entries": [
       {
@@ -39,6 +62,7 @@
           "type": "object",
           "title": "Create Case",
           "description": "Makes a case for a board with mounting holes (a rectangle of four, a list of up to eight) or none: a base with standoffs and a cover with screw columns, built assembled in a component of their own.",
+          "x-solidcraft-icon": "icons/create.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
             "board": {
@@ -407,6 +431,7 @@
           "type": "object",
           "title": "Edit Case",
           "description": "Changes a case's values and builds it again where it stands, its openings following the new sizes. A value left out keeps what the case has.",
+          "x-solidcraft-icon": "icons/edit.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
             "body": {
@@ -782,6 +807,7 @@
           "type": "object",
           "title": "Add Opening",
           "description": "Cuts an opening for a connector in a wall of a case or in its top. The case is built again with all its openings; openings too close together become one.",
+          "x-solidcraft-icon": "icons/opening.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
             "face": {
@@ -945,6 +971,7 @@
           "type": "object",
           "title": "Remove Opening",
           "description": "Takes one opening away again; the case is built again without it.",
+          "x-solidcraft-icon": "icons/remove-opening.svg",
           "x-solidcraft-field-order": "declared",
           "properties": {
             "body": {
@@ -985,7 +1012,88 @@
           "type": "object",
           "title": "List Cases",
           "description": "Lists every case of this design: its id, outside size, board size and openings with their numbers.",
+          "x-solidcraft-icon": "icons/list.svg",
           "properties": {}
+        }
+      },
+      {
+        "name": "manual",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Manual",
+          "description": "Choose a topic and press Run: its page is drawn in the 3D view beside your cases. Close the manual removes it.",
+          "x-solidcraft-icon": "icons/manual.svg",
+          "properties": {
+            "topic": {
+              "type": "string",
+              "title": "Topic",
+              "default": "start_here",
+              "description": "The page Run draws in the 3D view; Close the manual removes it.",
+              "oneOf": [
+                {
+                  "const": "close",
+                  "title": "Close the manual"
+                },
+                {
+                  "const": "start_here",
+                  "title": "Start here"
+                },
+                {
+                  "const": "from_board",
+                  "title": "A case for a board"
+                },
+                {
+                  "const": "custom",
+                  "title": "Custom: your own board"
+                },
+                {
+                  "const": "no_board",
+                  "title": "No board"
+                },
+                {
+                  "const": "openings",
+                  "title": "Openings"
+                },
+                {
+                  "const": "vents",
+                  "title": "Vents"
+                },
+                {
+                  "const": "extra_room",
+                  "title": "Extra room"
+                },
+                {
+                  "const": "addons",
+                  "title": "Add-ons"
+                },
+                {
+                  "const": "headers",
+                  "title": "Headers"
+                },
+                {
+                  "const": "held",
+                  "title": "How the board is held"
+                },
+                {
+                  "const": "printing",
+                  "title": "Printing (0.4 mm nozzle)"
+                },
+                {
+                  "const": "screws",
+                  "title": "Screws to buy"
+                },
+                {
+                  "const": "notes",
+                  "title": "What the notes mean"
+                },
+                {
+                  "const": "limits",
+                  "title": "Limits"
+                }
+              ]
+            }
+          }
         }
       }
     ],

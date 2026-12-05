@@ -1,0 +1,6 @@
+{
+  "description": "A topic that is not in the manual is refused by SolidCraft's choice check before the plugin runs; the plugin itself refuses it naming Topic.",
+  "entry": "manual",
+  "params": {"topic": "gear_ratio"},
+  "expect": {"error": "invalid_input"}
+}

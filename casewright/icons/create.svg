@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Create Case</title>
+  <path d="M23.70 19.25L54.00 36.75L34.30 48.12L4.00 30.63Z" fill="#E2E8EF" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M4.00 30.63L34.30 48.12L34.30 55.12L4.00 37.62Z" fill="#B8C3CF" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M54.00 36.75L34.30 48.12L34.30 55.12L54.00 43.75Z" fill="#8E9FAF" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M23.70 14.88L54.00 32.38L34.30 43.75L4.00 26.25Z" fill="#f1d2af" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M4.00 26.25L34.30 43.75L34.30 48.12L4.00 30.63Z" fill="#B8C3CF" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M54.00 32.38L34.30 43.75L34.30 48.12L54.00 36.75Z" fill="#8E9FAF" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M4.00 30.63L34.30 48.12L54.00 36.75" fill="none" stroke="#34465B" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M23.70 14.88L54.00 32.38L54.00 43.75L34.30 55.12L4.00 37.62L4.00 26.25Z" fill="none" stroke="#34465B" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="51.5" cy="12.5" r="10.0" fill="#c06f00" stroke="#34465B" stroke-width="1.5"/>
+  <path d="M46.00 12.50L57.00 12.50" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+  <path d="M51.50 7.00L51.50 18.00" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+</svg>
