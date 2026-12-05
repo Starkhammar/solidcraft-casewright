@@ -39,8 +39,8 @@ fn case(rng: &mut Rng, kind: HoleKind) -> CaseSpec {
             let field = FIELDS.iter().find(|f| f.key == key).unwrap();
             spec = spec.with(field, value);
         };
-        let length = rng.between(30.0, 120.0);
-        let width = rng.between(25.0, length.min(90.0));
+        let length = rng.between(10.0, 120.0);
+        let width = rng.between(10.0, 90.0);
         set("board_length", length);
         set("board_width", width);
         let (oa, oc) = (rng.between(2.0, 9.0), rng.between(2.0, 9.0));

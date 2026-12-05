@@ -219,6 +219,29 @@ impl CaseSpec {
                 return false;
             }
         }
+        // nor overlap each other: two corner columns on a short or narrow board would, and
+        // the volumes count each on its own (the review of 2026-12-05, F3)
+        let corners: Vec<Vec<Rect>> = self
+            .columns()
+            .iter()
+            .filter(|c| c.hole.is_none())
+            .map(|c| {
+                let (x, y) = self.column_centre(c);
+                let mut rects = vec![Rect::round(x, y, screw.column)];
+                rects.extend(self.hold_boxes(&c.corner, c.hold).into_iter().map(|b| self.world_rect(&c.corner, b)));
+                rects
+            })
+            .collect();
+        for (i, a) in corners.iter().enumerate() {
+            if corners[i + 1..].iter().any(|b| a.iter().any(|r| b.iter().any(|s| r.near(s, 0.0)))) {
+                return false;
+            }
+        }
+        for (i, (k, a)) in pillars.iter().enumerate() {
+            if pillars[i + 1..].iter().any(|(l, b)| l != k && a.near(b, 0.0)) {
+                return false;
+            }
+        }
         true
     }
 
@@ -754,6 +777,23 @@ mod tests {
             no_holes(40.0, 27.94).with(&OVERHANG, 30.0).settled().unwrap_err().message,
             "Overhang at the far end 30 mm is too large for a board 40 mm long (the pressers stand inside it, in the board's far half): use 0 to 18 mm."
         );
+    }
+
+    #[test]
+    fn corner_columns_never_overlap_on_a_short_board() {
+        // the review of 2026-12-05 (F3): a board 10 long had two corner columns overlapping
+        let spec = CaseSpec { screw: crate::Screw::M3, kind: HoleKind::None, ..CaseSpec::default() }.with(&field::BOARD_LENGTH, 10.0).settled().unwrap();
+        let laid = spec.arranged(&[]).unwrap();
+        let corners: Vec<usize> = (0..4).filter(|&i| laid.layout.corner_columns[i]).collect();
+        assert_eq!(corners.len(), 2);
+        assert!(laid.corner_columns_clear() && laid.cover_held());
+        let pillars = laid.pillar_rects();
+        assert!(pillars.iter().all(|(k, a)| pillars.iter().all(|(l, b)| k == l || !a.near(b, 0.0))), "{pillars:?}");
+        let narrow = CaseSpec { screw: crate::Screw::M2, kind: HoleKind::None, ..CaseSpec::default() }
+            .with(&field::BOARD_LENGTH, 11.31).with(&field::BOARD_WIDTH, 12.35).with(&field::CLEARANCE, 10.0).settled().unwrap();
+        if let Ok(laid) = narrow.arranged(&[]) {
+            assert!(laid.corner_columns_clear());
+        }
     }
 
     #[test]
