@@ -138,7 +138,7 @@ impl Host for FakeHost {
             "storage.get" => {
                 let format = self.saved_format.or((!self.document.is_null()).then_some(crate::store::DATA_FORMAT));
                 Ok(json!({
-                    "plugin": "casewright", "name": "Casewright", "plugin_version": "0.1.0", "format": format,
+                    "plugin": "casewright", "name": "Casewright", "plugin_version": "0.1.1", "format": format,
                     "plugin_format": crate::store::DATA_FORMAT, "read_only": format > Some(crate::store::DATA_FORMAT),
                     "document": self.document, "blobs": []
                 }))

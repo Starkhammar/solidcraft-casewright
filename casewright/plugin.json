@@ -1,7 +1,7 @@
 {
   "id": "casewright",
   "name": "Casewright",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Make 3D-printable cases for electronics boards: a base with standoffs and a cover with screw columns round a board with any mounting holes or none, joined by a lip and groove, with openings for the connectors.",
   "capabilities": [
     "commands@0.2",
@@ -298,7 +298,7 @@
             "addon_spacing": {
               "type": "number",
               "title": "Add-on spacing",
-              "description": "From the board's top surface to the underside of a board on spacers: the spacers' length (0 to 100 mm).",
+              "description": "From the board's top surface to the underside of a board on spacers: the spacers' length. Less than the add-on needs is raised to it, not refused, and the reply says so: at least 8 mm for a HAT, 15 for a HAT+ over the Active Cooler, 8.5 for a shield, 2 for a FeatherWing or a board of your own (0 to 100 mm).",
               "unit": "mm",
               "default": 8
             },
@@ -667,7 +667,7 @@
             "addon_spacing": {
               "type": "number",
               "title": "Add-on spacing",
-              "description": "From the board's top surface to the underside of a board on spacers: the spacers' length (0 to 100 mm).",
+              "description": "From the board's top surface to the underside of a board on spacers: the spacers' length. Less than the add-on needs is raised to it, not refused, and the reply says so: at least 8 mm for a HAT, 15 for a HAT+ over the Active Cooler, 8.5 for a shield, 2 for a FeatherWing or a board of your own (0 to 100 mm).",
               "unit": "mm"
             },
             "addon_height": {

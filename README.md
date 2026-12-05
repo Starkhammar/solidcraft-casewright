@@ -6,7 +6,9 @@
 
 A plugin for the SolidCraft CAD app that makes 3D-printable cases for electronics boards.
 
-**Version 0.1.0, the first release.** It makes a two-part case round a board of its catalogue (44 boards) or one of your own, with any mounting holes or none, or round an inside size with no board; cuts openings for the connectors and vents; edits a case by building it again; and has a manual inside the app. The screw sizes are starting values that have not yet been checked against a standard.
+**Version 0.1.1.** It makes a two-part case round a board of its catalogue (44 boards) or one of your own, with any mounting holes or none, or round an inside size with no board; cuts openings for the connectors and vents; edits a case by building it again; and has a manual inside the app. The screw sizes are starting values that have not yet been checked against a standard.
+
+0.1.1 (2026-12-05) mends the dialogs on SolidCraft 0.56.0, which ignored everything Casewright's dialog hook sent: the live line with the outside size and the screws, the greyed fields and the narrowed choices (such as only M2 and M2.5 for a Raspberry Pi 4) are back. Every value is spelled as in 0.1.0, so cases made with 0.1.0 edit as before and scripts still read. A script's run now gets what the dialog gets: a value the dialog does not offer is refused (M3 for a Raspberry Pi 4 was taken as M2.5 with a note), and a field the script leaves out takes the dialog's value (a HAT's spacers 11 mm, not 8).
 
 | ![Three cases made by Casewright: a Raspberry Pi 4 with vents in its top, an Arduino Uno and an ESP32 DevKit with extra room](docs/images/showcase.png) |
 |---|
@@ -28,7 +30,7 @@ You need SolidCraft 0.55 or later.
 
 **From a .zip:**
 
-1. Download `casewright-0.1.0.zip` from the [latest release](https://github.com/Starkhammar/solidcraft-casewright/releases/latest), or build `casewright.zip` yourself with `just release` (see [Build and test](#build-and-test)).
+1. Download `casewright-0.1.1.zip` from the [latest release](https://github.com/Starkhammar/solidcraft-casewright/releases/latest), or build `casewright.zip` yourself with `just release` (see [Build and test](#build-and-test)).
 2. In SolidCraft open **Preferences › Plugins**, choose **Install plugin…** and pick the file.
 3. Read the confirmation screen and click **Install**. No restart is needed.
 
@@ -36,7 +38,7 @@ Casewright asks for up to 50 million fuel per run (SolidCraft's measure of a plu
 
 The **Casewright** group appears in the **Model** ribbon tab, with the entries Create Case, Add Opening, Remove Opening, Edit Case, List Cases and Manual; they are also in the Plugins menu. Scripts and agents reach them as `casewright.create`, `casewright.opening` and so on.
 
-Version 0.1.0 was tested headless with `solidcraft-cli` 0.55.0 and 0.56.0 (the plugin's cases, a fit check of base against cover in 59 built cases, and random campaigns over the catalogue) and tried in the app on SolidCraft 0.56.0. It has been tested on macOS only; it runs in SolidCraft's sandbox and holds no code for a particular system. The screw sizes and the printed fit are starting values: tell us how your print came out.
+Version 0.1.1 was tested headless with `solidcraft-cli` 0.56.0 (the plugin's cases, the dialog hook's replies through `plugin.run`, a fit check of base against cover in 59 built cases, and random campaigns over the catalogue); 0.1.0 was tested with 0.55.0 too and tried in the app on SolidCraft 0.56.0. It has been tested on macOS only; it runs in SolidCraft's sandbox and holds no code for a particular system. The screw sizes and the printed fit are starting values: tell us how your print came out.
 
 ## Questions, ideas, problems
 
@@ -65,7 +67,7 @@ Open an [issue](https://github.com/Starkhammar/solidcraft-casewright/issues): a 
 | Standoff height | 5 mm | 1 to 50 mm; raised to what hangs under the board, 9 mm for headers down |
 | Room above the board | 16 mm | 5 to 300 mm; raised to the board's tallest part and its openings, and the add-on |
 | Add-on | none | none, HAT, HAT+ over the Active Cooler, Active Cooler, shield, FeatherWing, own board on spacers, fan or heatsink: those that fit the board |
-| Add-on spacing | 8 mm | 0 to 100 mm between the boards; at least 8 for a HAT, 15 over the Active Cooler, 8.5 for a shield |
+| Add-on spacing | 8 mm | 0 to 100 mm between the boards; less than the add-on needs is raised to it, not refused (the reply says so): at least 8 for a HAT, 15 for a HAT+ over the Active Cooler, 8.5 for a shield, 2 for a FeatherWing or a board of your own |
 | Add-on height | 5 mm | 0 to 200 mm: the add-on's tallest part over it |
 | Clearance round the board | 1 mm | 0.2 to 10 mm |
 | Wall | 2 mm | 1.8 to 10 mm: the joint's lip and groove wall of 0.8 mm each beside the joint gap (1.7 with a gap of 0.1) |
@@ -109,7 +111,7 @@ Opening 1 on the Front wall would cut the web that holds a screw column (it join
 
 The other entries:
 
-- **Add Opening** cuts an opening for a connector in a wall or the top. On a board of the catalogue, **Connector** offers the board's connectors not yet open by name and fills in their wall, place and size; Wall offers only walls where the opening can go and greys a wall the case grew at, with the reason. Pick the wall on the case in the view, or choose it by name. Seen from above with the board's length along X and its first corner (the one its holes are measured from) at the lower left, **Front** is the long wall at that corner, **Back** the long wall opposite, **Left** the short wall at that corner, **Right** the short wall at the far end, **Top** the cover's top. The opening's shape (rounded rectangle, rectangle, round, slot), its width and height, its position from the board's corner to its centre along the wall, and its lower edge above the board's top surface (negative under the board, for a card slot) are given in millimetres. An opening that starts less than 4 mm above the board's top is cut as a **notch** open at the cover's lower edge, so that the cover still lowers straight over the connectors; what lies under the board's top is cut from the base's rim. Notches with less than 4 mm of wall between them become one, and the reply says which. A Raspberry Pi 4's USB-C and both micro-HDMI become one notch 41.3 wide, its USB stacks and Ethernet one 53 wide.
+- **Add Opening** cuts an opening for a connector in a wall or the top. On a board of the catalogue, **Connector** offers the board's connectors not yet open by name and fills in their wall, place and size; Wall offers only walls where the opening can go and greys a wall the case grew at, with the reason. Pick the wall on the case in the view, or choose it by name. Seen from above with the board's length along X and its first corner (the one its holes are measured from) at the lower left, **Front** is the long wall at that corner, **Back** the long wall opposite, **Left** the short wall at that corner, **Right** the short wall at the far end, **Top** the cover's top. The opening's shape (rounded rectangle, rectangle, round, slot), its width and height, its position from the board's corner to its centre along the wall, and its lower edge above the board's top surface (negative under the board, for a card slot) are given in millimetres. An opening that starts less than 4 mm above the board's top is cut as a **notch** open at the cover's lower edge, so that the cover still lowers straight over the connectors; what lies under the board's top is cut from the base's rim. Notches with less than 4 mm of wall between them become one, and the reply says which. A Raspberry Pi 4's USB-C and both micro-HDMI become one notch 41.05 mm wide, its USB stacks and Ethernet one 53.01 mm wide.
 - **Remove Opening** takes one away again, by its number.
 - **Edit Case** changes any value of a case; a value left out keeps what the case has. **Grow at** chooses the walls a case grows at for its corner columns: Create Case picks them, and they are kept, so an opening never moves the board; an opening on such a wall is refused with the reason, and Grow at offers only the walls with which the case's openings fit. A case made by an earlier version gets this version's screw-hole sizes, and the reply says what changed. The case is built again where it stands, with its openings at the same places from the board's corner.
 - **List Cases** shows each case with its id, outside and board sizes and its openings by number.

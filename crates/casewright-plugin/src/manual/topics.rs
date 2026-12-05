@@ -309,10 +309,10 @@ fn screws() -> Page {
     page(
         picture,
         &[
-            "The live line and the reply list the screws: how many, the size and the lengths sold that",
-            "leave at least 3 mm of thread in the pilot hole and stop 0.5 mm short of its end.",
-            "Countersunk screws go in from below, heads flush with the underside; a hole far from the",
-            "walls takes a short pan head screw from above. A locating pin takes none.",
+            "The dialog's live line lists the screws: how many, the size and the lengths sold that leave",
+            "at least 3 mm of thread in the pilot hole and stop 0.5 mm short of its end. The reply gives",
+            "them only for a board on spacers, in its note. Countersunk screws go in from below, heads",
+            "flush; a hole far from the walls takes a short pan head screw from above, a locating pin none.",
         ],
         &["held", "printing"],
     )

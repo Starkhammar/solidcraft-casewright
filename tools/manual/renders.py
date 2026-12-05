@@ -6,7 +6,7 @@
     python3 tools/manual/renders.py --pages               # the in-app manual's pages too
     python3 tools/manual/renders.py --zip FILE --out DIR  # another package or folder
 
-Run from anywhere. The package is the release zip (target/demo/casewright-0.1.0-*.zip by default),
+Run from anywhere. The package is the release zip (target/demo/casewright-0.1.1-*.zip by default),
 unpacked into a scratch folder named casewright, and every run uses a scratch plugins folder, so
 nothing is installed and the app is not touched. Each scene is made by plugin.run steps, as a person
 would make it with Create Case and Add Opening, and drawn with `solidcraft-cli snapshot` from the
@@ -191,7 +191,7 @@ def pages(cli, out: Path):
 
 
 def main(argv):
-    zip_path = next(iter(sorted((ROOT / "target" / "demo").glob("casewright-0.1.0-*.zip"))), None)
+    zip_path = next(iter(sorted((ROOT / "target" / "demo").glob("casewright-0.1.1-*.zip"))), None)
     out = ROOT / "manual" / "assets"
     names, want_pages = [], False
     it = iter(argv)
