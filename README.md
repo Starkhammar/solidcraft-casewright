@@ -40,7 +40,7 @@ A plugin for the SolidCraft CAD app that makes 3D-printable cases for electronic
 | Add-on spacing | 8 mm | 0 to 100 mm between the boards; at least 8 for a HAT, 15 over the Active Cooler, 8.5 for a shield |
 | Add-on height | 5 mm | 0 to 200 mm: the add-on's tallest part over it |
 | Clearance round the board | 1 mm | 0.2 to 10 mm |
-| Wall | 2 mm | 1.7 to 10 mm |
+| Wall | 2 mm | 1.8 to 10 mm: the joint's lip and groove wall of 0.8 mm each beside the joint gap (1.7 with a gap of 0.1) |
 | Floor, Top | 2 mm | 0.8 to 10 mm |
 | Outside corner radius | 3 mm | 0, or 0.1 to 50 mm, and no more than the outline, the screw columns and a board with square corners leave room for |
 | Joint gap | 0.2 mm | 0.1 to 0.5 mm |
@@ -95,11 +95,11 @@ Open it with **Casewright › manual**; its one field is the Topic. Choose a top
 
 ## Icons
 
-The ribbon's **Casewright** group and each entry (Create Case, Add Opening, Remove Opening, Edit Case, List Cases, Manual) have an icon in the xxxWright family style: an isometric case, neutral greys with a navy outline, and Casewright's copper. The plugin's icon and the logo above come from the brand kit; the entry icons are drawn by `tools/icons/icons.py`, which reads every colour from one place, `tools/icons/brand.json`. SolidCraft lets an entry's icon use only its own palette, so the entry icons show the app's orange nearest to the copper.
+The ribbon's **Casewright** group and each entry (Create Case, Add Opening, Remove Opening, Edit Case, List Cases, Manual) have an icon: an isometric case, neutral greys with a navy outline, and Casewright's copper. The plugin's icon and the logo above come from the brand kit; the entry icons are drawn by `tools/icons/icons.py`, which reads every colour from one place, `tools/icons/brand.json`. SolidCraft lets an entry's icon use only its own palette, so the entry icons show the app's orange nearest to the copper, and the openings' entries the app's blue, so that they do not read as Create Case; a white halo keeps them readable on a dark ribbon.
 
 ## Build and test
 
-You need Rust with the `wasm32-unknown-unknown` target, `wasm-tools`, `just`, `python3` (for `fit-check`) and `solidcraft-cli` 0.54.1.
+You need Rust with the `wasm32-unknown-unknown` target, `wasm-tools`, `just`, `python3` (for `fit-check`) and `solidcraft-cli` 0.55.0.
 
 ```
 just build      # compile and make casewright/casewright.wasm
