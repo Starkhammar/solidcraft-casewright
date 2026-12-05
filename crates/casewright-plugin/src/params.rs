@@ -23,6 +23,89 @@ pub fn read_case(raw: &Value) -> Result<CaseSpec, Refusal> {
     read_case_over(raw, &start_of(raw))
 }
 
+/// Create Case's parameters as a run brings them: as [`read_case`], but for "Custom (from
+/// <board>)" a board field at Create Case's own default is read as not given
+/// (`board_defaults_unset`). Not for a stored case, whose every value is its own.
+pub fn read_create(raw: &Value) -> Result<CaseSpec, Refusal> {
+    fields_of(raw, "Create Case")?;
+    let start = start_of(raw);
+    if start.from.is_none() {
+        return read_case_over(raw, &start);
+    }
+    read_case_over(&board_defaults_unset(raw), &start)
+}
+
+/// The fields "Custom (from <board>)" starts from the board, and Create Case's own default of
+/// each (the manifest's).
+fn board_field_defaults() -> Vec<(&'static str, Value)> {
+    use case_math::field::*;
+    let mut out: Vec<(&str, Value)> = [BOARD_LENGTH, BOARD_WIDTH, BOARD_THICKNESS, HOLE_SPACING_ALONG, HOLE_SPACING_ACROSS, HOLE_OFFSET_ALONG, HOLE_OFFSET_ACROSS, HOLE_DIAMETER, OVERHANG]
+        .iter()
+        .map(|f| (f.key, json!(f.default)))
+        .collect();
+    out.push((HOLES_KEY, json!(HoleKind::Pattern.name())));
+    out.push((HOLE_LIST_KEY, json!("")));
+    out.push((BOARD_SCREW_KEY, json!(Screw::DEFAULT.name())));
+    out
+}
+
+/// "Custom (from <board>)" with a field at Create Case's own default reads that field as not
+/// given, so that it starts from the board. A script run through `plugin.run` of an entry with a
+/// dialog hook gets every field the person left out filled with the schema's default before the
+/// plugin sees it (seen with solidcraft-cli 0.54.1: a probe entry echoed board_width 56, holes
+/// "rectangular pattern", hole_diameter 3.2 and the rest for `{board, board_length: 90}`; the
+/// hook's default patches do not reach the run). In the app the hook has set each such field to
+/// the board's value, so a field still at the generic default is one nobody chose.
+fn board_defaults_unset(raw: &Value) -> Value {
+    let mut raw = raw.clone();
+    if !host_filled(&raw) {
+        return raw;
+    }
+    if let Some(fields) = raw.as_object_mut() {
+        for (key, default) in board_field_defaults() {
+            let same = match (fields.get(key), &default) {
+                (Some(Value::Number(a)), Value::Number(b)) => a.as_f64() == b.as_f64(),
+                (Some(a), b) => a == b,
+                _ => false,
+            };
+            if same {
+                fields.remove(key);
+            }
+        }
+    }
+    raw
+}
+
+/// Whether a "Custom (from <board>)" run looks filled in by the host: every board field is
+/// there, and of those where the board differs from Create Case's default, more hold the generic
+/// default than the board's value. In the app the hook has given each untouched field the board's
+/// value, so a run from the dialog looks so only if the person changed most of them back to the
+/// generic defaults; a script names a few fields and the host fills the rest with the defaults;
+/// a native test's left-out field is not there at all.
+fn host_filled(raw: &Value) -> bool {
+    let start = start_of(raw);
+    let Some(board) = start.from else { return false };
+    let own = case_params(&CaseSpec { board: None, from: Some(board), ..start });
+    let same = |a: &Value, b: &Value| match (a.as_f64(), b.as_f64()) {
+        (Some(x), Some(y)) => (x - y).abs() < 1e-9,
+        _ => a == b,
+    };
+    let (mut generic, mut theirs) = (0, 0);
+    for (key, default) in board_field_defaults() {
+        let Some(given) = raw.get(key).filter(|v| !v.is_null()) else { return false };
+        let board_value = own.get(key).unwrap_or(&Value::Null);
+        if same(board_value, &default) {
+            continue;
+        }
+        if same(given, &default) {
+            generic += 1;
+        } else if same(given, board_value) {
+            theirs += 1;
+        }
+    }
+    generic > theirs
+}
+
 /// Edit Case's fields over a stored case. Another board (the review of 2026-12-05, N7) starts
 /// from what it sets, over the case's own walls, floor, top, place and room: a board of the
 /// catalogue sets its fields as in Create Case; "Custom (from <board>)" starts from the board's
@@ -34,7 +117,19 @@ pub fn read_edit(raw: &Value, stored: &CaseSpec) -> Result<CaseSpec, Refusal> {
     if !changed {
         return Ok(asked);
     }
-    let mut base = CaseSpec { board: asked.board, from: asked.from, no_board: asked.no_board, pins: Pins::default(), addon: Addon::None, ..*stored };
+    // the walls it grew at were chosen for the old board's openings: another board's go where
+    // its connectors are, so Grow at goes back to automatic unless given (the eighth review, E2)
+    let mut base =
+        CaseSpec { board: asked.board, from: asked.from, no_board: asked.no_board, pins: Pins::default(), addon: Addon::None, grow_at: None, ..*stored };
+    if stored.no_board && !asked.no_board {
+        // No board set these to nothing; a board starts from Create Case's own (the eighth
+        // review, E1: a thickness of 0 was refused, and the hook's search for a clearance that
+        // builds ran out of fuel)
+        use case_math::field::{BOARD_THICKNESS, CLEARANCE, OVERHANG};
+        for f in [BOARD_THICKNESS, CLEARANCE, OVERHANG] {
+            base.values[f.index] = f.default;
+        }
+    }
     if let Some(board) = asked.from {
         let start = CaseSpec { board: Some(board), ..base }.board_applied();
         base = CaseSpec { board: None, from: Some(board), ..start };
@@ -47,7 +142,10 @@ pub fn read_edit(raw: &Value, stored: &CaseSpec) -> Result<CaseSpec, Refusal> {
 /// 2026-12-05, N2: a script that named it got the defaults).
 pub fn start_of(raw: &Value) -> CaseSpec {
     match raw.get(BOARD_KEY).and_then(Value::as_str).and_then(Board::find_from) {
-        Some(board) => CaseSpec { board: None, from: Some(board), ..CaseSpec { board: Some(board), ..CaseSpec::default() }.board_applied() },
+        Some(board) => {
+            let start = CaseSpec { board: Some(board), ..CaseSpec::default() }.board_applied();
+            CaseSpec { board: None, from: Some(board), screw: board.screw(), ..start }
+        }
         None => CaseSpec::default(),
     }
 }
@@ -497,5 +595,44 @@ mod tests {
         assert_eq!(read_pick(&json!({}), "face"), None);
         assert!(ticked(&json!({"rebuild_anyway": true}), "rebuild_anyway"));
         assert!(!ticked(&json!({"rebuild_anyway": "yes"}), "rebuild_anyway") && !ticked(&json!({}), "rebuild_anyway"));
+    }
+}
+
+#[cfg(test)]
+mod host_filled_tests {
+    use super::*;
+
+    /// What `plugin.run` hands Create Case from a script of `{board, board_length: 90}`: every
+    /// other field at the schema's default (solidcraft-cli 0.54.1, the eighth review's N2).
+    fn filled(board: &str, length: f64) -> Value {
+        let mut raw = case_params(&CaseSpec::default());
+        raw["board"] = json!(board);
+        raw["board_length"] = json!(length);
+        raw
+    }
+
+    #[test]
+    fn custom_from_a_board_filled_in_by_the_host_starts_from_the_board() {
+        let spec = read_create(&filled("Custom (from Raspberry Pi 4 Model B)", 90.0)).unwrap();
+        assert_eq!((spec.board_length(), spec.kind, spec.hole_diameter()), (90.0, HoleKind::List, 2.7));
+        assert_eq!(spec.list.points()[..4], [(3.5, 3.5), (61.5, 3.5), (3.5, 52.5), (61.5, 52.5)]);
+        // the dialog's run: the hook gave the untouched fields the board's values, and a field the
+        // person set to the generic default stays theirs
+        let mut dialog = case_params(&start_of(&json!({"board": "Custom (from Raspberry Pi 4 Model B)"})));
+        dialog["board"] = json!("Custom (from Raspberry Pi 4 Model B)");
+        dialog[HOLES_KEY] = json!("rectangular pattern");
+        let spec = read_create(&dialog).unwrap();
+        assert_eq!((spec.kind, spec.hole_diameter()), (HoleKind::Pattern, 2.7));
+        // a stored case reads exactly as stored
+        assert_eq!(read_case(&filled("Custom (from Raspberry Pi 4 Model B)", 90.0)).unwrap().hole_diameter(), 3.2);
+    }
+
+    #[test]
+    fn custom_from_a_board_takes_the_screw_its_holes_pass() {
+        for raw in [json!({"board": "Custom (from LOLIN S2 mini)"}), filled("Custom (from LOLIN S2 mini)", 34.3)] {
+            let spec = read_create(&raw).unwrap();
+            assert!(spec.settled().is_ok(), "{raw}");
+            assert_eq!(spec.screw, Board::find_from("Custom (from LOLIN S2 mini)").unwrap().screw());
+        }
     }
 }

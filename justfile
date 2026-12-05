@@ -18,7 +18,8 @@ test: build
     solidcraft-cli plugin test casewright --require-cases
     just hook-check
 
-# The fuel and time of the dialog hook, pinned. SolidCraft gives the hook at most 10 million fuel
+# The fuel and time of the dialog hook, pinned. (manual-close-with-no-page is there so that the Manual
+# entry, which has no hook, is not run with its defaults: drawing a page needs 16 to 24 million fuel.) SolidCraft gives the hook at most 10 million fuel
 # and 250 ms (or the entry's own limits, if lower), before the dialog shows its fields and before
 # every script run. Here the cases whose hook works hardest run in a copy of the package whose
 # fuel is two thirds of that, 6,666,666: a margin of 1.5. A hook (or a run) that grows dearer
@@ -41,7 +42,7 @@ hook-check: build
     mkdir -p $pkg/tests
     cp casewright/casewright.wasm $pkg/
     jq '.runtime.limits.fuel = 6666666' casewright/plugin.json > $pkg/plugin.json
-    for case in mega-2560 catalogue-pi4-hat edit-own-feature-refused own-feature-refused pi4-remove-opening opening-no-holes-clearance-10 opening-narrow-no-holes-clearance-10 custom-from-pi4-connector; do
+    for case in mega-2560 catalogue-pi4-hat edit-own-feature-refused own-feature-refused pi4-remove-opening opening-no-holes-clearance-10 opening-narrow-no-holes-clearance-10 custom-from-pi4-connector edit-no-board-to-pi4 manual-close-with-no-page; do
         cp casewright/tests/$case.json $pkg/tests/
         design=$(jq -r '.design // empty' casewright/tests/$case.json)
         if [ -n "$design" ]; then cp casewright/tests/$design $pkg/tests/; fi

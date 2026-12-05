@@ -1,0 +1,198 @@
+{
+  "description": "Edit Case from No board to the Raspberry Pi 4 on a case with an opening of the person's own: the board's thickness, clearance and overhang start from Create Case's (the eighth review, E1: they stayed 0 and the run ran out of fuel). In `just hook-check`.",
+  "entry": "edit",
+  "design": "no-board-back-opening.sc",
+  "params": {
+    "case": "c1",
+    "board": "Raspberry Pi 4 Model B (complete)"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "base": "c1 Base",
+        "case": "c1",
+        "component": "c1 Case 91 x 62 x 28.6",
+        "cover": "c1 Cover",
+        "merged": [
+          {
+            "openings": [
+              2,
+              3,
+              4
+            ],
+            "wall": "Front"
+          },
+          {
+            "openings": [
+              6,
+              7,
+              8
+            ],
+            "wall": "Right"
+          }
+        ],
+        "notes": [
+          "The case's board is now Raspberry Pi 4 Model B (complete). Openings 2, 3, 4, 5, 6, 7, 8 and 9 are the new board's connectors.",
+          "Openings 2, 3 and 4 on the Front wall are cut as one notch 41.05 mm wide: the legs of wall between them would be under 4 mm.",
+          "A screw column stands 1.75 mm behind openings 2, 3 and 4 on the Front wall, from 4.95 to 6.25 mm along it: what passes through there must clear it.",
+          "Openings 6, 7 and 8 on the Right wall are cut as one notch 53.01 mm wide: the legs of wall between them would be under 4 mm.",
+          "The notch of openings 6, 7 and 8 leaves only the corner legs of the Right wall beside it: the wall over it hangs from the strip under the top.",
+          "Room above the board raised from 16 to 18 mm for the Raspberry Pi 4 Model B's parts and its openings: the case is 28.6 mm high outside."
+        ],
+        "openings": [
+          {
+            "above": 4.0,
+            "height": 6.0,
+            "made": "hole in the cover",
+            "number": 1,
+            "position": 50.0,
+            "rounding": 3.0,
+            "shape": "round",
+            "wall": "Back",
+            "width": 6.0
+          },
+          {
+            "above": -1.9,
+            "height": 7.0,
+            "made": "notch in base and cover",
+            "number": 2,
+            "position": 11.2,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Front",
+            "width": 12.5
+          },
+          {
+            "above": -2.5,
+            "height": 8.0,
+            "made": "notch in base and cover",
+            "number": 3,
+            "position": 26.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Front",
+            "width": 13.0
+          },
+          {
+            "above": -2.5,
+            "height": 8.0,
+            "made": "notch in base and cover",
+            "number": 4,
+            "position": 39.5,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Front",
+            "width": 13.0
+          },
+          {
+            "above": -0.5,
+            "height": 7.0,
+            "made": "notch in base and cover",
+            "number": 5,
+            "position": 54.0,
+            "rounding": 0.0,
+            "shape": "round",
+            "wall": "Front",
+            "width": 7.0
+          },
+          {
+            "above": -0.5,
+            "height": 17.0,
+            "made": "notch in base and cover",
+            "number": 6,
+            "position": 9.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 15.5
+          },
+          {
+            "above": -0.5,
+            "height": 17.0,
+            "made": "notch in base and cover",
+            "number": 7,
+            "position": 27.0,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 15.5
+          },
+          {
+            "above": -0.5,
+            "height": 14.5,
+            "made": "notch in base and cover",
+            "number": 8,
+            "position": 45.75,
+            "rounding": 1.0,
+            "shape": "rounded rectangle",
+            "wall": "Right",
+            "width": 17.01
+          },
+          {
+            "above": -5.6,
+            "height": 4.0,
+            "made": "notch in the base",
+            "number": 9,
+            "position": 28.0,
+            "rounding": 0.0,
+            "shape": "rectangle",
+            "wall": "Left",
+            "width": 14.0
+          }
+        ],
+        "outside": {
+          "height": 28.6,
+          "length": 91.0,
+          "width": 62.0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        },
+        "volume_mm3": {
+          "base": 15305.766548,
+          "cover": 21575.448535
+        }
+      }
+    },
+    "model": {
+      "body_count": 2,
+      "bodies": [
+        {
+          "name": "c1 Base",
+          "closed": true,
+          "volume_mm3": 15305.766548,
+          "bbox": {
+            "min": [
+              -5.551115123125783e-17,
+              -5.551115123125783e-17,
+              -4.693117523512557e-15
+            ],
+            "max": [
+              91.0,
+              62.0,
+              10.100000000000001
+            ]
+          }
+        },
+        {
+          "name": "c1 Cover",
+          "closed": true,
+          "volume_mm3": 21575.448535,
+          "bbox": {
+            "min": [
+              0.0,
+              -5.551115123125783e-17,
+              8.6
+            ],
+            "max": [
+              91.00000000000001,
+              62.00000000000001,
+              28.6
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -98,6 +98,10 @@ FIXTURES = {
     # person's own in its top; a D1 mini with extra room at the Left and Back
     "catalogue-pi4.sc": (None, [run("create", {"board": "Raspberry Pi 4 Model B (complete)"}),
                                 run("opening", {"wall": "Top", "shape": "round", "width": 10, "position": 40, "across": 28})]),
+    # No board, 100 x 70, with a round opening in the Back wall (the eighth review, E1: Edit Case to a
+    # board ran out of fuel)
+    "no-board-back-opening.sc": (None, [run("create", {"board": "No board (inside size only)", "board_length": 100, "board_width": 70}),
+                                        run("opening", {"wall": "Back", "shape": "round", "width": 6, "height": 6, "position": 50, "above": 4})]),
     "d1-mini-extra-room.sc": (None, [run("create", {"board": "LOLIN D1 mini V4 (size and holes)", "extra_left": 6, "extra_back": 6})]),
     # a default case whose base and cover the person removed (solid.remove), its component kept
     "bodies-removed.sc": (None, [run("create"), {"command": "solid.remove", "params": {"bodies": ["c1 Base", "c1 Cover"]}}]),

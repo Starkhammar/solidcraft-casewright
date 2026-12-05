@@ -4,7 +4,7 @@
 //! here would fail a script's whole run.
 
 use crate::entries::find_case;
-use crate::params::{case_params, read_case, read_edit};
+use crate::params::{case_params, read_edit};
 use crate::store::Store;
 use case_math::catalogue::{connector_choices, Addon, Board, Pins, BOARD_KEY, CONNECTOR_KEY, OWN};
 use case_math::opening::{ABOVE, HEIGHT, NO_VENTS, POSITION, ROUNDING, VENTS_KEY, WIDTH};
@@ -65,7 +65,7 @@ pub fn update_fields(entry: &str, values: &Value, storage: &Value) -> Value {
         }
     }
     let asked = match (entry, &found) {
-        ("create", _) if values.is_object() => read_case(values).ok().map(|spec| (spec, Vec::new())),
+        ("create", _) if values.is_object() => crate::params::read_create(values).ok().map(|spec| (spec, Vec::new())),
         ("edit", Some((_, case, _))) => read_edit(values, &case.spec).ok().map(|spec| {
             // another board brings its own connector openings, as Edit Case's run does
             let mut openings: Vec<Opening> = case.openings.iter().filter(|o| spec.board.map(|b| b.id) == case.spec.board.map(|b| b.id) || !case.spec.is_connector_opening(o)).copied().collect();
@@ -246,17 +246,33 @@ fn live_line(reply: &mut Map<String, Value>, spec: &CaseSpec, openings: &[case_m
         Err(_) => None,
     };
     if let Some(laid) = for_vents {
+        // exactly the places where the case lays out with vents there (the eighth review: the
+        // count of slots alone offered one that was refused and hid nine that build). Vents on a
+        // wall the way of holding the cover does not grow at (`Layout::mask`, with the walls whose
+        // extra room holds the columns) leave it as it is: the count of slots on the case as laid
+        // out answers (cheap); on the others the case is laid out again with them (a layout of a board on
+        // pressers is dear in fuel, so only where needed); the place asked has its answer.
         let own: Vec<Opening> = if openings.is_empty() { laid.board.map(|b| b.openings(laid.board_thickness())).unwrap_or_default() } else { openings.to_vec() };
-        let mut offered = laid.vents_offered(&own);
-        // a wall the case grew at, while the growth is not yet kept (Create Case): vents there
-        // make it grow elsewhere, which may build (the review of 2026-12-05, N6)
-        if spec.grow_at.is_none() {
-            for (i, wall) in [Wall::Front, Wall::Back, Wall::Left, Wall::Right].into_iter().enumerate() {
-                if laid.layout.grow[i] > 0.0 && laid_out(&CaseSpec { vents: Some(wall), ..*spec }, openings, true).is_ok() {
-                    offered.push(wall);
+        let counted = laid.vents_offered(&own);
+        let columns = laid.layout.corner_columns.iter().any(|&c| c);
+        let offered: Vec<Wall> = VENT_PLACES
+            .into_iter()
+            .filter(|&place| {
+                if spec.vents == Some(place) {
+                    return result.is_ok();
                 }
-            }
-        }
+                let side = [Wall::Front, Wall::Back, Wall::Left, Wall::Right].iter().position(|w| *w == place);
+                // a wall outside the walls the way grows at (those it grew by nothing at included)
+                let settled = match side {
+                    None => true,
+                    Some(i) => !columns || laid.layout.mask & (1 << i) == 0,
+                };
+                if settled {
+                    return counted.contains(&place);
+                }
+                laid_out(&CaseSpec { vents: Some(place), ..*spec }, openings, true).is_ok()
+            })
+            .collect();
         let mut choices = vec![NO_VENTS.to_string()];
         let mut left = Vec::new();
         for place in VENT_PLACES {
@@ -264,7 +280,7 @@ fn live_line(reply: &mut Map<String, Value>, spec: &CaseSpec, openings: &[case_m
         }
         let mut vents = json!({"choices": choices});
         if !left.is_empty() {
-            vents["hint"] = json!(format!("Not offered: {}: no room for 3 slots there (or the case grew at it).", left.join(", ")));
+            vents["hint"] = json!(format!("Not offered: {}: the case does not build with vents there (no room for 3 slots, or the case grew at it).", left.join(", ")));
         }
         if spec.vents.is_some_and(|w| !offered.contains(&w)) {
             vents["default"] = json!(NO_VENTS);
@@ -458,7 +474,7 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
             };
             patch(reply, field::ROOM_ABOVE.key, json!({"hint": hint}));
             if let Some(b) = board {
-                let names: Vec<&str> = b.connectors.iter().map(|c| c.name).collect();
+                let names: Vec<&str> = b.connectors.iter().map(|c| c.name).filter(|n| !b.on_request.contains(n)).collect();
                 let what = if names.is_empty() { "no connectors to open".to_string() } else { format!("openings for {}", names.join(", ")) };
                 patch(reply, BOARD_KEY, json!({"hint": cut(&format!("{}: {what}; {size} outside.", b.choice()))}));
             }
@@ -645,7 +661,7 @@ mod tests {
             for place in ["Top", "Front", "Back", "Left", "Right"] {
                 let mut with = given.clone();
                 with["vents"] = json!(place);
-                let spec = read_case(&with).unwrap();
+                let spec = crate::params::read_case(&with).unwrap();
                 let builds = laid_out(&spec, &[], true).is_ok();
                 assert_eq!(offered.contains(&json!(place)), builds, "{given} {place}");
             }

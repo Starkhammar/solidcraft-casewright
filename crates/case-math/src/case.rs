@@ -232,6 +232,10 @@ pub struct Layout {
     /// `corner_column_place` as worked out when the corner columns were chosen (it depends on
     /// the values only, not on the layout): a search, kept so that it is done once.
     pub corner_place: Option<(f64, f64)>,
+    /// The walls the way of holding the cover was chosen to grow at (bit per wall, Front 1, Back
+    /// 2, Left 4, Right 8), including those whose extra room holds the columns so that they grew
+    /// by nothing; 0 when the holes hold the cover.
+    pub mask: u8,
 }
 
 /// One column's place as the rules see it, in the frame of its own corner: the origin at the

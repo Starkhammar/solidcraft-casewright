@@ -312,8 +312,10 @@ pub const BOARDS: &[Board] = &[
         ],
         // the reset button is not opened by Create Case: with openings on the Left, Front and
         // Back walls the case has no wall left to grow at for its corner columns (its holes are
-        // at the Right end); Add Opening offers it by name, and Extra room at the Back of at
-        // least the columns' growth makes room for it (the review of 2026-12-05)
+        // at the Right end); Add Opening offers it by name. Extra room at the Back alone is not
+        // enough (the column's corner block then stands where the button is); extra room at the
+        // Left of at least the columns' growth (5.5 mm), or Back 6 with Left 4, makes room for
+        // it (the reviews of 2026-12-05)
         on_request: &["Reset button"],
         headers: Headers::Loose,
         rows: &[Zone { x0: 7.54, x1: 27.86, y0: 0.0, y1: 2.54 }, Zone { x0: 7.54, x1: 27.86, y0: 22.86, y1: 25.4 }],

@@ -101,7 +101,7 @@ pub fn grow_from_name(name: &str) -> Option<Option<u8>> {
 }
 
 /// How a way of holding the cover ranks: columns, added floor, order, walls.
-type Rank = (bool, usize, i64, usize, usize);
+type Rank = (bool, usize, i64, bool, usize, usize);
 
 impl CaseSpec {
     /// The case laid out for its openings, and the openings' plan: what `arranged` decides,
@@ -175,7 +175,7 @@ impl CaseSpec {
         let spec = CaseSpec { layout: Layout::default(), ..*self };
         // the way of holding the cover depends on which walls have openings only, not on where
         // along them they are: so a refusal's places along a wall are the case's own
-        let Some(chosen) = spec.with_corner_columns(&spec.opened(openings)) else {
+        let Some(chosen) = spec.with_corner_columns(&spec.opened(openings), openings) else {
             return Err(spec.no_room_for_corner_columns(openings));
         };
         if chosen.board_screws() >= 2 || chosen.no_board {
@@ -256,16 +256,27 @@ impl CaseSpec {
         self.extra(wall) > 0.0 && self.extra(wall) + 1e-9 >= self.corner_column_place().1
     }
 
-    fn with_corner_columns(&self, opened: &[bool; 4]) -> Option<CaseSpec> {
-        let candidates = self.corner_candidates(opened);
+    fn with_corner_columns(&self, opened: &[bool; 4], openings: &[Opening]) -> Option<CaseSpec> {
+        // a way that grows (by nothing) at a wall with openings whose extra room holds the
+        // columns only if those openings keep clear of the columns' corner blocks: asked lazily,
+        // in order, as each costs a plan of openings
+        let clear = |spec: &CaseSpec| {
+            let on_free: Vec<Opening> = openings
+                .iter()
+                .filter(|o| WALLS.iter().any(|(w, wall)| *wall == o.wall && spec.layout.mask & (1 << w) != 0 && spec.extra_holds_columns(*w)))
+                .copied()
+                .collect();
+            on_free.is_empty() || spec.openings_plan(&on_free).is_ok()
+        };
+        let candidates: Vec<CaseSpec> = self.corner_candidates(opened);
         // for a board on pressers, the first way that leaves them room (asked one by one, in
         // order: placing them is the costly part); else the first way
         if self.board_screws() < 2 && !self.no_board {
-            if let Some(roomy) = candidates.iter().find(|spec| spec.supports_placed(&[]).is_some()) {
+            if let Some(roomy) = candidates.iter().find(|spec| clear(spec) && spec.supports_placed(&[]).is_some()) {
                 return Some(*roomy);
             }
         }
-        candidates.into_iter().next()
+        candidates.into_iter().find(|spec| clear(spec))
     }
 
     /// The ways of holding the cover, best first: none added when the holes hold it; else the
@@ -278,6 +289,7 @@ impl CaseSpec {
         let place = self.corner_column_place();
         let (_, grow) = place;
         let area = self.inside_length() * self.inside_width();
+        let screwed = self.board_screws() >= 2 || self.no_board;
         let sets: [&[usize]; 8] = [&[0], &[1], &[2], &[3], &[0, 3], &[1, 2], &[0, 1], &[2, 3]];
         let mut found: Vec<(Rank, CaseSpec)> = Vec::new();
         for (order, set) in sets.iter().enumerate() {
@@ -297,7 +309,7 @@ impl CaseSpec {
                 if !(0..4).filter(|&w| grown(w)).all(|w| set.iter().any(|&i| walls(i).contains(&w))) {
                     continue;
                 }
-                let mut layout = Layout { corner_place: Some(place), ..Layout::default() };
+                let mut layout = Layout { corner_place: Some(place), mask: mask as u8, ..Layout::default() };
                 for w in 0..4 {
                     layout.grow[w] = if grown(w) { rounded((grow - self.extra(w)).max(0.0)) } else { 0.0 };
                 }
@@ -313,8 +325,16 @@ impl CaseSpec {
                 }
                 let added = hundredths(spec.inside_length() * spec.inside_width() - area);
                 // on a wall with openings only when nothing else holds the cover
-                let on_opened = (0..4).any(|w| grown(w) && opened[w]);
-                let key = (on_opened, set.len(), added, order, mask);
+                // (a wall whose extra room holds the columns does not grow: no matter; the
+                // eighth review, D1 mini with extra room at the Left still grew at the Back)
+                // (only for a board held by its screws: for one on pressers such a way is dearer
+                // to lay out than the hook's fuel allows, as the plugin cases extra-room-pico and
+                // extra-room-devkit-v1 found)
+                let on_opened = (0..4).any(|w| grown(w) && opened[w] && !(screwed && free(w)));
+                // and, as much added, one whose extra room holds them comes after a wall without
+                // openings: the columns' corner blocks may meet its openings
+                let on_free_opened = (0..4).any(|w| grown(w) && opened[w]);
+                let key = (on_opened, set.len(), added, on_free_opened, order, mask);
                 found.push((key, spec));
             }
         }
@@ -394,7 +414,7 @@ impl CaseSpec {
             return Refusal { field, message };
         }
         for k in 1..=openings.len() {
-            if self.with_corner_columns(&self.opened(&openings[..k])).is_some() {
+            if self.with_corner_columns(&self.opened(&openings[..k]), &openings[..k]).is_some() {
                 continue;
             }
             let o = &openings[k - 1];
@@ -404,7 +424,7 @@ impl CaseSpec {
                 .filter(|(w, _)| {
                     let mut opened = self.opened(&openings[..k - 1]);
                     opened[*w] = true;
-                    self.with_corner_columns(&opened).is_some()
+                    self.with_corner_columns(&opened, &openings[..k - 1]).is_some()
                 })
                 .map(|(_, wall)| wall.name())
                 .collect();

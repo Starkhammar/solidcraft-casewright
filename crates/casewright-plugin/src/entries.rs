@@ -2,7 +2,7 @@
 
 use crate::build::{self, Built};
 use crate::host::{Host, HostError};
-use crate::params::{fields_of, opening_json, read_case, read_edit, read_opening, read_pick, read_wall, ticked, tidy, Pick};
+use crate::params::{fields_of, opening_json, read_edit, read_opening, read_pick, read_wall, ticked, tidy, Pick};
 use crate::placement::Design;
 use crate::store::{Store, StoredCase};
 use case_math::field::{POS_X, POS_Y};
@@ -168,11 +168,34 @@ fn openings_reply(openings: &[Opening], plan: &Plan) -> Value {
         .collect()
 }
 
+/// A refusal of a new opening that names an opening the case already has: the new one moved
+/// what holds the board (a presser, a ledge) or the cover under it, so the new one is named, and
+/// the ranges, which are the old opening's, are left out (the eighth review, O1).
+fn blamed_on_the_new(refusal: Refusal, new: &Opening) -> Refusal {
+    let Some(rest) = refusal.message.strip_prefix("Opening ") else { return refusal };
+    let number: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    if number.is_empty() || number == new.number.to_string() {
+        return refusal;
+    }
+    let what = refusal.message.split(": use ").next().unwrap_or(&refusal.message).trim_end_matches('.');
+    let place = if new.wall == Wall::Top { "the Top".to_string() } else { format!("the {} wall", new.wall.name()) };
+    Refusal {
+        field: "position",
+        message: format!(
+            "Opening {} on {place} moves what holds the board or the cover, and then {}{}: put opening {} at another place, or remove opening {number} first with Remove Opening.",
+            new.number,
+            "o",
+            &what[1..],
+            new.number
+        ),
+    }
+}
+
 /// Create Case: a base and a cover, `<id> Base` and `<id> Cover`, in a component of their own.
 /// Everything that can be refused is refused before the first host call, since a command
 /// SolidCraft refuses ends the run and cannot be caught.
 fn create(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
-    let given = read_case(raw)?;
+    let given = crate::params::read_create(raw)?;
     let asked = given.settled()?;
     // a board from the catalogue brings an opening for each of its connectors
     let openings = asked.board.map(|b| b.openings(asked.board_thickness())).unwrap_or_default();
@@ -444,10 +467,18 @@ fn edit(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     if let Some((gone, came, _)) = swapped {
         let mut note = format!("The case's board is now {}.", spec.board_choice());
         if !gone.is_empty() {
-            note += &format!(" Openings {} (the old board's connectors) are gone.", sentence(&gone));
+            note += &if gone.len() == 1 {
+                format!(" Opening {} (the old board's connector) is gone.", gone[0])
+            } else {
+                format!(" Openings {} (the old board's connectors) are gone.", sentence(&gone))
+            };
         }
         if !came.is_empty() {
-            note += &format!(" Openings {} are the new board's connectors.", sentence(&came));
+            note += &if came.len() == 1 {
+                format!(" Opening {} is the new board's connector.", came[0])
+            } else {
+                format!(" Openings {} are the new board's connectors.", sentence(&came))
+            };
         }
         match reply["notes"].as_array_mut() {
             Some(notes) => notes.insert(0, json!(note)),
@@ -598,7 +629,7 @@ fn opening(host: &mut dyn Host, raw: &Value) -> Result<Value, EntryError> {
     // an opening never moves the growth: a case stored before it was kept keeps the one its
     // openings gave it
     let kept = kept_growth(&old.spec, &old.openings);
-    let (spec, plan) = kept.layout(&openings)?;
+    let (spec, plan) = kept.layout(&openings).map_err(|r| blamed_on_the_new(r, &new))?;
     let spec = spec.growth_kept();
     let list = match listed {
         Some(list) => list,
@@ -1571,5 +1602,79 @@ mod tests {
         assert_eq!(host.feature("c1 Base Hollow")["corner"][2], "2 mm");
         assert_eq!(host.feature("c1 Base Corners")["radius"], "2 mm");
         assert_eq!(host.document["cases"]["c1"]["spec"]["wall"], 2.0);
+    }
+}
+#[cfg(test)]
+mod eighth_review_tests {
+    use super::*;
+    use crate::host::FakeHost;
+
+    /// E1: from No board to a board, the board's thickness, clearance and overhang start from
+    /// Create Case's (they were 0, refused, and the hook's clearance search ran out of fuel).
+    #[test]
+    fn a_board_after_no_board_builds() {
+        let mut host = FakeHost::default();
+        execute(&mut host, "create", &json!({"board": "No board (inside size only)", "board_length": 100, "board_width": 70})).unwrap();
+        execute(&mut host, "opening", &json!({"case": "c1", "wall": "Back", "shape": "round", "width": 6, "height": 6, "position": 50, "above": 4})).unwrap();
+        let reply = execute(&mut host, "edit", &json!({"case": "c1", "board": "Raspberry Pi 4 Model B (complete)"})).unwrap();
+        assert!(reply["notes"][0].as_str().unwrap().starts_with("The case's board is now Raspberry Pi 4 Model B (complete)."), "{}", reply["notes"][0]);
+        // and back, and on again with a Top opening
+        let mut host = FakeHost::default();
+        execute(&mut host, "create", &json!({"board": "Raspberry Pi 4 Model B (complete)"})).unwrap();
+        execute(&mut host, "opening", &json!({"case": "c1", "wall": "Top", "shape": "round", "width": 6, "height": 6, "position": 40, "across": 28})).unwrap();
+        execute(&mut host, "edit", &json!({"case": "c1", "board": "No board (inside size only)"})).unwrap();
+        execute(&mut host, "edit", &json!({"case": "c1", "board": "Raspberry Pi 4 Model B (complete)"})).unwrap();
+    }
+
+    /// E2: another board's connectors decide the walls the case grows at: Grow at goes back to
+    /// automatic, and the new board's own opening is not refused for the old growth.
+    #[test]
+    fn another_board_grows_where_its_connectors_leave_room() {
+        let mut host = FakeHost::default();
+        execute(&mut host, "create", &json!({})).unwrap();
+        execute(&mut host, "opening", &json!({"case": "c1", "wall": "Back", "shape": "round", "width": 6, "height": 6, "position": 30, "above": 4})).unwrap();
+        execute(&mut host, "edit", &json!({"case": "c1", "board": "Custom (from Raspberry Pi Pico, Pico W, Pico 2)"})).unwrap();
+        let reply = execute(&mut host, "edit", &json!({"case": "c1", "board": "Raspberry Pi Pico, Pico W, Pico 2 (complete)"})).unwrap();
+        assert!(reply["notes"][0].as_str().unwrap().ends_with("Opening 2 is the new board's connector."), "{}", reply["notes"][0]);
+    }
+
+    /// D1 mini: extra room at the Left that holds the corner column is used, and the case does
+    /// not grow at the Back, which leaves the reset button its opening.
+    #[test]
+    fn d1_mini_with_extra_room_at_the_left_opens_its_reset_button() {
+        let mut host = FakeHost::default();
+        let reply = execute(&mut host, "create", &json!({"board": "LOLIN D1 mini V4 (size and holes)", "extra_left": 10})).unwrap();
+        assert_eq!(reply["outside"]["width"], 31.4, "{}", reply["outside"]);
+        execute(&mut host, "opening", &json!({"case": "c1", "connector": "Reset button"})).unwrap();
+        let hint = crate::dialog::update_fields("create", &json!({"board": "LOLIN D1 mini V4 (size and holes)"}), &Value::Null);
+        assert!(!hint["board"]["hint"].as_str().unwrap().contains("Reset button"), "{}", hint["board"]);
+    }
+
+    /// O1: a new opening that moves a presser under an opening the case has is refused naming
+    /// the new one.
+    #[test]
+    fn a_refusal_names_the_new_opening_not_an_earlier_one() {
+        let mut host = FakeHost::default();
+        execute(&mut host, "create", &json!({"board": "Arduino Nano Every (size and holes)", "headers": "none", "clearance": 5.3, "extra_front": 0.05, "extra_right": 38, "grow_at": "Front"})).unwrap();
+        execute(&mut host, "opening", &json!({"case": "c1", "wall": "Top", "width": 8.37, "height": 2.02, "position": 43.16, "across": 0.28})).unwrap();
+        execute(&mut host, "opening", &json!({"case": "c1", "wall": "Right", "width": 3.98, "height": 1.15, "position": 0.09, "above": 5.93, "rounding": 0})).unwrap();
+        let EntryError::Refused(r) = execute(&mut host, "opening", &json!({"case": "c1", "wall": "Right", "shape": "round", "width": 7.85, "height": 7.85, "position": 13.96, "above": -1.18})).unwrap_err() else { panic!() };
+        assert_eq!(r.field, "position");
+        assert!(r.message.starts_with("Opening 4 on the Right wall moves what holds the board or the cover, and then opening 2 on the Top is over"), "{}", r.message);
+        assert!(!r.message.contains("use a position"), "{}", r.message);
+    }
+
+    /// The rest of N6: the Vents choices are exactly the places the case builds with.
+    #[test]
+    fn vents_offers_exactly_the_places_that_build() {
+        let base = json!({"board": "LOLIN D1 mini V4 (size and holes)", "headers": "up", "extra_front": 14.18, "extra_back": 200, "extra_right": 10.33});
+        let reply = crate::dialog::update_fields("create", &base, &Value::Null);
+        let offered: Vec<&str> = reply["vents"]["choices"].as_array().unwrap_or_else(|| panic!("{reply}")).iter().map(|c| c.as_str().unwrap()).collect();
+        for place in ["Top", "Front", "Back", "Left", "Right"] {
+            let mut params = base.clone();
+            params["vents"] = json!(place);
+            let built = execute(&mut FakeHost::default(), "create", &params).is_ok();
+            assert_eq!(built, offered.contains(&place), "{place}: offered {offered:?}");
+        }
     }
 }
