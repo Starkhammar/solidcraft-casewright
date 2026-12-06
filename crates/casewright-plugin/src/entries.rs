@@ -1667,7 +1667,8 @@ mod eighth_review_tests {
         let reply = execute(&mut host, "create", &json!({"board": "LOLIN D1 mini V4 (size and holes)", "extra_left": 10})).unwrap();
         assert_eq!(reply["outside"]["width"], 31.4, "{}", reply["outside"]);
         execute(&mut host, "opening", &json!({"case": "c1", "connector": "Reset button"})).unwrap();
-        let hint = crate::dialog::update_fields("create", &json!({"board": "LOLIN D1 mini V4 (size and holes)"}), &Value::Null);
+        // (with M2, the only screw its 2 mm holes pass, as the dialog has it at rest)
+        let hint = crate::dialog::update_fields("create", &json!({"board": "LOLIN D1 mini V4 (size and holes)", "board_screw": "M2"}), &Value::Null);
         assert!(!hint["board"]["hint"].as_str().unwrap().contains("Reset button"), "{}", hint["board"]);
     }
 

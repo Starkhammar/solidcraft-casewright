@@ -349,7 +349,10 @@ fn first_sentence(message: &str) -> &str {
 
 /// The vents offered and the live line under the fields (the outside and the screws, or the
 /// refusal, also at the field it names); returns the layout.
-fn live_line(reply: &mut Map<String, Value>, spec: &CaseSpec, openings: &[case_math::Opening], edit: bool) -> Result<CaseSpec, case_math::Refusal> {
+///
+/// `not_offered`: the values asked that the hook's choices leave out, each with its field and why
+/// (`spec` has the hook's choice instead): the live line says so, since the run is refused.
+fn live_line(reply: &mut Map<String, Value>, spec: &CaseSpec, openings: &[case_math::Opening], edit: bool, not_offered: &[(&'static str, String)]) -> Result<CaseSpec, case_math::Refusal> {
     let line = if edit { LINE_EDIT } else { LINE_CREATE };
     let result = laid_out(spec, openings, true);
     // the places vents have room on, on the case as laid out (without vents, if they are what is refused)
@@ -404,6 +407,13 @@ fn live_line(reply: &mut Map<String, Value>, spec: &CaseSpec, openings: &[case_m
         }
         patch(reply, VENTS_KEY, vents);
     }
+    // (the field's own hint keeps the choices left out and why)
+    if !not_offered.is_empty() {
+        let said: Vec<&str> = not_offered.iter().map(|(_, why)| why.as_str()).collect();
+        let message = said.join(" ");
+        patch(reply, line, json!({"hint": cut(&message)}));
+        return Err(Refusal { field: not_offered[0].0, message });
+    }
     match &result {
         Ok(laid) => {
             let size = format!("{} x {} x {} mm", shown(laid.outside_length()), shown(laid.outside_width()), shown(laid.outside_height()));
@@ -417,6 +427,21 @@ fn live_line(reply: &mut Map<String, Value>, spec: &CaseSpec, openings: &[case_m
         }
     }
     result
+}
+
+/// "a, b or c".
+fn or_list(names: &[&str]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.to_string(),
+        [rest @ .., last] => format!("{} or {last}", rest.join(", ")),
+    }
+}
+
+/// The live line for a screw the hook's choices leave out (`fit`, for holes of `diameter`).
+fn screw_not_offered(screw: Screw, fit: &[Screw], diameter: f64) -> String {
+    let names: Vec<&str> = fit.iter().map(Screw::name).collect();
+    format!("{} {} is not offered: {}: use {}.", field::BOARD_SCREW_TITLE, screw.name(), too_large(fit, diameter).trim_end_matches('.'), or_list(&names))
 }
 
 /// The hint of Board screw narrowed to `fit`: the others too large for holes of `diameter`.
@@ -449,19 +474,27 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
         patch(reply, field::STANDOFF_HEIGHT.key, json!({"hint": "No board: the height of the base's rim above its floor."}));
         patch(reply, field::ROOM_ABOVE.key, json!({"hint": "No board: the inside height above the base's rim."}));
         patch(reply, BOARD_KEY, json!({"choices": Board::choices_shown(None)}));
-        let _ = live_line(reply, asked, openings, edit);
+        let _ = live_line(reply, asked, openings, edit, &[]);
         return *asked;
     }
-    // below the least an add-on or the board needs, a value is raised to it (the field's `value`)
+    // A value asked that the hook's choices leave out (a choice the person made before choosing
+    // another board: SolidCraft keeps it, and refuses the run): the live line says so and why, as
+    // for vents (the review of 0.1.1, 2026-12-06: it showed the case of the hook's default, which
+    // the run does not build). The trials and the dependent values (the standoff, the add-on's
+    // spacing) are worked out on the values the hook offers, once, below.
+    let mut not_offered: Vec<(&'static str, String)> = Vec::new();
+    let named = asked.board.map_or_else(|| "this board".to_string(), |b| format!("the {}", b.name));
+    // below the least an add-on needs: raised, as the run raises it (the field's patch is worked
+    // out below, from the add-on used)
     let mut spec = *asked;
     if spec.addon.stacked() && spec.addon_spacing() < spec.addon.least_spacing() {
         spec = spec.with(&field::ADDON_SPACING, spec.addon.least_spacing());
-        patch(reply, field::ADDON_SPACING.key, json!({"value": spec.addon_spacing(), "default": spec.addon_spacing()}));
     }
     // a screw the board's holes do not pass: the hook narrows the choice to the ones they do
     if let Some(b) = spec.board {
         let fit = b.screws_that_fit();
         if !fit.is_empty() && !fit.contains(&spec.screw) && !spec.board_applied().pins() {
+            not_offered.push((BOARD_SCREW_KEY, screw_not_offered(spec.screw, &fit, b.hole_diameter)));
             spec.screw = b.screw();
             spec.sizes = None;
         }
@@ -477,6 +510,7 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
     if let (None, Some(_)) = (spec.board, spec.from) {
         let fit = spec.screws_that_fit();
         if let (false, Some(&largest)) = (fit.contains(&spec.screw), fit.last()) {
+            not_offered.push((BOARD_SCREW_KEY, screw_not_offered(spec.screw, &fit, spec.hole_diameter())));
             spec.screw = largest;
             spec.sizes = None;
         }
@@ -488,11 +522,9 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
         }
         patch(reply, BOARD_SCREW_KEY, field);
     }
-    let needed = standoff_needed(&spec);
-    if spec.standoff_height() < needed {
-        spec = spec.with(&field::STANDOFF_HEIGHT, needed);
-        patch(reply, field::STANDOFF_HEIGHT.key, json!({"value": needed, "default": needed}));
-    }
+    // (raised for the trials as the run raises it; the field's patch is worked out below, once,
+    // from the headers and add-on used)
+    spec = spec.with(&field::STANDOFF_HEIGHT, spec.standoff_height().max(standoff_needed(&spec)));
     let board = spec.board;
     // (rounded to the hundredth, as the run reads them and the case stores them: the BeagleBone
     // Black's 1.575 mm thickness is 1.58, the NodeMCU's 2.921 mm holes 2.92)
@@ -571,17 +603,22 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
         match result {
             Ok(()) => offered.push(pins.name()),
             Err(why) if unknown(&why) => offered.push(pins.name()),
-            Err(why) => reasons.push(format!("{}: {}", pins.name(), first_sentence(&why.message))),
+            Err(why) => reasons.push((pins.name(), first_sentence(&why.message).to_string())),
         }
     }
     if !offered.is_empty() && offered.len() < Pins::ALL.len() {
         let default = if offered.contains(&spec.pins.name()) { spec.pins.name() } else if offered.contains(&"up") { "up" } else { offered[0] };
-        let mut headers = json!({"choices": offered, "hint": cut(&format!("Not offered: {}.", reasons.join(" · ")))});
+        let listed: Vec<String> = reasons.iter().map(|(name, why)| format!("{name}: {why}")).collect();
+        let mut headers = json!({"choices": offered, "hint": cut(&format!("Not offered: {}.", listed.join(" · ")))});
         if !edit || default != spec.pins.name() {
             headers["default"] = json!(default);
         }
         patch(reply, Pins::KEY, headers);
+        if let Some((name, why)) = reasons.iter().find(|(name, _)| *name == spec.pins.name()) {
+            not_offered.push((Pins::KEY, format!("{} {name} is not offered for {named}: {why}: use {}.", Pins::TITLE, or_list(&offered))));
+        }
         spec.pins = Pins::from_name(default).expect("a name");
+        spec = spec.with(&field::STANDOFF_HEIGHT, asked.standoff_height().max(standoff_needed(&spec)));
     }
     // the add-ons that fit
     let mut offered = Vec::new();
@@ -592,16 +629,21 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
         match result {
             Ok(()) => offered.push(addon.name()),
             Err(why) if unknown(&why) => offered.push(addon.name()),
-            Err(why) => reasons.push(first_sentence(&why.message).to_string()),
+            Err(why) => reasons.push((addon, first_sentence(&why.message).to_string())),
         }
     }
     if offered.len() < Addon::ALL.len() && offered.contains(&"none") {
-        let mut addon = json!({"choices": offered, "hint": cut(&format!("Not offered: {}.", reasons.join(" · ")))});
+        let listed: Vec<&str> = reasons.iter().map(|(_, why)| why.as_str()).collect();
+        let mut addon = json!({"choices": offered, "hint": cut(&format!("Not offered: {}.", listed.join(" · ")))});
         if !offered.contains(&spec.addon.name()) || !edit {
             addon["default"] = json!(if offered.contains(&spec.addon.name()) { spec.addon.name() } else { "none" });
         }
         if !offered.contains(&spec.addon.name()) {
+            if let Some((_, why)) = reasons.iter().find(|(a, _)| *a == spec.addon) {
+                not_offered.push((Addon::KEY, format!("{} {} is not offered for {named} ({why}): use {}.", Addon::TITLE, spec.addon.name(), offered.join(", "))));
+            }
             spec.addon = Addon::None;
+            spec = spec.with(&field::STANDOFF_HEIGHT, asked.standoff_height().max(standoff_needed(&spec)));
         }
         patch(reply, Addon::KEY, addon);
     }
@@ -612,10 +654,18 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
     } else {
         let addon = spec.addon;
         if addon.stacked() {
-            patch(reply, field::ADDON_SPACING.key, json!({"hint": format!("The {} needs at least {} mm.", addon.name(), shown(addon.least_spacing()))}));
-            if !edit {
-                patch(reply, field::ADDON_SPACING.key, json!({"default": addon.spacing()}));
+            // the add-on's own spacing in Create Case (Rule B), the case's in Edit Case (Rule A);
+            // below the least, raised: the `value` the same as the default (the review of 0.1.1,
+            // 2026-12-06: Create Case gave the HAT+ over the Active Cooler `{value: 15, default: 16}`)
+            let mut spacing = json!({"hint": format!("The {} needs at least {} mm.", addon.name(), shown(addon.least_spacing()))});
+            let raised = if edit { addon.least_spacing() } else { addon.spacing() };
+            if asked.addon_spacing() < addon.least_spacing() {
+                spacing["value"] = json!(raised);
+                spacing["default"] = json!(raised);
+            } else if !edit {
+                spacing["default"] = json!(raised);
             }
+            patch(reply, field::ADDON_SPACING.key, spacing);
         } else {
             patch(reply, field::ADDON_SPACING.key, json!({"enabled": false, "hint": format!("The {} stands on the board.", addon.name())}));
         }
@@ -624,14 +674,24 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
         }
     }
     // the standoff the board needs, the room above, the outside size
+    // worked out once, from the headers and add-on used: in Create Case what the board needs, at
+    // least the schema's 5 (Rule B); in Edit Case the case's (Rule A); below what the board needs,
+    // raised, the `value` the same as the default (the review of 0.1.1, 2026-12-06: Headers down
+    // kept on a Raspberry Pi 4 gave `{value: 9, default: 5}`, the standoff going 9, 5, 9 for ever)
     let needed = standoff_needed(&spec);
     if needed > field::STANDOFF_HEIGHT.min {
-        patch(reply, field::STANDOFF_HEIGHT.key, json!({"hint": format!("At least {} mm for what hangs under the board.", shown(needed))}));
-        if !edit {
-            patch(reply, field::STANDOFF_HEIGHT.key, json!({"default": needed.max(field::STANDOFF_HEIGHT.default)}));
+        let at_least = if edit { needed } else { needed.max(field::STANDOFF_HEIGHT.default) };
+        let mut standoff = json!({"hint": format!("At least {} mm for what hangs under the board.", shown(needed))});
+        if asked.standoff_height() < needed {
+            standoff["value"] = json!(at_least);
         }
+        if !edit || asked.standoff_height() < needed {
+            standoff["default"] = json!(at_least);
+        }
+        patch(reply, field::STANDOFF_HEIGHT.key, standoff);
     }
-    let result = live_line(reply, &spec, openings, edit);
+    spec = spec.with(&field::STANDOFF_HEIGHT, asked.standoff_height().max(needed));
+    let result = live_line(reply, &spec, openings, edit, &not_offered);
     match result.map_err(|r| r.message) {
         Ok(laid) => {
             let size = format!("{} x {} x {} mm", shown(laid.outside_length()), shown(laid.outside_width()), shown(laid.outside_height()));
@@ -723,8 +783,70 @@ mod tests {
 
     /// The patches a reply may hold, as SolidCraft takes them: a hint of one line within 1024
     /// bytes, choices that are among the field's `oneOf` options in their order (SolidCraft
-    /// narrows no field declared otherwise, and throws the whole reply away), a default among them.
-    pub(super) fn check_reply(entry: &str, reply: &Value) {
+    /// narrows no field declared otherwise, and throws the whole reply away), a default among them;
+    /// a field's `value` and `default` the same (the review of 0.1.1, 2026-12-06: Headers down
+    /// kept on a Raspberry Pi 4 got Standoff height `{value: 9, default: 5}`, and the dialog's
+    /// standoff went 9, 5, 9 for ever). And the dialog settles from `values`: with none of the
+    /// fields the person's, the reply's values and defaults taken and the hook called again until
+    /// they stay (SolidCraft's plugin reference: "If applying an update changes the visible
+    /// values, the host calls the hook again").
+    pub(super) fn check_reply(entry: &str, values: &Value, storage: &Value, reply: &Value) {
+        check_reply_alone(entry, reply);
+        let Value::Object(values) = values else { return };
+        let mut values = values.clone();
+        let mut reply = reply.clone();
+        for _ in 0..8 {
+            let mut changed = false;
+            for (key, p) in reply.as_object().unwrap() {
+                if let Some(v) = p.get("value").or_else(|| p.get("default")) {
+                    if values.get(key) != Some(v) {
+                        values.insert(key.clone(), v.clone());
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                return;
+            }
+            reply = update_fields(entry, &Value::Object(values.clone()), storage);
+            check_reply_alone(entry, &reply);
+        }
+        panic!("{entry}: the dialog's values do not settle: {values:?}");
+    }
+
+    /// The hook's reply to `values`, checked (`check_reply`).
+    pub(super) fn checked(entry: &str, values: &Value, storage: &Value) -> Value {
+        let reply = update_fields(entry, values, storage);
+        check_reply(entry, values, storage, &reply);
+        reply
+    }
+
+    /// The hook's last reply once the dialog settles, the fields of `values` the person's and the
+    /// others taking the reply's values and defaults (what the dialog shows at rest; one call may
+    /// show a choice the hook leaves out that the dialog then replaces, such as the schema's M2.5
+    /// for the Pico's 2.1 mm holes).
+    pub(super) fn at_rest(entry: &str, values: &Value, storage: &Value) -> Value {
+        let mut values = values.as_object().unwrap().clone();
+        let edited: Vec<String> = values.keys().cloned().collect();
+        for _ in 0..8 {
+            let reply = checked(entry, &Value::Object(values.clone()), storage);
+            let mut changed = false;
+            for (key, p) in reply.as_object().unwrap() {
+                if let Some(v) = p.get("value").or_else(|| p.get("default")).filter(|_| !edited.contains(key)) {
+                    if values.get(key) != Some(v) {
+                        values.insert(key.clone(), v.clone());
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                return reply;
+            }
+        }
+        panic!("{entry}: the dialog's values do not settle: {values:?}");
+    }
+
+    fn check_reply_alone(entry: &str, reply: &Value) {
         let manifest: Value = serde_json::from_str(include_str!("../../../casewright/plugin.json")).unwrap();
         let schema = manifest["runtime"]["entries"].as_array().unwrap().iter().find(|e| e["name"] == entry).unwrap();
         let properties = &schema["input_schema"]["properties"];
@@ -735,6 +857,9 @@ mod tests {
             assert!(properties.get(key).is_some(), "{entry}: {key} is no field");
             if let Some(hint) = p.get("hint").and_then(Value::as_str) {
                 assert!(hint.len() <= 1024 && !hint.contains('\n') && !hint.contains('\t'), "{key}: {hint}");
+            }
+            if let (Some(value), Some(default)) = (p.get("value"), p.get("default")) {
+                assert_eq!(value, default, "{entry}: {key} has a value other than its default: {reply}");
             }
             if let Some(choices) = p.get("choices").and_then(Value::as_array) {
                 let declared = &properties[key];
@@ -760,8 +885,7 @@ mod tests {
     /// live line among them, only show in the app).
     #[test]
     fn a_pi_4_with_a_hat_gets_its_screws_in_the_live_line() {
-        let reply = update_fields("create", &json!({"board": "Raspberry Pi 4 Model B (complete)", "addon": "HAT"}), &json!(null));
-        check_reply("create", &reply);
+        let reply = checked("create", &json!({"board": "Raspberry Pi 4 Model B (complete)", "addon": "HAT"}), &json!(null));
         assert_eq!(reply["board_screw"]["choices"], json!(["M2", "M2.5"]));
         assert_eq!(reply["headers"]["choices"], json!(["up"]));
         assert_eq!(reply["addon_spacing"]["default"], 11.0);
@@ -778,11 +902,19 @@ mod tests {
         let s2 = "Custom (from LOLIN S2 mini)";
         // Create Case: as SolidCraft fills in the schema's default, and with it left out
         for values in [json!({"board": s2, "board_screw": "M2.5"}), json!({"board": s2})] {
-            let reply = update_fields("create", &values, &json!(null));
-            check_reply("create", &reply);
+            let reply = checked("create", &values, &json!(null));
             assert_eq!(reply["board_screw"], json!({"default": "M2", "choices": ["M2"], "hint": "M2.5 and M3 are too large for the board's 2 mm holes."}), "{values}");
-            assert!(reply[LINE_CREATE]["hint"].as_str().unwrap().starts_with("Outside 45.8 x 31.4 x 26.6 mm"), "{}", reply[LINE_CREATE]);
+            // the line: M2.5 not offered while the field holds it (the person's, kept by
+            // SolidCraft, and refused in the run; or the schema's, which the default replaces)
+            let line = reply[LINE_CREATE]["hint"].as_str().unwrap();
+            if values.get("board_screw").is_some() {
+                assert_eq!(line, "Board screw M2.5 is not offered: M2.5 and M3 are too large for the board's 2 mm holes: use M2.");
+            } else {
+                assert!(line.starts_with("Outside 45.8 x 31.4 x 26.6 mm"), "{line}");
+            }
         }
+        let reply = at_rest("create", &json!({"board": s2}), &json!(null));
+        assert!(reply[LINE_CREATE]["hint"].as_str().unwrap().starts_with("Outside 45.8 x 31.4 x 26.6 mm"), "{}", reply[LINE_CREATE]);
         // a screw the holes pass is kept: the Pi 4's 2.7 mm holes, M2 asked
         let reply = update_fields("create", &json!({"board": "Custom (from Raspberry Pi 4 Model B)", "board_screw": "M2"}), &json!(null));
         assert_eq!(reply["board_screw"]["default"], "M2");
@@ -797,8 +929,7 @@ mod tests {
         let storage = storage(&mut host);
         for (board, choices) in [(s2, Some(json!(["M2"]))), ("Custom (from Raspberry Pi Pico, Pico W, Pico 2)", None), ("Custom (from Arduino Nano Every)", None)] {
             for values in [json!({"case": "c1", "board": board}), json!({"case": "c1", "board": board, "board_screw": "M2.5"})] {
-                let reply = update_fields("edit", &values, &storage);
-                check_reply("edit", &reply);
+                let reply = checked("edit", &values, &storage);
                 assert_eq!(reply["board_screw"]["default"], "M2", "{values}");
                 assert_eq!(reply["board_screw"].get("choices"), choices.as_ref(), "{values}");
             }
@@ -824,8 +955,7 @@ mod tests {
             let made = crate::entries::execute(&mut host, "create", &json!({"board": board, "board_screw": screw})).unwrap();
             let storage = storage(&mut host);
             for values in [json!({"case": "c1"}), json!({"case": "c1", "board_screw": screw}), json!({"case": "c1", "room_above": 12})] {
-                let reply = update_fields("edit", &values, &storage);
-                check_reply("edit", &reply);
+                let reply = checked("edit", &values, &storage);
                 assert_eq!(reply["board_screw"]["default"], screw, "{board} {values}");
                 let line = reply[LINE_EDIT]["hint"].as_str().unwrap();
                 let length_width = outside_shown(&made).rsplit_once(" x ").unwrap().0.to_string();
@@ -849,8 +979,7 @@ mod tests {
             (json!({"board": pico}), "M2"),
             (json!({"board": "Custom (from Raspberry Pi 4 Model B)", "board_screw": "M2"}), "M2"),
         ] {
-            let reply = update_fields("create", &values, &json!(null));
-            check_reply("create", &reply);
+            let reply = checked("create", &values, &json!(null));
             assert_eq!(reply["board_screw"]["default"], screw, "{values}");
             let made = crate::entries::execute(&mut FakeHost::default(), "create", &json!({"board": values["board"], "board_screw": screw})).unwrap();
             let line = reply[LINE_CREATE]["hint"].as_str().unwrap();
@@ -868,7 +997,6 @@ mod tests {
         use std::collections::BTreeSet;
         let mut narrowed = BTreeSet::new();
         let mut see = |entry: &str, reply: Value| {
-            check_reply(entry, &reply);
             for (key, p) in reply.as_object().unwrap() {
                 if p.get("choices").is_some() {
                     narrowed.insert(format!("{entry} {key}"));
@@ -877,19 +1005,19 @@ mod tests {
         };
         // Create Case: every board; a cover too low for vents in the walls
         for board in case_math::catalogue::BOARDS {
-            see("create", update_fields("create", &json!({"board": board.id}), &json!(null)));
+            see("create", checked("create", &json!({"board": board.id}), &json!(null)));
         }
-        see("create", update_fields("create", &json!({"room_above": 6}), &json!(null)));
+        see("create", checked("create", &json!({"room_above": 6}), &json!(null)));
         // Edit Case and Add Opening on a case of the catalogue, one started from a board, a board
         // that grows at a wall for its columns, a board of one's own
         for given in [json!({"board": "raspberry-pi-4b"}), json!({"board": "Custom (from Raspberry Pi 4 Model B)"}), json!({"board": "lolin-d1-mini"}), json!({})] {
             let mut host = FakeHost::default();
             crate::entries::execute(&mut host, "create", &given).unwrap();
             let stored = storage(&mut host);
-            see("edit", update_fields("edit", &json!({"case": "c1"}), &stored));
-            see("edit", update_fields("edit", &json!({"case": "c1", "room_above": 6}), &stored));
-            see("opening", update_fields("opening", &json!({}), &stored));
-            see("opening", update_fields("opening", &json!({"width": 12}), &stored));
+            see("edit", checked("edit", &json!({"case": "c1"}), &stored));
+            see("edit", checked("edit", &json!({"case": "c1", "room_above": 6}), &stored));
+            see("opening", checked("opening", &json!({}), &stored));
+            see("opening", checked("opening", &json!({"width": 12}), &stored));
         }
         let expected = [
             "create addon", "create board", "create board_screw", "create headers", "create vents",
@@ -901,8 +1029,7 @@ mod tests {
 
     #[test]
     fn a_board_from_the_catalogue_greys_what_it_sets() {
-        let reply = update_fields("create", &json!({"board": "Raspberry Pi 4 Model B (complete)"}), &json!(null));
-        check_reply("create", &reply);
+        let reply = checked("create", &json!({"board": "Raspberry Pi 4 Model B (complete)"}), &json!(null));
         let why = "Set by the board, Raspberry Pi 4 Model B (complete): choose Custom (from Raspberry Pi 4 Model B) to change it.";
         assert_eq!(reply["board_length"], json!({"value": 85.0, "default": 85.0, "enabled": false, "hint": why}));
         assert_eq!(reply["hole_list"]["value"], "3.5, 3.5; 61.5, 3.5; 3.5, 52.5; 61.5, 52.5");
@@ -918,13 +1045,11 @@ mod tests {
         assert_eq!(reply["room_above"]["hint"], "Raised to 18 mm for the board's parts, its openings and the add-on: the case is 91 x 62 x 28.6 mm outside.");
         assert!(reply["board"]["hint"].as_str().unwrap().starts_with("Raspberry Pi 4 Model B (complete): openings for USB-C power, micro-HDMI 0"));
         // a HAT: its spacing and parts
-        let reply = update_fields("create", &json!({"board": "raspberry-pi-4b", "addon": "HAT"}), &json!(null));
-        check_reply("create", &reply);
+        let reply = checked("create", &json!({"board": "raspberry-pi-4b", "addon": "HAT"}), &json!(null));
         assert_eq!(reply["addon_spacing"], json!({"hint": "The HAT needs at least 8 mm.", "default": 11.0}));
         assert_eq!(reply["addon_height"], json!({"default": 5.0}));
         // Custom: every field free, the add-ons that need a board of their kind left out
-        let reply = update_fields("create", &json!({"board": "Custom"}), &json!(null));
-        check_reply("create", &reply);
+        let reply = checked("create", &json!({"board": "Custom"}), &json!(null));
         assert!(reply.get("board_length").is_none() && reply.get("headers").is_none());
         assert_eq!(reply["addon"]["choices"], json!(["none", "own board on spacers", "fan or heatsink"]));
         // the board choices: Custom and the boards, each "Custom (from ...)" only for the board chosen
@@ -933,23 +1058,20 @@ mod tests {
 
     #[test]
     fn the_live_line_gives_the_outside_and_the_screws_and_a_range_message_shows_at_its_field() {
-        let reply = update_fields("create", &json!({}), &json!(null));
-        check_reply("create", &reply);
+        let reply = checked("create", &json!({}), &json!(null));
         assert_eq!(reply["extra_above"], json!({"hint": "Outside 91 x 62 x 26.6 mm; screws: 4 M2.5 countersunk screws from below, 12 or 14 mm."}));
-        let reply = update_fields("create", &json!({"wall": 30}), &json!(null));
-        check_reply("create", &reply);
+        let reply = checked("create", &json!({"wall": 30}), &json!(null));
         let message = reply["wall"]["hint"].as_str().unwrap();
         assert!(message.starts_with("Wall 30 mm is too large: use "), "{message}");
         assert_eq!(reply["extra_above"]["hint"], message);
         // a board without holes: the corner columns' screws
-        let reply = update_fields("create", &json!({"board": "lolin-d1-mini"}), &json!(null));
+        let reply = at_rest("create", &json!({"board": "lolin-d1-mini"}), &json!(null));
         assert!(reply["extra_above"]["hint"].as_str().unwrap().contains("M2 countersunk screws from below"), "{}", reply["extra_above"]);
     }
 
     #[test]
     fn no_board_greys_what_belongs_to_a_board() {
-        let reply = update_fields("create", &json!({"board": "No board (inside size only)"}), &json!(null));
-        check_reply("create", &reply);
+        let reply = checked("create", &json!({"board": "No board (inside size only)"}), &json!(null));
         for key in ["clearance", "board_thickness", "holes", "headers", "addon"] {
             assert_eq!(reply[key]["enabled"], false, "{key}");
         }
@@ -962,8 +1084,7 @@ mod tests {
         let reply = update_fields("create", &json!({}), &json!(null));
         assert_eq!(reply["vents"], json!({"choices": ["none", "Top", "Front", "Back", "Left", "Right"]}));
         // a low cover: the Top only
-        let reply = update_fields("create", &json!({"room_above": 6, "vents": "Front"}), &json!(null));
-        check_reply("create", &reply);
+        let reply = checked("create", &json!({"room_above": 6, "vents": "Front"}), &json!(null));
         assert_eq!(reply["vents"]["choices"], json!(["none", "Top"]));
         assert_eq!(reply["vents"]["default"], "none");
         // the refusal of the place asked shows at the field
@@ -997,8 +1118,7 @@ mod tests {
         assert_eq!(choices.len(), 3 + case_math::catalogue::BOARDS.len());
         let at = choices.iter().position(|c| c == "Raspberry Pi 4 Model B (complete)").unwrap();
         assert_eq!(choices[at + 1], "Custom (from Raspberry Pi 4 Model B)");
-        let reply = update_fields("create", &json!({"board": "Custom (from Raspberry Pi 4 Model B)", "board_length": 90}), &json!(null));
-        check_reply("create", &reply);
+        let reply = checked("create", &json!({"board": "Custom (from Raspberry Pi 4 Model B)", "board_length": 90}), &json!(null));
         assert_eq!(reply["board_length"], json!({"default": 85.0, "hint": "From the Raspberry Pi 4 Model B: yours to change."}));
         assert_eq!(reply["hole_list"]["default"], "3.5, 3.5; 61.5, 3.5; 3.5, 52.5; 61.5, 52.5");
         assert_eq!(reply["holes"]["default"], "list");
@@ -1010,22 +1130,19 @@ mod tests {
     #[test]
     fn only_what_holds_the_board_is_offered() {
         // the ItsyBitsy's pin rows leave no end to hold with headers
-        let reply = update_fields("create", &json!({"board": "adafruit-itsybitsy"}), &json!(null));
-        check_reply("create", &reply);
+        let reply = checked("create", &json!({"board": "adafruit-itsybitsy"}), &json!(null));
         assert_eq!(reply["headers"]["choices"], json!(["none"]));
         assert_eq!(reply["headers"]["default"], "none");
         assert!(reply["headers"]["hint"].as_str().unwrap().starts_with("Not offered: up: The board's holes and the corner columns leave no room"));
         // a board on pressers takes no board over it
-        let reply = update_fields("create", &json!({"board": "esp32-devkitc-v4"}), &json!(null));
-        check_reply("create", &reply);
+        let reply = checked("create", &json!({"board": "esp32-devkitc-v4"}), &json!(null));
         assert_eq!(reply["addon"]["choices"], json!(["none", "fan or heatsink"]));
         assert!(reply.get("headers").is_none(), "{}", reply["headers"]);
         // headers down: the standoff the pins need
         let reply = update_fields("create", &json!({"board": "esp32-devkitc-v4", "headers": "down"}), &json!(null));
         assert_eq!(reply["standoff_height"], json!({"value": 9.0, "hint": "At least 9 mm for what hangs under the board.", "default": 9.0}));
         // the D1 mini's 2 mm holes take M2 only
-        let reply = update_fields("create", &json!({"board": "lolin-d1-mini"}), &json!(null));
-        check_reply("create", &reply);
+        let reply = checked("create", &json!({"board": "lolin-d1-mini"}), &json!(null));
         assert_eq!(reply["board_screw"]["choices"], json!(["M2"]));
         assert_eq!(reply["board_screw"]["default"], "M2");
     }
@@ -1035,12 +1152,10 @@ mod tests {
     #[test]
     fn every_board_s_reply_is_taken() {
         for board in case_math::catalogue::BOARDS {
-            let reply = update_fields("create", &json!({"board": board.id}), &json!(null));
-            check_reply("create", &reply);
+            let reply = checked("create", &json!({"board": board.id}), &json!(null));
             let addons = reply["addon"]["choices"].as_array().cloned().unwrap_or_else(|| vec![json!("none")]);
             for addon in addons {
-                let reply = update_fields("create", &json!({"board": board.id, "addon": addon}), &json!(null));
-                check_reply("create", &reply);
+                let reply = at_rest("create", &json!({"board": board.id, "addon": addon}), &json!(null));
                 assert!(!reply["room_above"]["hint"].as_str().unwrap().contains("use"), "{} {addon}: {}", board.id, reply["room_above"]);
             }
         }
@@ -1276,8 +1391,9 @@ mod rules {
         host.run("storage.get", json!({})).unwrap()
     }
 
-    /// A script's run: the hook's reply and the parameters the plugin's run gets, or the field
-    /// SolidCraft refuses (outside the choices the hook narrowed).
+    /// A script's run: the hook's reply to the parameters the plugin's run gets (whose live line
+    /// Rule C holds to the run), and those parameters; or the field SolidCraft refuses (outside
+    /// the choices the hook narrowed).
     pub(super) fn script(entry: &str, given: &Value, storage: &Value) -> Result<(Value, Value), String> {
         let properties = schema(entry);
         let mut values = Map::new();
@@ -1291,7 +1407,7 @@ mod rules {
         }
         let reply = update_fields(entry, &Value::Object(values.clone()), storage);
         // a reply SolidCraft takes (else it throws it away whole, and none of this holds)
-        super::tests::check_reply(entry, &reply);
+        super::tests::check_reply(entry, &Value::Object(values.clone()), storage, &reply);
         let mut run = values;
         for (key, p) in reply.as_object().unwrap() {
             match given.get(key) {
@@ -1309,7 +1425,12 @@ mod rules {
                 }
             }
         }
-        Ok((reply, Value::Object(run)))
+        // a script's run shows no live line: the one checked against the run (Rule C) is the
+        // dialog's for the values the run gets (the hook's one call may show a value it leaves
+        // out, such as the schema's M2.5 for the Pico's 2.1 mm holes, which its default replaces)
+        let shown = update_fields(entry, &Value::Object(run.clone()), storage);
+        super::tests::check_reply(entry, &Value::Object(run.clone()), storage, &shown);
+        Ok((shown, Value::Object(run)))
     }
 
     /// The dialog: opened with the schema's defaults (and `start`), then each of the person's
@@ -1332,7 +1453,7 @@ mod rules {
         let settle = |values: &mut Map<String, Value>, edited: &[String]| -> Value {
             for _ in 0..8 {
                 let reply = update_fields(entry, &Value::Object(values.clone()), storage);
-                super::tests::check_reply(entry, &reply);
+                super::tests::check_reply(entry, &Value::Object(values.clone()), storage, &reply);
                 let mut changed = false;
                 for (key, p) in reply.as_object().unwrap() {
                     if edited.contains(key) {
@@ -1373,9 +1494,24 @@ mod rules {
         format!("Outside {} x {} x {} mm; {}.", n("length"), n("width"), n("height"), case.spec.screws_text())
     }
 
-    /// Runs the entry on (a copy of) the host with `run`, and holds its case to the live line.
+    /// A value of `run` outside the choices the reply narrowed its field to: SolidCraft refuses
+    /// the run before the plugin runs (a field the person chose before the board changed keeps
+    /// their value, the review of 0.1.1, 2026-12-06).
+    fn outside_choices(reply: &Value, run: &Value) -> Option<String> {
+        reply.as_object().unwrap().iter().find_map(|(key, p)| {
+            let choices = p.get("choices").and_then(Value::as_array)?;
+            run.get(key).filter(|v| !choices.contains(v)).map(|v| format!("{key} {v}"))
+        })
+    }
+
+    /// Runs the entry on (a copy of) the host with `run`, and holds its case to the live line:
+    /// the case the run builds, or a refusal where SolidCraft or the run refuses.
     fn line_is_the_run_s(entry: &str, host: &FakeHost, reply: &Value, run: &Value, what: &str) {
         let line = reply[if entry == "edit" { LINE_EDIT } else { LINE_CREATE }]["hint"].as_str().unwrap_or("");
+        if let Some(outside) = outside_choices(reply, run) {
+            assert!(!line.is_empty() && !line.starts_with("Outside"), "{what}: SolidCraft refuses {outside}, the live line shows a case: {line}");
+            return;
+        }
         let mut host = host.clone();
         match crate::entries::execute(&mut host, entry, run) {
             Ok(made) => assert_eq!(line, built_line(&mut host, &made), "{what}: the live line is not the run's case"),
@@ -1562,6 +1698,82 @@ mod rules {
                 assert_eq!(run["wall"], json!(3), "{start} to {to}");
             }
         }
+    }
+
+    /// Rule C for a choice the person made before choosing another board (the review of 0.1.1,
+    /// 2026-12-06): SolidCraft keeps the person's choice, and the new board's hook does not offer
+    /// it. The dialog settles, and its live line says that the choice is not offered and why, as
+    /// the run is refused; it used to show the case built with the hook's default instead, and
+    /// Headers down kept for a Raspberry Pi 4 gave Standoff height `{value: 9, default: 5}`, the
+    /// standoff going 9, 5, 9 for ever.
+    #[test]
+    fn a_choice_the_new_board_does_not_offer_is_named_in_the_live_line() {
+        let choice = |id: &str| Board::find(id).unwrap_or_else(|| panic!("{id}")).choice();
+        let (nano, pi4, uno, xiao) = (choice("nano-classic"), choice("raspberry-pi-4b"), choice("uno-r3"), choice("seeed-xiao"));
+        // (the person's steps, the field, what the live line says)
+        type Case<'a> = (Vec<(&'a str, Value)>, &'a str, &'a str);
+        let cases: Vec<Case> = vec![
+            (vec![("board", json!(nano)), ("headers", json!("down")), ("board", json!(pi4))], "headers", "Headers down is not offered for the Raspberry Pi 4 Model B: its headers are soldered on its top by its maker: use up."),
+            (vec![("board", json!(pi4)), ("addon", json!("HAT")), ("board", json!(uno))], "addon", "Add-on HAT is not offered for the Arduino Uno R3"),
+            (vec![("board", json!(uno)), ("board_screw", json!("M3")), ("board", json!(pi4))], "board_screw", "Board screw M3 is not offered: M3 is too large for the board's 2.7 mm holes: use M2 or M2.5."),
+            (vec![("board", json!(board_choice("uno-r3"))), ("board_screw", json!("M3")), ("board", json!(board_choice("raspberry-pi-4b")))], "board_screw", "Board screw M3 is not offered: M3 is too large for the board's 2.7 mm holes: use M2 or M2.5."),
+            (vec![("board", json!(pi4)), ("vents", json!("Left")), ("board", json!(xiao))], "vents", "Vents on the Left wall"),
+        ];
+        for (edits, key, said) in cases {
+            let (reply, run) = dialog("create", &json!({}), &edits, &Value::Null);
+            let chosen = &edits[1].1;
+            assert_eq!(&run[key], chosen, "{edits:?}: the person's choice is kept");
+            assert!(!reply[key]["choices"].as_array().unwrap_or_else(|| panic!("{edits:?}: {reply}")).contains(chosen), "{edits:?}: {}", reply[key]);
+            let line = reply[LINE_CREATE]["hint"].as_str().unwrap();
+            assert!(line.starts_with(said), "{edits:?}: {line}");
+            line_is_the_run_s("create", &FakeHost::default(), &reply, &run, &format!("{edits:?}"));
+            // the person takes the hook's choice: the case as the run builds it
+            let mut more = edits.clone();
+            more.push((key, reply[key]["choices"][0].clone()));
+            let (reply, run) = dialog("create", &json!({}), &more, &Value::Null);
+            assert!(reply[LINE_CREATE]["hint"].as_str().unwrap().starts_with("Outside"), "{more:?}: {}", reply[LINE_CREATE]);
+            line_is_the_run_s("create", &FakeHost::default(), &reply, &run, &format!("{more:?}"));
+        }
+        // Edit Case: a Nano case, Headers down, then the Pi 4; a Pi 4 case, the HAT, then the Uno
+        for (start, edits, said) in [
+            (json!({"board": nano}), vec![("headers", json!("down")), ("board", json!(pi4))], "Headers down is not offered"),
+            (json!({"board": pi4}), vec![("addon", json!("HAT")), ("board", json!(uno))], "Add-on HAT is not offered"),
+        ] {
+            let mut host = FakeHost::default();
+            crate::entries::execute(&mut host, "create", &start).unwrap();
+            let at = storage(&mut host);
+            let (reply, run) = dialog("edit", &json!({"case": "c1"}), &edits, &at);
+            let line = reply[LINE_EDIT]["hint"].as_str().unwrap();
+            assert!(line.starts_with(said), "{start} {edits:?}: {line}");
+            line_is_the_run_s("edit", &host, &reply, &run, &format!("{start} {edits:?}"));
+        }
+    }
+
+    /// Every board of the catalogue, each choice it offers in each narrowed field made by the
+    /// person, then five other boards: the dialog settles (`dialog`, `check_reply`), and its
+    /// live line is what the run comes to (the review of 0.1.1, 2026-12-06).
+    #[test]
+    fn every_choice_then_another_board_settles() {
+        let keys = [Pins::KEY, Addon::KEY, BOARD_SCREW_KEY, VENTS_KEY];
+        let options = |key: &str| -> Vec<Value> { schema("create")[key]["oneOf"].as_array().unwrap().iter().map(|o| o["const"].clone()).collect() };
+        let n = BOARDS.len();
+        let mut tried = 0;
+        for (i, b) in BOARDS.iter().enumerate() {
+            let (first, _) = dialog("create", &json!({}), &[("board", json!(b.choice()))], &Value::Null);
+            for key in keys {
+                let offered = first[key]["choices"].as_array().cloned().unwrap_or_else(|| options(key));
+                for v in offered {
+                    for k in 1..=5 {
+                        let other = BOARDS[(i + k * 17) % n].choice();
+                        let edits = [("board", json!(b.choice())), (key, v.clone()), ("board", json!(other))];
+                        let (reply, run) = dialog("create", &json!({}), &edits, &Value::Null);
+                        line_is_the_run_s("create", &FakeHost::default(), &reply, &run, &format!("{edits:?}"));
+                        tried += 1;
+                    }
+                }
+            }
+        }
+        assert!(tried > 5 * n * 10, "{tried}");
     }
 
     /// The plugin's own refusals of the eleven plugin cases whose scripts SolidCraft refuses
