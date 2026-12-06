@@ -184,6 +184,8 @@ impl Pins {
     pub const ALL: [Pins; 3] = [Pins::None, Pins::Up, Pins::Down];
     pub const KEY: &'static str = "headers";
     pub const TITLE: &'static str = "Headers";
+    /// Create Case's default (the manifest's).
+    pub const DEFAULT: Pins = Pins::Up;
 
     pub fn name(&self) -> &'static str {
         match self {

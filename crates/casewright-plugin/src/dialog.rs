@@ -483,18 +483,31 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
     // the run does not build). The trials and the dependent values (the standoff, the add-on's
     // spacing) are worked out on the values the hook offers, once, below.
     let mut not_offered: Vec<(&'static str, String)> = Vec::new();
+    // In Create Case a value at the schema's default is taken as one the person has not touched:
+    // the dialog puts the hook's default in such a field, and a script's run leaving it out gets
+    // that default, so the live line shows the case with the hook's default, not "not offered".
+    // (The review of 0.1.1, 2026-12-06: the first call's line must be right on its own; SolidCraft
+    // calls a command's hook again after filling in defaults only by its importer hooks' rule.
+    // The Pico, LOLIN D1 mini, S2 mini, MKR and ItsyBitsy said "M2.5 is not offered ... use M2"
+    // while the run built M2.) The cost: someone who chose that very value for another board and
+    // then switches sees the case of the hook's default, while SolidCraft refuses their run, as
+    // 0.1.0 showed it.
+    let untouched = |at_default: bool| !edit && at_default;
     let named = asked.board.map_or_else(|| "this board".to_string(), |b| format!("the {}", b.name));
-    // below the least an add-on needs: raised, as the run raises it (the field's patch is worked
-    // out below, from the add-on used)
+    // below the least an add-on needs: raised, as the run raises it and to the value the field's
+    // patch below sends (Create Case: the add-on's own spacing; Edit Case: the least; the review
+    // of 0.1.1, 2026-12-06: the first line used the least, 8.5 for a shield where the field got 11)
     let mut spec = *asked;
     if spec.addon.stacked() && spec.addon_spacing() < spec.addon.least_spacing() {
-        spec = spec.with(&field::ADDON_SPACING, spec.addon.least_spacing());
+        spec = spec.with(&field::ADDON_SPACING, if edit { spec.addon.least_spacing() } else { spec.addon.spacing() });
     }
     // a screw the board's holes do not pass: the hook narrows the choice to the ones they do
     if let Some(b) = spec.board {
         let fit = b.screws_that_fit();
         if !fit.is_empty() && !fit.contains(&spec.screw) && !spec.board_applied().pins() {
-            not_offered.push((BOARD_SCREW_KEY, screw_not_offered(spec.screw, &fit, b.hole_diameter)));
+            if !untouched(spec.screw == Screw::DEFAULT) {
+                not_offered.push((BOARD_SCREW_KEY, screw_not_offered(spec.screw, &fit, b.hole_diameter)));
+            }
             spec.screw = b.screw();
             spec.sizes = None;
         }
@@ -614,7 +627,7 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
             headers["default"] = json!(default);
         }
         patch(reply, Pins::KEY, headers);
-        if let Some((name, why)) = reasons.iter().find(|(name, _)| *name == spec.pins.name()) {
+        if let Some((name, why)) = reasons.iter().find(|(name, _)| *name == spec.pins.name() && !untouched(spec.pins == Pins::DEFAULT)) {
             not_offered.push((Pins::KEY, format!("{} {name} is not offered for {named}: {why}: use {}.", Pins::TITLE, or_list(&offered))));
         }
         spec.pins = Pins::from_name(default).expect("a name");
@@ -640,7 +653,9 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
         }
         if !offered.contains(&spec.addon.name()) {
             if let Some((_, why)) = reasons.iter().find(|(a, _)| *a == spec.addon) {
-                not_offered.push((Addon::KEY, format!("{} {} is not offered for {named} ({why}): use {}.", Addon::TITLE, spec.addon.name(), offered.join(", "))));
+                // (as the others: "why: use a or b"; `fits` names the add-on first)
+                let why = why.strip_prefix(&format!("{}: ", spec.addon.name())).unwrap_or(why);
+                not_offered.push((Addon::KEY, format!("{} {} is not offered for {named}: {why}: use {}.", Addon::TITLE, spec.addon.name(), or_list(&offered))));
             }
             spec.addon = Addon::None;
             spec = spec.with(&field::STANDOFF_HEIGHT, asked.standoff_height().max(standoff_needed(&spec)));
@@ -821,31 +836,6 @@ mod tests {
         reply
     }
 
-    /// The hook's last reply once the dialog settles, the fields of `values` the person's and the
-    /// others taking the reply's values and defaults (what the dialog shows at rest; one call may
-    /// show a choice the hook leaves out that the dialog then replaces, such as the schema's M2.5
-    /// for the Pico's 2.1 mm holes).
-    pub(super) fn at_rest(entry: &str, values: &Value, storage: &Value) -> Value {
-        let mut values = values.as_object().unwrap().clone();
-        let edited: Vec<String> = values.keys().cloned().collect();
-        for _ in 0..8 {
-            let reply = checked(entry, &Value::Object(values.clone()), storage);
-            let mut changed = false;
-            for (key, p) in reply.as_object().unwrap() {
-                if let Some(v) = p.get("value").or_else(|| p.get("default")).filter(|_| !edited.contains(key)) {
-                    if values.get(key) != Some(v) {
-                        values.insert(key.clone(), v.clone());
-                        changed = true;
-                    }
-                }
-            }
-            if !changed {
-                return reply;
-            }
-        }
-        panic!("{entry}: the dialog's values do not settle: {values:?}");
-    }
-
     fn check_reply_alone(entry: &str, reply: &Value) {
         let manifest: Value = serde_json::from_str(include_str!("../../../casewright/plugin.json")).unwrap();
         let schema = manifest["runtime"]["entries"].as_array().unwrap().iter().find(|e| e["name"] == entry).unwrap();
@@ -913,7 +903,10 @@ mod tests {
                 assert!(line.starts_with("Outside 45.8 x 31.4 x 26.6 mm"), "{line}");
             }
         }
-        let reply = at_rest("create", &json!({"board": s2}), &json!(null));
+        // the dialog's first call, every other field at the schema's default (`host_filled`): the case
+        let mut opened = super::rules::schema_defaults("create");
+        opened["board"] = json!(s2);
+        let reply = checked("create", &opened, &json!(null));
         assert!(reply[LINE_CREATE]["hint"].as_str().unwrap().starts_with("Outside 45.8 x 31.4 x 26.6 mm"), "{}", reply[LINE_CREATE]);
         // a screw the holes pass is kept: the Pi 4's 2.7 mm holes, M2 asked
         let reply = update_fields("create", &json!({"board": "Custom (from Raspberry Pi 4 Model B)", "board_screw": "M2"}), &json!(null));
@@ -1064,8 +1057,9 @@ mod tests {
         let message = reply["wall"]["hint"].as_str().unwrap();
         assert!(message.starts_with("Wall 30 mm is too large: use "), "{message}");
         assert_eq!(reply["extra_above"]["hint"], message);
-        // a board without holes: the corner columns' screws
-        let reply = at_rest("create", &json!({"board": "lolin-d1-mini"}), &json!(null));
+        // a board without holes: the corner columns' screws, on the first call (the schema's M2.5
+        // untouched is not "not offered": the line has the hook's M2)
+        let reply = checked("create", &json!({"board": "lolin-d1-mini", "board_screw": "M2.5"}), &json!(null));
         assert!(reply["extra_above"]["hint"].as_str().unwrap().contains("M2 countersunk screws from below"), "{}", reply["extra_above"]);
     }
 
@@ -1155,7 +1149,8 @@ mod tests {
             let reply = checked("create", &json!({"board": board.id}), &json!(null));
             let addons = reply["addon"]["choices"].as_array().cloned().unwrap_or_else(|| vec![json!("none")]);
             for addon in addons {
-                let reply = at_rest("create", &json!({"board": board.id, "addon": addon}), &json!(null));
+                // the first call, the schema's screw and headers untouched
+                let reply = checked("create", &json!({"board": board.id, "addon": addon, "board_screw": "M2.5", "headers": "up"}), &json!(null));
                 assert!(!reply["room_above"]["hint"].as_str().unwrap().contains("use"), "{} {addon}: {}", board.id, reply["room_above"]);
             }
         }
@@ -1389,6 +1384,18 @@ mod rules {
 
     fn storage(host: &mut FakeHost) -> Value {
         host.run("storage.get", json!({})).unwrap()
+    }
+
+    /// The values a dialog opens with: each field's schema default.
+    pub(super) fn schema_defaults(entry: &str) -> Value {
+        let properties = schema(entry);
+        let mut values = Map::new();
+        for (key, p) in properties.as_object().unwrap() {
+            if !p["default"].is_null() {
+                values.insert(key.clone(), p["default"].clone());
+            }
+        }
+        Value::Object(values)
     }
 
     /// A script's run: the hook's reply to the parameters the plugin's run gets (whose live line
@@ -1767,13 +1774,63 @@ mod rules {
                         let other = BOARDS[(i + k * 17) % n].choice();
                         let edits = [("board", json!(b.choice())), (key, v.clone()), ("board", json!(other))];
                         let (reply, run) = dialog("create", &json!({}), &edits, &Value::Null);
-                        line_is_the_run_s("create", &FakeHost::default(), &reply, &run, &format!("{edits:?}"));
+                        // The one exemption (the review of 0.1.1, 2026-12-06): the schema's own
+                        // screw or headers, chosen by the person and kept by SolidCraft where the
+                        // new board does not offer it, cannot be told from the value untouched, so
+                        // the line shows the case with the hook's default (as 0.1.0 did) while
+                        // SolidCraft refuses the run. The first call's line is right on its own
+                        // for every untouched field (`the_first_call_s_line_is_the_run_s`).
+                        let at_default = (key == BOARD_SCREW_KEY && v == json!(Screw::DEFAULT.name())) || (key == Pins::KEY && v == json!(Pins::DEFAULT.name()));
+                        let left_out = reply[key]["choices"].as_array().is_some_and(|c| !c.contains(&v));
+                        if at_default && left_out {
+                            let mut shown = run.clone();
+                            shown[key] = reply[key]["default"].clone();
+                            assert!(!shown[key].is_null(), "{edits:?}: {}", reply[key]);
+                            line_is_the_run_s("create", &FakeHost::default(), &reply, &shown, &format!("{edits:?} (as the hook's default)"));
+                        } else {
+                            line_is_the_run_s("create", &FakeHost::default(), &reply, &run, &format!("{edits:?}"));
+                        }
                         tried += 1;
                     }
                 }
             }
         }
         assert!(tried > 5 * n * 10, "{tried}");
+    }
+
+    /// The first call alone (the review of 0.1.1, 2026-12-06): every board of the catalogue picked
+    /// in Create Case, every other field at the schema's default. SolidCraft's reference promises
+    /// a second call after the defaults are filled in only for importer hooks, so the first line
+    /// must be the run's outcome: the dialog's run once it settles, and a script's run of the
+    /// board alone. (It said "M2.5 is not offered ... use M2" for the Pico, LOLIN D1 mini, S2
+    /// mini, MKR and ItsyBitsy, whose runs build M2.)
+    #[test]
+    fn the_first_call_s_line_is_the_run_s() {
+        let mut stacked = 0;
+        for b in BOARDS {
+            let mut opened = schema_defaults("create");
+            opened["board"] = json!(b.choice());
+            let first = update_fields("create", &opened, &Value::Null);
+            super::tests::check_reply("create", &opened, &Value::Null, &first);
+            let (_, run) = dialog("create", &json!({}), &[("board", json!(b.choice()))], &Value::Null);
+            line_is_the_run_s("create", &FakeHost::default(), &first, &run, &format!("{} (dialog)", b.id));
+            let (_, run) = script("create", &json!({"board": b.choice()}), &Value::Null).unwrap_or_else(|e| panic!("{}: {e}", b.id));
+            line_is_the_run_s("create", &FakeHost::default(), &first, &run, &format!("{} (script)", b.id));
+            // each add-on offered whose least spacing is above the schema's 8 (the first line used
+            // the least: 8.5 for a shield where the field got 11, 15 for the HAT+ over the Active
+            // Cooler where it got 16). (Not yet the others: their own spacing or height differs
+            // from the schema's 8 and 5, which the first call cannot tell from a value typed.)
+            let raised = |a: &Value| Addon::ALL.iter().any(|x| a == x.name() && x.least_spacing() > field::ADDON_SPACING.default && x.parts() == field::ADDON_HEIGHT.default);
+            for addon in first["addon"]["choices"].as_array().cloned().unwrap_or_default().into_iter().filter(raised) {
+                let mut with = opened.clone();
+                with["addon"] = addon.clone();
+                let first = update_fields("create", &with, &Value::Null);
+                let (_, run) = dialog("create", &json!({}), &[("board", json!(b.choice())), ("addon", addon.clone())], &Value::Null);
+                line_is_the_run_s("create", &FakeHost::default(), &first, &run, &format!("{} {addon} (dialog)", b.id));
+                stacked += 1;
+            }
+        }
+        assert!(stacked >= 4, "{stacked}");
     }
 
     /// The plugin's own refusals of the eleven plugin cases whose scripts SolidCraft refuses

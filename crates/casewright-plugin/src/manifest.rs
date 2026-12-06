@@ -174,7 +174,7 @@ fn create_case_shows_case_math_s_fields_in_order() {
     assert!(declared("create", &[BOARD_KEY, "board_length"]));
     assert!(declared("create", &["overhang", Pins::KEY, "standoff_height", "room_above", Addon::KEY, "addon_spacing", "addon_height", "clearance"]));
     let headers = &properties[Pins::KEY];
-    assert_eq!((&headers["title"], &choices(headers), &headers["default"]), (&json!(Pins::TITLE), &json!(Pins::ALL.map(|p| p.name())), &json!("up")));
+    assert_eq!((&headers["title"], &choices(headers), &headers["default"]), (&json!(Pins::TITLE), &json!(Pins::ALL.map(|p| p.name())), &json!(Pins::DEFAULT.name())));
     let addon = &properties[Addon::KEY];
     assert_eq!((&addon["title"], &choices(addon), &addon["default"]), (&json!(Addon::TITLE), &json!(Addon::ALL.map(|a| a.name())), &json!("none")));
 }
