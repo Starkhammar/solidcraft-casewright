@@ -27,6 +27,7 @@ TESTS = os.path.join(ROOT, "casewright", "tests")
 PI4 = "Raspberry Pi 4 Model B (complete)"
 S2 = "Custom (from LOLIN S2 mini)"
 PICO = "Custom (from Raspberry Pi Pico, Pico W, Pico 2)"
+PI4_FROM = "Custom (from Raspberry Pi 4 Model B)"
 EVERY = "Custom (from Arduino Nano Every)"
 OUTSIDE = "is outside the dialog hook's available choices"
 # what SolidCraft says when it throws a hook's reply away, or refuses an input
@@ -71,11 +72,96 @@ CASES = [
      {"note": "with M3 screws from below", "result": {"component": "c1 Case 69.8 x 27 x 22"}}),
     ("edit-custom-from-nano-every-m2.5-keeps-it", "edit", {"case": "c1"}, [("create", {"board": EVERY, "board_screw": "M2.5"})],
      {"note": "with M2.5 screws from below", "result": {"component": "c1 Case 61.08 x 23.78 x 26.6"}}),
+    # Edit Case of a Custom (from <board>) case with a board field of the person's own keeps it (the
+    # review of 0.1.1, 2026-12-06: the hook gave the board's own values as Edit Case's defaults,
+    # so these became 91 x 62, 68 and 59.34, and the Pi 4 with 3.4 mm holes and M3 was refused)
+    ("edit-custom-from-pi4-length-90-room-above", "edit", {"case": "c1", "room_above": 12}, [("create", {"board": PI4_FROM, "board_length": 90})],
+     {"result": {"component": "c1 Case 96 x 62 x 22.6"}}),
+    ("edit-custom-from-pi4-length-90-keeps-it", "edit", {"case": "c1"}, [("create", {"board": PI4_FROM, "board_length": 90})],
+     {"result": {"component": "c1 Case 96 x 62 x 26.6"}}),
+    ("edit-custom-from-pico-length-90-keeps-it", "edit", {"case": "c1"}, [("create", {"board": PICO, "board_length": 90})],
+     {"result": {"component": "c1 Case 107 x 27 x 26"}}),
+    ("edit-custom-from-uno-width-60-keeps-it", "edit", {"case": "c1"}, [("create", {"board": "Custom (from Arduino Uno R3)", "board_width": 60})],
+     {"result": {"component": "c1 Case 74.58 x 66 x 26.6"}}),
+    ("edit-custom-from-pi4-holes-3.4-m3-keeps-it", "edit", {"case": "c1", "room_above": 12}, [("create", {"board": PI4_FROM, "hole_diameter": 3.4, "board_screw": "M3"})],
+     {"result": {"component": "c1 Case 91 x 62 x 22.6"}}),
+    # Create Case's run reads what the hook's live line does: the NodeMCU's holes left out for its
+    # headers (as read_create starts it), corner columns with M2 (the review of 0.1.1: the hook's
+    # own hole list gave 54.26 x 31.4); the BeagleBone's standoff on its 1.58 mm thickness, 6.75
+    # (the hook's 6.76 from 1.575 made it 28.34 high)
+    ("create-custom-from-nodemcu-m2", "create", {"board": "Custom (from NodeMCU V2 (Amica))", "board_screw": "M2"}, None,
+     {"result": {"component": "c1 Case 54.26 x 36.9 x 26.6"}}),
+    ("create-beaglebone-black", "create", {"board": "BeagleBone Black (size and holes)"}, None,
+     {"result": {"component": "c1 Case 92.36 x 60.61 x 28.33"}}),
+    # a script's M2.5 for the Pico is built as given (the hook's one call cannot tell it from the
+    # schema's, so 0.1.0 built M2, 68 mm; a run never replaces a screw given)
+    ("create-custom-from-pico-m2.5-given", "create", {"board": PICO, "board_screw": "M2.5"}, None,
+     {"note": "with M2.5 screws from below", "result": {"component": "c1 Case 68.9 x 27 x 26"}}),
     # a case started from the Pi 4 has none open: offered, and made
     ("opening-custom-from-pi4-connector", "opening", {"case": "c1", "connector": "micro-HDMI 0"}, "custom-from-pi4.sc",
      {"result": {"opening": 1, "openings": [{"above": -2.5, "height": 8.0, "made": "notch in base and cover", "number": 1, "position": 26.0,
                                              "rounding": 1.0, "shape": "rounded rectangle", "wall": "Front", "width": 13.0}]}}),
 ]
+
+
+# The sweep (the review of 0.1.1, 2026-12-06): ten boards of the catalogue and ten Custom (from
+# <board>), each with one field of the person's own, made with Create Case and then edited with
+# nothing changed and with Room above only: every stored field (Room above aside, when given),
+# the outside's length and width and the screw stay as they were.
+SWEEP = [
+    {"board": "Raspberry Pi 4 Model B (complete)", "standoff_height": 7},
+    {"board": "Raspberry Pi Pico, Pico W, Pico 2 (complete)", "clearance": 1.5},
+    {"board": "Arduino Uno R3 (size and holes)", "board_thickness": 1.2},
+    {"board": "Arduino Nano (complete)", "room_above": 20},
+    {"board": "Arduino Nano Every (size and holes)", "standoff_height": 7},
+    {"board": "LOLIN D1 mini V4 (size and holes)", "clearance": 1.5},
+    {"board": "ESP32-DevKitC V4 (WROOM-32E) (size and holes)", "board_thickness": 1.2},
+    {"board": "Adafruit Feather (size and holes)", "room_above": 20},
+    {"board": "Seeed Studio XIAO (size and holes)", "standoff_height": 7},
+    {"board": "BeagleBone Black (size and holes)", "clearance": 1.5},
+    {"board": PI4_FROM, "board_length": 90},
+    {"board": PICO, "board_width": 60},
+    {"board": "Custom (from Arduino Uno R3)", "hole_diameter": 3.4, "board_screw": "M3"},
+    {"board": "Custom (from Arduino Nano)", "board_length": 90},
+    {"board": "Custom (from Arduino Nano Every)", "board_width": 30},
+    {"board": "Custom (from LOLIN D1 mini V4)", "overhang": 2},
+    {"board": "Custom (from ESP32-DevKitC V4 (WROOM-32E))", "board_screw": "M2"},
+    {"board": "Custom (from Adafruit Feather)", "board_length": 60},
+    {"board": "Custom (from Seeed Studio XIAO)", "hole_diameter": 3.4, "board_screw": "M3"},
+    {"board": "Custom (from BeagleBone Black)", "board_width": 58},
+]
+
+
+def sweep_one(package, approved, create):
+    """What is wrong with one start of the sweep, or None."""
+    step = lambda entry, params: {"command": "plugin.run", "params": {"path": package, "approval": approved, "entry": entry, "params": params}}
+    stored = {"command": "storage.get", "params": {"plugin": "casewright"}}
+    edits = [{"case": "c1"}, {"case": "c1", "room_above": 12}]
+    script = [step("create", create), stored]
+    for edit in edits:
+        script += [step("edit", edit), stored]
+    out = subprocess.run(["solidcraft-cli", "run", "-", "--results", "--quiet"], input=json.dumps(script), capture_output=True, text=True)
+    said = (out.stdout + out.stderr).lower()
+    if any(bad in said for bad in BAD):
+        return f"SolidCraft says {(out.stdout + out.stderr).strip()[-300:]}"
+    try:
+        reply = json.loads(out.stdout)
+    except json.JSONDecodeError:
+        return f"no JSON reply: {(out.stdout + out.stderr).strip()[-300:]}"
+    if isinstance(reply, dict):
+        return f"refused: {reply.get('error')}"
+    # (storage.get's reply is the step's result itself; plugin.run's has the entry's in `result`)
+    spec = lambda i: reply[i]["document"]["cases"]["c1"]["spec"]
+    size = lambda i: reply[i]["result"]["component"].rsplit(" x ", 1)[0]
+    before = spec(1)
+    for k, edit in enumerate(edits):
+        made, after = 2 + 2 * k, spec(3 + 2 * k)
+        changed = [f"{key} {before[key]} -> {after.get(key)}" for key in before if key not in edit and after.get(key) != before[key]]
+        if changed:
+            return f"{edit}: {', '.join(changed)}"
+        if size(made) != size(0):
+            return f"{edit}: {reply[0]['result']['component']} -> {reply[made]['result']['component']}"
+    return None
 
 
 def approval(package):
@@ -138,7 +224,14 @@ def main():
         else:
             print(f"ok    {name}")
     print(f"hook-run: {len(CASES) - failed} of {len(CASES)} passed")
-    sys.exit(1 if failed else 0)
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(4) as pool:
+        found = list(pool.map(lambda create: sweep_one(package, approved, create), SWEEP))
+    for create, why in zip(SWEEP, found):
+        print(f"{'FAIL ' if why else 'ok   '} sweep {json.dumps(create)}{': ' + why if why else ''}")
+    swept = sum(1 for why in found if why)
+    print(f"hook-run sweep: {len(SWEEP) - swept} of {len(SWEEP)} kept every stored field and the size")
+    sys.exit(1 if failed or swept else 0)
 
 
 if __name__ == "__main__":

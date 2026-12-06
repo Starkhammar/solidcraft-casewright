@@ -34,8 +34,9 @@ fn cut(text: &str) -> String {
 
 /// The patches for an entry's dialog, from the values so far and the reply of `storage.get`.
 ///
-/// Edit Case: every field's default is the chosen case's stored value, so that the dialog opens
-/// showing the case as it is, and a value left out keeps what the case has.
+/// Edit Case: every field's default is the value Edit Case's run reads (`read_edit`): the chosen
+/// case's stored value, so that the dialog opens showing the case as it is and a value left out
+/// keeps what the case has; with another board chosen, the new board's (Rule A, `mod rules`).
 /// Create Case and Edit Case: what a board of the catalogue sets is greyed with the board's
 /// value; the headers, the add-ons and the board screws are narrowed to those that work with
 /// the board, the others named in the field's hint with the reason; the hint of Room above the
@@ -85,7 +86,7 @@ fn update_fields_within(entry: &str, values: &Value, storage: &Value) -> Value {
     }
     let asked = match (entry, &found) {
         ("create", _) if values.is_object() => crate::params::read_create(values).ok().map(|spec| (spec, Vec::new())),
-        ("edit", Some((_, case, _))) => read_edit(values, &case.spec).ok().map(|spec| {
+        ("edit", Some((_, case, _))) => read_edit(&another_board_s(values, &case.spec), &case.spec).ok().map(|spec| {
             // another board brings its own connector openings, as Edit Case's run does
             let mut openings: Vec<Opening> = case.openings.iter().filter(|o| spec.board.map(|b| b.id) == case.spec.board.map(|b| b.id) || !case.spec.is_connector_opening(o)).copied().collect();
             if spec.board.map(|b| b.id) != case.spec.board.map(|b| b.id) {
@@ -101,13 +102,49 @@ fn update_fields_within(entry: &str, values: &Value, storage: &Value) -> Value {
         opening_patches(&mut reply, values, case);
     }
     if let Some((spec, openings)) = asked {
-        let stored = found.as_ref().filter(|_| entry == "edit").map(|(_, case, _)| &case.spec);
-        catalogue_patches(&mut reply, &spec, &openings, entry == "edit", stored);
+        // Edit Case: each field's default is the value the run reads (Rule A, Rule C): the case's
+        // own where nothing changed; with another board chosen, the board's values in the fields
+        // still at the old case's (`another_board_s`), as `read_edit` gives them
+        if entry == "edit" {
+            if let Value::Object(asked) = case_params(&spec) {
+                for (key, value) in asked {
+                    patch(&mut reply, &key, json!({"default": value}));
+                }
+            }
+        }
+        let start = (entry == "create").then(|| crate::params::start_of(values));
+        let spec = catalogue_patches(&mut reply, &spec, &openings, entry == "edit", start.as_ref());
         if entry == "edit" {
             grow_patch(&mut reply, &spec, &openings);
         }
     }
     Value::Object(reply)
+}
+
+/// Edit Case's values with another board chosen than the case's: a field still at the case's
+/// stored value is read as not given, so that it takes the new board's value as `read_edit`
+/// starts it (and the hook gives that as its default, which the dialog puts in each field the
+/// person has not edited). A field the person changed keeps their value. With the board
+/// unchanged, the values as they are. (A field set back by hand to the old case's value after
+/// the board was changed cannot be told from one not yet refilled: the hook takes the new
+/// board's there, the run the value given.)
+fn another_board_s(values: &Value, stored: &CaseSpec) -> Value {
+    let Value::Object(own) = case_params(stored) else { return values.clone() };
+    let board = values.get(BOARD_KEY).filter(|b| !b.is_null());
+    if board.is_none_or(|b| Some(b) == own.get(BOARD_KEY)) {
+        return values.clone();
+    }
+    let mut values = values.clone();
+    if let Some(fields) = values.as_object_mut() {
+        fields.retain(|key, given| {
+            key == BOARD_KEY
+                || own.get(key).is_none_or(|was| match (given.as_f64(), was.as_f64()) {
+                    (Some(a), Some(b)) => (a - b).abs() > 1e-9,
+                    _ => given != was,
+                })
+        });
+    }
+    values
 }
 
 /// Add Opening: the connectors of the case's board not yet open, a chosen one's opening in the
@@ -274,8 +311,16 @@ fn laid_out_as(spec: &CaseSpec, openings: &[case_math::Opening], lay_out: bool, 
     result
 }
 
+/// The least standoff the board needs, as the run works it out: on the board's values rounded to
+/// the hundredth (`settled_as_given`), the BeagleBone Black's 1.575 mm thickness as 1.58 (the
+/// review of 0.1.1: the hook's 6.76, from 1.575, was given as the default, and the case came out
+/// 0.01 mm higher than 0.1.0's 6.75).
+fn standoff_needed(spec: &CaseSpec) -> f64 {
+    spec.board_applied().rounded().standoff_needed()
+}
+
 fn lay_out_once(spec: &CaseSpec, openings: &[case_math::Opening], lay_out: bool, full: bool) -> Result<CaseSpec, Refusal> {
-    let spec = spec.with(&field::STANDOFF_HEIGHT, spec.standoff_height().max(spec.board_applied().standoff_needed()));
+    let spec = spec.with(&field::STANDOFF_HEIGHT, spec.standoff_height().max(standoff_needed(spec)));
     let settled = if full { spec.settled()? } else { spec.settled_as_given()? };
     if lay_out {
         let openings: Vec<case_math::Opening> = if openings.is_empty() {
@@ -380,8 +425,19 @@ fn too_large(fit: &[Screw], diameter: f64) -> String {
     format!("{} too large for the board's {} mm holes.", left.join(" and ") + if left.len() == 1 { " is" } else { " are" }, shown(diameter))
 }
 
-/// `stored`: in Edit Case, the case as it is stored.
-fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings: &[case_math::Opening], edit: bool, stored: Option<&CaseSpec>) {
+/// `start`: in Create Case, what "Custom (from <board>)" starts from (`params::start_of`). Returns
+/// the case the live line shows.
+///
+/// The defaults (the rules in the review of 0.1.1, 2026-12-06; `mod rules` below holds them): in
+/// Edit Case each field's default is the value `read_edit` reads (set by the caller), and a patch
+/// here gives another only where that value does not work (a screw the holes do not pass,
+/// headers, an add-on or vents not offered, a standoff or spacing below the least), with the
+/// reason in the hint. In Create Case a default fills only a field the person has not edited (and
+/// a field a script leaves out): the board's values for Custom (from <board>), the screw, headers
+/// and add-on `read_create` reads or the ones that work, an add-on's own spacing and height, the
+/// standoff the board needs. The live line is worked out from `read_create` / `read_edit`'s case
+/// with those same changes, so that it is the case the run builds.
+fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings: &[case_math::Opening], edit: bool, start: Option<&CaseSpec>) -> CaseSpec {
     // no board: the board's size is the inside's; what belongs to a board is greyed
     if asked.no_board {
         let why = json!({"enabled": false, "hint": "No board: the case is an inside size only."});
@@ -394,13 +450,13 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
         patch(reply, field::ROOM_ABOVE.key, json!({"hint": "No board: the inside height above the base's rim."}));
         patch(reply, BOARD_KEY, json!({"choices": Board::choices_shown(None)}));
         let _ = live_line(reply, asked, openings, edit);
-        return;
+        return *asked;
     }
     // below the least an add-on or the board needs, a value is raised to it (the field's `value`)
     let mut spec = *asked;
     if spec.addon.stacked() && spec.addon_spacing() < spec.addon.least_spacing() {
         spec = spec.with(&field::ADDON_SPACING, spec.addon.least_spacing());
-        patch(reply, field::ADDON_SPACING.key, json!({"value": spec.addon_spacing()}));
+        patch(reply, field::ADDON_SPACING.key, json!({"value": spec.addon_spacing(), "default": spec.addon_spacing()}));
     }
     // a screw the board's holes do not pass: the hook narrows the choice to the ones they do
     if let Some(b) = spec.board {
@@ -410,63 +466,37 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
             spec.sizes = None;
         }
     }
-    // Custom (from a board): the screw the run builds, so that the live line shows its case. The
-    // screw the dialog shows untouched (the schema's M2.5 in Create Case, the case's own in Edit
-    // Case to another board), with the board's own holes, follows the owner's rule as Edit Case's
-    // run does (`params::from_screw`): kept if the board's holes pass it, else the board's own. A
-    // screw the person chose is kept if the case's holes pass it (as the run decides: the Pico's
-    // are left out for its headers and the Nano Every's take pins, so every screw), else the
-    // largest that does. Edit Case with the board unchanged keeps the case's screw and gives no
-    // default, as `read_edit` and the catalogue's boards below. The default given is what
-    // SolidCraft takes for a screw a script leaves out and for the field the person has not
-    // changed (0.1.1 at first gave none, so the schema's M2.5 was refused for the LOLIN S2 mini's
-    // 2 mm holes, or kept for the Pico's; then it gave the board's own in every Edit Case, and
-    // a Pico case with M3 shrank from 69.8 to 68 mm with M2; and the live line of Create Case
-    // showed M2's outside for a Pico with M3, which the run built)
-    let from_screws = match (spec.board, spec.from) {
-        (None, Some(f)) => {
-            let fit = spec.screws_that_fit();
-            let same_board = stored.is_some_and(|s| s.board.is_none() && s.from.map(|b| b.id) == Some(f.id));
-            let untouched = stored.map_or(Screw::DEFAULT, |s| s.screw);
-            // holes of the board's own size: its rule; holes the person changed: what they pass
-            let own_holes = (spec.hole_diameter() - f.hole_diameter).abs() < 0.005;
-            let mut screw = spec.screw;
-            if !same_board && own_holes && screw == untouched {
-                screw = crate::params::from_screw(f, screw);
-            }
-            if !fit.contains(&screw) {
-                screw = *fit.last().unwrap_or(&screw);
-            }
-            let default = !same_board || screw != spec.screw;
-            if screw != spec.screw {
-                spec.screw = screw;
-                spec.sizes = None;
-            }
-            Some((fit, default))
+    // Custom (from a board): the screw the run reads (`read_create`: the board's own for the
+    // schema's M2.5 a script's run brings, `host_filled`; `read_edit`: the case's, or with another
+    // board the case's if the board's holes pass it, else the board's own), kept if the case's
+    // holes pass it (as the run decides: the Pico's are left out for its headers and the Nano
+    // Every's take pins, so every screw), else the largest that does; the choices narrowed to
+    // those. (0.1.1 at first gave no default, so the schema's M2.5 was refused for the LOLIN S2
+    // mini's 2 mm holes; then the board's own in every Edit Case, a Pico case with M3 shrinking
+    // from 69.8 to 68 mm; then Create Case's live line kept M2 for an M2.5 the person chose.)
+    if let (None, Some(_)) = (spec.board, spec.from) {
+        let fit = spec.screws_that_fit();
+        if let (false, Some(&largest)) = (fit.contains(&spec.screw), fit.last()) {
+            spec.screw = largest;
+            spec.sizes = None;
         }
-        _ => None,
-    };
-    if let Some((fit, default)) = from_screws {
-        let mut field = json!({});
-        if default {
-            field["default"] = json!(spec.screw.name());
-        }
+        let mut field = json!({"default": spec.screw.name()});
         if !fit.is_empty() && fit.len() < Screw::ALL.len() {
             let names: Vec<&str> = fit.iter().map(Screw::name).collect();
             field["choices"] = json!(names);
             field["hint"] = json!(too_large(&fit, spec.hole_diameter()));
         }
-        if field.as_object().is_some_and(|f| !f.is_empty()) {
-            patch(reply, BOARD_SCREW_KEY, field);
-        }
+        patch(reply, BOARD_SCREW_KEY, field);
     }
-    let needed = spec.board_applied().standoff_needed();
+    let needed = standoff_needed(&spec);
     if spec.standoff_height() < needed {
         spec = spec.with(&field::STANDOFF_HEIGHT, needed);
-        patch(reply, field::STANDOFF_HEIGHT.key, json!({"value": needed}));
+        patch(reply, field::STANDOFF_HEIGHT.key, json!({"value": needed, "default": needed}));
     }
     let board = spec.board;
-    let applied = spec.board_applied();
+    // (rounded to the hundredth, as the run reads them and the case stores them: the BeagleBone
+    // Black's 1.575 mm thickness is 1.58, the NodeMCU's 2.921 mm holes 2.92)
+    let applied = spec.board_applied().rounded();
     // pressers and ledges depend on where the headers are: a layout tells
     let on_pressers = applied.board_screws() < 2;
     if let Some(b) = board {
@@ -486,10 +516,10 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
         if b.holes.is_empty() {
             patch(reply, field::HOLE_DIAMETER.key, unused.clone());
         } else {
-            lock(reply, field::HOLE_DIAMETER.key, json!(b.hole_diameter));
+            lock(reply, field::HOLE_DIAMETER.key, json!(applied.hole_diameter()));
         }
         match b.thickness {
-            Some(t) => lock(reply, field::BOARD_THICKNESS.key, json!(t)),
+            Some(_) => lock(reply, field::BOARD_THICKNESS.key, json!(applied.board_thickness())),
             None => patch(reply, field::BOARD_THICKNESS.key, json!({"hint": format!("The maker of the {} gives no thickness: measure yours.", b.name)})),
         }
         let fit = b.screws_that_fit();
@@ -497,28 +527,35 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
             let names: Vec<&str> = fit.iter().map(Screw::name).collect();
             let default = if fit.contains(&spec.screw) { spec.screw } else { b.screw() };
             let mut screw = json!({"choices": names, "hint": too_large(&fit, b.hole_diameter)});
-            if !edit || !fit.contains(&spec.screw) {
+            // (in Edit Case only a screw the holes do not pass is replaced, `asked`'s)
+            if !edit || default != asked.screw {
                 screw["default"] = json!(default.name());
             }
             patch(reply, BOARD_SCREW_KEY, screw);
         }
     }
-    // Custom (from a board): the board's values to start from, each the person's to change
+    // Custom (from a board): the board's values to start from, each the person's to change. In
+    // Create Case they are the fields' defaults, as `read_create` starts from them
+    // (`params::start_of`; the review of 0.1.1: the hook's own start, worked out with the screw
+    // chosen, gave the NodeMCU's holes for M2 while the run left them out for its headers, and a
+    // script's run built 54.26 x 31.4 where the live line showed 36.9). In Edit Case the defaults
+    // are `read_edit`'s (set by the caller): the case's own values, or the new board's.
     if let (None, Some(f)) = (board, spec.from) {
-        let start = CaseSpec { board: Some(f), from: None, ..spec }.board_applied();
         let hint = json!({"hint": format!("From the {}: yours to change.", f.name)});
         let from = |reply: &mut Map<String, Value>, key: &str, value: Value| {
-            patch(reply, key, json!({"default": value}));
+            if start.is_some() {
+                patch(reply, key, json!({"default": value}));
+            }
             patch(reply, key, hint.clone());
         };
-        from(reply, field::BOARD_LENGTH.key, json!(start.board_length()));
-        from(reply, field::BOARD_WIDTH.key, json!(start.board_width()));
-        from(reply, field::OVERHANG.key, json!(start.overhang()));
-        from(reply, HOLES_KEY, json!(start.kind.name()));
-        from(reply, HOLE_LIST_KEY, json!(start.list.text()));
-        from(reply, field::HOLE_DIAMETER.key, json!(start.hole_diameter()));
+        // (as `case_params` writes them, rounded as `read_create` compares them)
+        let start = case_params(&start.copied().unwrap_or(spec));
+        let mut keys = vec![field::BOARD_LENGTH.key, field::BOARD_WIDTH.key, field::OVERHANG.key, HOLES_KEY, HOLE_LIST_KEY, field::HOLE_DIAMETER.key];
         if f.thickness.is_some() {
-            from(reply, field::BOARD_THICKNESS.key, json!(start.board_thickness()));
+            keys.push(field::BOARD_THICKNESS.key);
+        }
+        for key in keys {
+            from(reply, key, start[key].clone());
         }
     }
     patch(reply, BOARD_KEY, json!({"choices": Board::choices_shown(board.or(spec.from))}));
@@ -587,7 +624,7 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
         }
     }
     // the standoff the board needs, the room above, the outside size
-    let needed = applied.standoff_needed();
+    let needed = standoff_needed(&spec);
     if needed > field::STANDOFF_HEIGHT.min {
         patch(reply, field::STANDOFF_HEIGHT.key, json!({"hint": format!("At least {} mm for what hangs under the board.", shown(needed))}));
         if !edit {
@@ -613,6 +650,7 @@ fn catalogue_patches(reply: &mut Map<String, Value>, asked: &CaseSpec, openings:
         }
         Err(why) => patch(reply, field::ROOM_ABOVE.key, json!({"hint": cut(&why)})),
     }
+    spec
 }
 
 #[cfg(test)]
@@ -686,7 +724,7 @@ mod tests {
     /// The patches a reply may hold, as SolidCraft takes them: a hint of one line within 1024
     /// bytes, choices that are among the field's `oneOf` options in their order (SolidCraft
     /// narrows no field declared otherwise, and throws the whole reply away), a default among them.
-    fn check_reply(entry: &str, reply: &Value) {
+    pub(super) fn check_reply(entry: &str, reply: &Value) {
         let manifest: Value = serde_json::from_str(include_str!("../../../casewright/plugin.json")).unwrap();
         let schema = manifest["runtime"]["entries"].as_array().unwrap().iter().find(|e| e["name"] == entry).unwrap();
         let properties = &schema["input_schema"]["properties"];
@@ -1212,3 +1250,373 @@ mod budget_sweep {
     }
 }
 
+
+/// The three rules the hook's defaults keep (the review of 0.1.1, 2026-12-06), on SolidCraft
+/// 0.56.0's handling of its reply, simulated as its plugin reference states it ("Computed fields
+/// with an optional dialog hook"): a script's run calls the hook once, defaults fill the keys it
+/// leaves out, values it gives are kept, a value outside narrowed choices is refused; the dialog
+/// never overwrites a field the person edited with the hook's `value` or `default`.
+///
+/// - Rule A, Edit Case: a default the hook gives is the case's stored value, unless the board
+///   was changed in this dialog, or the stored value no longer works (and the hint says why).
+/// - Rule B, Create Case: a default replaces only a value the person has not chosen.
+/// - Rule C: the live line describes the case the run builds.
+#[cfg(test)]
+mod rules {
+    use super::*;
+    use crate::host::{FakeHost, Host};
+    use case_math::catalogue::BOARDS;
+
+    fn schema(entry: &str) -> Value {
+        let manifest: Value = serde_json::from_str(include_str!("../../../casewright/plugin.json")).unwrap();
+        manifest["runtime"]["entries"].as_array().unwrap().iter().find(|e| e["name"] == entry).unwrap()["input_schema"]["properties"].clone()
+    }
+
+    fn storage(host: &mut FakeHost) -> Value {
+        host.run("storage.get", json!({})).unwrap()
+    }
+
+    /// A script's run: the hook's reply and the parameters the plugin's run gets, or the field
+    /// SolidCraft refuses (outside the choices the hook narrowed).
+    pub(super) fn script(entry: &str, given: &Value, storage: &Value) -> Result<(Value, Value), String> {
+        let properties = schema(entry);
+        let mut values = Map::new();
+        for (key, p) in properties.as_object().unwrap() {
+            if !p["default"].is_null() {
+                values.insert(key.clone(), p["default"].clone());
+            }
+        }
+        for (key, v) in given.as_object().unwrap() {
+            values.insert(key.clone(), v.clone());
+        }
+        let reply = update_fields(entry, &Value::Object(values.clone()), storage);
+        // a reply SolidCraft takes (else it throws it away whole, and none of this holds)
+        super::tests::check_reply(entry, &reply);
+        let mut run = values;
+        for (key, p) in reply.as_object().unwrap() {
+            match given.get(key) {
+                Some(v) => {
+                    if let Some(choices) = p.get("choices").and_then(Value::as_array) {
+                        if !choices.contains(v) {
+                            return Err(format!("`{key}` is outside the dialog hook's available choices"));
+                        }
+                    }
+                }
+                None => {
+                    if let Some(default) = p.get("default") {
+                        run.insert(key.clone(), default.clone());
+                    }
+                }
+            }
+        }
+        Ok((reply, Value::Object(run)))
+    }
+
+    /// The dialog: opened with the schema's defaults (and `start`), then each of the person's
+    /// edits in turn; after each, the hook's reply is taken (a field's `value` and `default`, for
+    /// the fields the person has not edited) and the hook called again until the values stay.
+    /// The last reply and the values Run sends.
+    pub(super) fn dialog(entry: &str, start: &Value, edits: &[(&str, Value)], storage: &Value) -> (Value, Value) {
+        let properties = schema(entry);
+        let mut values = Map::new();
+        for (key, p) in properties.as_object().unwrap() {
+            if !p["default"].is_null() {
+                values.insert(key.clone(), p["default"].clone());
+            }
+        }
+        let mut edited: Vec<String> = Vec::new();
+        for (key, v) in start.as_object().unwrap() {
+            values.insert(key.clone(), v.clone());
+            edited.push(key.clone());
+        }
+        let settle = |values: &mut Map<String, Value>, edited: &[String]| -> Value {
+            for _ in 0..8 {
+                let reply = update_fields(entry, &Value::Object(values.clone()), storage);
+                super::tests::check_reply(entry, &reply);
+                let mut changed = false;
+                for (key, p) in reply.as_object().unwrap() {
+                    if edited.contains(key) {
+                        continue;
+                    }
+                    for what in ["value", "default"] {
+                        if let Some(v) = p.get(what) {
+                            if values.get(key) != Some(v) {
+                                values.insert(key.clone(), v.clone());
+                                changed = true;
+                            }
+                            break;
+                        }
+                    }
+                }
+                if !changed {
+                    return reply;
+                }
+            }
+            panic!("{entry}: the dialog's values do not settle: {values:?}");
+        };
+        let mut reply = settle(&mut values, &edited);
+        for (key, v) in edits {
+            values.insert(key.to_string(), v.clone());
+            edited.push(key.to_string());
+            reply = settle(&mut values, &edited);
+        }
+        (reply, Value::Object(values))
+    }
+
+    /// The outside and the screws of the case a run built, as the live line gives them.
+    fn built_line(host: &mut FakeHost, made: &Value) -> String {
+        let o = &made["outside"];
+        let n = |k: &str| shown(o[k].as_f64().unwrap());
+        let store = Store::read(&storage(host)).unwrap();
+        let id = made["case"].as_str().unwrap();
+        let (_, case, _) = find_case(&store, &json!({"case": id})).unwrap();
+        format!("Outside {} x {} x {} mm; {}.", n("length"), n("width"), n("height"), case.spec.screws_text())
+    }
+
+    /// Runs the entry on (a copy of) the host with `run`, and holds its case to the live line.
+    fn line_is_the_run_s(entry: &str, host: &FakeHost, reply: &Value, run: &Value, what: &str) {
+        let line = reply[if entry == "edit" { LINE_EDIT } else { LINE_CREATE }]["hint"].as_str().unwrap_or("");
+        let mut host = host.clone();
+        match crate::entries::execute(&mut host, entry, run) {
+            Ok(made) => assert_eq!(line, built_line(&mut host, &made), "{what}: the live line is not the run's case"),
+            Err(e) => assert!(!line.starts_with("Outside"), "{what}: the live line shows a case, the run refused: {e:?}"),
+        }
+    }
+
+    /// The stored fields of case c1.
+    fn stored(host: &mut FakeHost) -> Value {
+        let store = Store::read(&storage(host)).unwrap();
+        let (_, case, _) = find_case(&store, &json!({"case": "c1"})).unwrap();
+        case_params(&case.spec)
+    }
+
+    /// The cases the sweeps start from: ten boards of the catalogue and ten Custom (from <board>),
+    /// each with one board field of the person's own (the review of 0.1.1, 2026-12-06).
+    fn starts() -> Vec<Value> {
+        let mut out = Vec::new();
+        let ids = ["raspberry-pi-4b", "raspberry-pi-pico", "uno-r3", "nano-classic", "nano-every", "lolin-d1-mini", "esp32-devkitc-v4", "adafruit-feather", "seeed-xiao", "beaglebone-black"];
+        for (i, id) in ids.iter().enumerate() {
+            let board = Board::find(id).unwrap_or_else(|| panic!("{id}"));
+            let own = [json!({"standoff_height": 7}), json!({"clearance": 1.5}), json!({"board_thickness": 1.2}), json!({"room_above": 20})][i % 4].clone();
+            let mut v = json!({"board": board.choice()});
+            for (k, x) in own.as_object().unwrap() {
+                v[k] = x.clone();
+            }
+            out.push(v);
+        }
+        let changes = [
+            json!({"board_length": 90}),
+            json!({"board_width": 60}),
+            json!({"hole_diameter": 3.4, "board_screw": "M3"}),
+            json!({"board_length": 90}),
+            json!({"board_width": 30}),
+            json!({"overhang": 2}),
+            json!({"board_screw": "M2"}),
+            json!({"board_length": 60}),
+            json!({"hole_diameter": 3.4, "board_screw": "M3"}),
+            json!({"board_width": 58}),
+        ];
+        for (i, id) in ids.iter().enumerate() {
+            let board = Board::find(id).unwrap();
+            let mut v = json!({"board": board.custom_from()});
+            for (k, x) in changes[i].as_object().unwrap() {
+                v[k] = x.clone();
+            }
+            out.push(v);
+        }
+        out.push(json!({"board": board_choice("nodemcu"), "board_screw": "M2"}));
+        out
+    }
+
+    fn board_choice(part: &str) -> String {
+        BOARDS.iter().find(|b| b.id.contains(part)).unwrap().custom_from()
+    }
+
+    /// Create Case through a script, as SolidCraft runs it.
+    fn created(given: &Value) -> (FakeHost, Value, Value) {
+        let mut host = FakeHost::default();
+        let (reply, run) = script("create", given, &Value::Null).unwrap_or_else(|e| panic!("{given}: {e}"));
+        line_is_the_run_s("create", &host, &reply, &run, &format!("create {given}"));
+        let made = crate::entries::execute(&mut host, "create", &run).unwrap_or_else(|e| panic!("{given}: {e:?}"));
+        (host, made, run)
+    }
+
+    /// Rule A: Edit Case with the board unchanged gives the case's stored values as defaults,
+    /// and a script's Edit with nothing (or only Room above) changed keeps every stored field.
+    /// The review of 0.1.1 (2026-12-06): a Custom (from Raspberry Pi 4 Model B) case with Board
+    /// length 90 became 91 x 62 (0.1.0: 96 x 62); from the Pico with 90, 68 long (0.1.0: 107);
+    /// from the Uno with Board width 60, 59.34 wide (0.1.0: 66); from the Pi 4 with holes 3.4 and
+    /// M3, refused.
+    #[test]
+    fn edit_case_keeps_every_stored_value() {
+        for given in starts() {
+            let (mut host, _, _) = created(&given);
+            let before = stored(&mut host);
+            let at = storage(&mut host);
+            for edit in [json!({"case": "c1"}), json!({"case": "c1", "room_above": 12})] {
+                let reply = update_fields("edit", &edit, &at);
+                for (key, value) in before.as_object().unwrap() {
+                    if let Some(default) = reply.get(key).and_then(|p| p.get("default")) {
+                        if edit.get(key).is_none() {
+                            assert_eq!(default, value, "{given} then {edit}: the default of {key}");
+                        }
+                    }
+                }
+                let (reply, run) = script("edit", &edit, &at).unwrap_or_else(|e| panic!("{given} then {edit}: {e}"));
+                line_is_the_run_s("edit", &host, &reply, &run, &format!("{given} then {edit}"));
+                let mut after_host = host.clone();
+                crate::entries::execute(&mut after_host, "edit", &run).unwrap_or_else(|e| panic!("{given} then {edit}: {e:?}"));
+                let after = stored(&mut after_host);
+                for (key, value) in before.as_object().unwrap() {
+                    // (Room above given: the run raises it to what the board needs)
+                    if edit.get(key).is_none() {
+                        assert_eq!(&after[key], value, "{given} then {edit}: {key}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Rule C in a script's Create Case: the hook's live line is the case the run builds (the
+    /// review of 0.1.1: Custom (from NodeMCU V2 (Amica)) with M2 showed 54.26 x 36.9, the case
+    /// 0.1.0 built, while the run built 54.26 x 31.4 from the hook's own hole list).
+    #[test]
+    fn create_case_s_live_line_is_the_run_s_case() {
+        for given in starts() {
+            created(&given);
+        }
+        let (_, made, _) = created(&json!({"board": board_choice("nodemcu"), "board_screw": "M2"}));
+        assert_eq!(made["component"], "c1 Case 54.26 x 36.9 x 26.6");
+    }
+
+    /// Rule C and B in the dialog: Create Case of Custom (from Raspberry Pi Pico, Pico W, Pico 2),
+    /// the person picks M2.5: the live line shows M2.5's case, which the run builds (the review of
+    /// 0.1.1: it showed M2's 68 mm while the run built M2.5's 68.9); untouched, the board's M2.
+    #[test]
+    fn create_case_s_dialog_shows_the_screw_chosen() {
+        let pico = board_choice("pico");
+        for (edits, screw, length) in [
+            (vec![("board", json!(pico))], "M2", "68"),
+            (vec![("board", json!(pico)), ("board_screw", json!("M2.5"))], "M2.5", "68.9"),
+            (vec![("board", json!(pico)), ("board_screw", json!("M3"))], "M3", "69.8"),
+        ] {
+            let (reply, run) = dialog("create", &json!({}), &edits, &Value::Null);
+            assert_eq!(run["board_screw"], screw, "{edits:?}");
+            line_is_the_run_s("create", &FakeHost::default(), &reply, &run, &format!("{edits:?}"));
+            let line = reply[LINE_CREATE]["hint"].as_str().unwrap();
+            assert!(line.starts_with(&format!("Outside {length} x ")), "{edits:?}: {line}");
+        }
+        // from one Custom (from <board>) to another: the fields the person left take the new board's
+        let (reply, run) = dialog("create", &json!({}), &[("board", json!(pico)), ("board", json!(board_choice("raspberry-pi-4b")))], &Value::Null);
+        assert_eq!((&run["board_length"], &run["board_width"], &run["board_screw"]), (&json!(85.0), &json!(56.0), &json!("M2")));
+        line_is_the_run_s("create", &FakeHost::default(), &reply, &run, "Pico, then Pi 4");
+        // a script's M2.5 given for the Pico is built as given, not replaced (its hook's one call
+        // cannot tell it from the schema's M2.5 SolidCraft fills in, `host_filled`, and shows M2;
+        // only a script's run sees that, and no live line)
+        let (_, run) = script("create", &json!({"board": pico, "board_screw": "M2.5"}), &Value::Null).unwrap();
+        let made = crate::entries::execute(&mut FakeHost::default(), "create", &run).unwrap();
+        assert_eq!((run["board_screw"].as_str(), made["component"].as_str()), (Some("M2.5"), Some("c1 Case 68.9 x 27 x 26")));
+    }
+
+    /// Rule C in the dialog, for every start: the live line is the run's case after the hook's
+    /// reply is taken; and a field the person changes stays theirs (Rule B).
+    #[test]
+    fn the_dialog_s_live_line_is_the_run_s_case() {
+        for given in starts() {
+            let edits: Vec<(&str, Value)> = given.as_object().unwrap().iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+            let (reply, run) = dialog("create", &json!({}), &edits, &Value::Null);
+            for (k, v) in &edits {
+                assert_eq!(&run[*k], v, "{given}: {k} not the person's");
+            }
+            line_is_the_run_s("create", &FakeHost::default(), &reply, &run, &format!("dialog {given}"));
+            // Edit Case of it, opened and run with nothing changed: the case as it is
+            let (mut host, _, _) = created(&given);
+            let at = storage(&mut host);
+            let before = stored(&mut host);
+            let (reply, run) = dialog("edit", &json!({"case": "c1"}), &[], &at);
+            line_is_the_run_s("edit", &host, &reply, &run, &format!("edit dialog {given}"));
+            let mut after = host.clone();
+            crate::entries::execute(&mut after, "edit", &run).unwrap();
+            assert_eq!(stored(&mut after), before, "{given}: Edit Case's dialog run with nothing changed");
+        }
+    }
+
+    /// Edit Case to another board: the fields still at the old case's values take the new
+    /// board's (the dialog refills them), a field the person changed stays theirs, and the live
+    /// line is the run's case; from a script too.
+    #[test]
+    fn edit_case_to_another_board_starts_from_it() {
+        // (from No board: 0.1.1 until 2026-12-06 gave the case's headers, none, as the default where
+        // the Pi 4 offers up only, and SolidCraft threw that reply away whole)
+        for start in [json!({"board": "raspberry-pi-4b"}), json!({"board": board_choice("raspberry-pi-4b"), "board_length": 90}), json!({}), json!({"board": "No board (inside size only)", "board_length": 100, "board_width": 70})] {
+            let mut host = FakeHost::default();
+            crate::entries::execute(&mut host, "create", &start).unwrap();
+            let at = storage(&mut host);
+            for to in [board_choice("pico"), board_choice("lolin-s2"), "Arduino Nano Every (size and holes)".to_string(), board_choice("uno-r3"), "Custom".to_string(), "Raspberry Pi 4 Model B (complete)".to_string()] {
+                let (reply, run) = dialog("edit", &json!({"case": "c1"}), &[("board", json!(to))], &at);
+                line_is_the_run_s("edit", &host, &reply, &run, &format!("{start} edit dialog to {to}"));
+                let (reply, run) = script("edit", &json!({"case": "c1", "board": to}), &at).unwrap();
+                line_is_the_run_s("edit", &host, &reply, &run, &format!("{start} edit script to {to}"));
+                // a field the person changes after the board stays theirs
+                let (_, run) = dialog("edit", &json!({"case": "c1"}), &[("board", json!(to)), ("wall", json!(3))], &at);
+                assert_eq!(run["wall"], json!(3), "{start} to {to}");
+            }
+        }
+    }
+
+    /// The plugin's own refusals of the eleven plugin cases whose scripts SolidCraft refuses
+    /// first since 0.1.1 (outside the choices the hook narrowed): the run, called without the
+    /// hook as a reply SolidCraft does not take would leave it, still refuses each with its own
+    /// message (each the message the case expected at c27ae71, 0.1.0).
+    #[test]
+    fn the_plugin_s_refusals_behind_the_hook_s_choices() {
+        let d1 = json!({"board_length": 34.3, "board_width": 25.4, "holes": "list", "hole_list": "31.01, 2.5; 31.01, 22.9", "hole_diameter": 2.0, "board_screw": "M2"});
+        let xiao = json!({"board_length": 20.955, "board_width": 17.78, "holes": "none", "board_screw": "M2"});
+        let devkitc = json!({"board_length": 54.3, "board_width": 27.94, "overhang": 6.04, "holes": "none", "board_screw": "M2.5"});
+        let narrow = json!({"holes": "none", "clearance": 10, "board_length": 21.2, "board_width": 59.86});
+        // (the case, the steps before it (the plugin cases' designs, tools/fixtures.py), its entry and parameters, the message)
+        type Case<'a> = (&'a str, Vec<(&'a str, Value)>, &'a str, Value, &'a str);
+        let cases: Vec<Case> = vec![
+            ("catalogue-refuses-hat-on-uno", vec![], "create", json!({"board": "Arduino Uno R3 (size and holes)", "addon": "HAT"}),
+             "Add-on HAT is not offered for the Arduino Uno R3 (HAT: a HAT fits a Raspberry Pi with the 40-pin header and the HAT's holes (3 B+, 3 A+, 4 B, 5)): use none, shield, own board on spacers, fan or heatsink."),
+            ("catalogue-refuses-headers-down-on-pi", vec![], "create", json!({"board": "Raspberry Pi 4 Model B (complete)", "headers": "down", "standoff_height": 10}),
+             "Headers down is not offered for the Raspberry Pi 4 Model B: its headers are soldered on its top by its maker: use up."),
+            ("d1-mini-usb-opening", vec![("create", d1)], "opening", json!({"wall": "Left", "position": 12.7, "width": 11, "above": -0.5, "height": 5}),
+             "Opening 1 on the Left wall is on a wall the case grew at for the columns in its corners (the Left wall): put it on another wall, or choose other walls with Edit Case's Grow at."),
+            ("devkitc-pin-opening", vec![("create", devkitc), ("opening", json!({"wall": "Left", "position": 13.97, "width": 10, "above": -0.5, "height": 5}))], "opening",
+             json!({"wall": "Front", "position": 27, "width": 20, "above": 2, "height": 4}),
+             "Opening 2 on the Front wall is on a wall the case grew at for the columns in its corners (the Front wall): put it on another wall, or choose other walls with Edit Case's Grow at."),
+            ("hook-feather-fan-extra-room-vents-left", vec![], "create",
+             json!({"addon": "fan or heatsink", "addon_height": 10.4, "board": "Adafruit Feather (size and holes)", "clearance": 0.68, "extra_front": 29.1, "extra_left": 27.16, "headers": "down", "vents": "Left"}),
+             "Vents on the Left wall have room for fewer than 3 slots (2 mm wide, 2 mm apart) clear of the columns, webs, pressers and openings there: put them on the Top, the Front wall, the Back wall or the Right wall, or choose none."),
+            ("hook-nano-33-ble-vents-front", vec![], "create", json!({"board": "Arduino Nano 33 BLE (size and holes)", "clearance": 0.68, "headers": "none", "vents": "Front"}),
+             "Opening 1 on the Left wall leaves no wall for the case to grow at for the columns in its corners, which hold the cover where the board's holes do not (the case never grows at a wall with openings): remove an opening from another wall first."),
+            ("hook-nano-every-vents-left", vec![], "create", json!({"board": "Arduino Nano Every (size and holes)", "clearance": 1.0, "vents": "Left"}),
+             "Vents on the Left wall have room for fewer than 3 slots (2 mm wide, 2 mm apart) clear of the columns, webs, pressers and openings there: put them on the Top or the Back wall, or choose none."),
+            ("opening-narrow-no-holes-clearance-10", vec![("create", narrow), ("opening", json!({"wall": "Left", "position": 30, "width": 8, "above": 4, "height": 4}))], "opening",
+             json!({"wall": "Front", "position": 10, "width": 6, "above": 4, "height": 4}),
+             "Opening 2 on the Front wall is on a wall the case grew at for the columns in its corners (the Front wall): put it on another wall, or choose other walls with Edit Case's Grow at."),
+            ("vents-refused-low-cover", vec![], "create", json!({"room_above": 6, "vents": "Front"}),
+             "Vents on the Front wall have room for fewer than 3 slots (2 mm wide, 2 mm apart) clear of the columns, webs, pressers and openings there: put them on the Top, or choose none."),
+            ("xiao-front-opening-at-the-usb-end", vec![("create", xiao), ("opening", json!({"wall": "Left", "position": 8.89, "width": 12.5, "above": -1.9, "height": 7}))], "opening",
+             json!({"wall": "Front", "position": 6, "width": 8, "above": 2, "height": 3}),
+             "Opening 2 on the Front wall is on a wall the case grew at for the columns in its corners (the Front wall): put it on another wall."),
+            ("hook-pico-clearance-0.68-headers-none-not-offered", vec![], "create", json!({"board": "Raspberry Pi Pico, Pico W, Pico 2 (complete)", "clearance": 0.68, "headers": "none", "vents": "none"}),
+             "Clearance round the board 0.68 mm is too small for the holes of the Raspberry Pi Pico, Pico W, Pico 2 (hole 1 along 2 mm is too small for M2 screws on the board's 51 mm length (the standoff and column beside the wall)): use 0.85 to 10 mm."),
+        ];
+        assert_eq!(cases.len(), 11);
+        for (name, before, entry, params, message) in cases {
+            let mut host = FakeHost::default();
+            for (e, p) in before {
+                crate::entries::execute(&mut host, e, &p).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            }
+            let at = storage(&mut host);
+            // SolidCraft refuses the script's run first, on the hook's choices
+            assert!(script(entry, &params, &at).is_err(), "{name}: the hook offers it");
+            match crate::entries::execute(&mut host, entry, &params) {
+                Err(crate::entries::EntryError::Refused(r)) => assert_eq!(r.message, message, "{name}"),
+                other => panic!("{name}: {other:?}"),
+            }
+        }
+    }
+}

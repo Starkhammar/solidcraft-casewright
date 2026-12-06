@@ -32,7 +32,11 @@ test: build
 # heaviest hook found, a 11.31 x 12.35 board on one pin with clearance 10
 # (pins-tiny-board-large-clearance), needs 6.5 million in its hook, but its run needs 8.6 million
 # and is left to `plugin test`, which runs every case at 10 million; so is vents-pi4-back (a Pi 4
-# with twelve vent slots in its Back wall), whose hook needs under 3 million and its run about 6.9. The 250 ms is held in every
+# with twelve vent slots in its Back wall), whose hook needs under 3 million and its run about 6.9;
+# and edit-no-board-to-pi4 (2026-12-06): until then its hook's reply was thrown away (it gave the
+# No board case's headers, none, where the Pi 4 offers up only) and its run, of the two fields
+# given, needed 6.64 million; now SolidCraft takes the reply and the run, with every field filled
+# in, needs 6.88 million (its hook about 2,400 units of work, `dialog::HOOK_BUDGET`). The 250 ms is held in every
 # case: a hook past it fails the case with `exhausted`.
 # Since the tenth review the hook runs within a budget of work (dialog::HOOK_BUDGET, at most about
 # 5.9 million fuel; docs/development.md): hook-* and edit-to-due-hook are the dearest inputs its sweep
@@ -48,7 +52,7 @@ hook-check: build
     mkdir -p $pkg/tests
     cp casewright/casewright.wasm $pkg/
     jq -c '.runtime.limits.fuel = 6666666' casewright/plugin.json > $pkg/plugin.json
-    for case in mega-2560 catalogue-pi4-hat edit-own-feature-refused own-feature-refused pi4-remove-opening opening-no-holes-clearance-10 opening-narrow-no-holes-clearance-10 custom-from-pi4-connector edit-no-board-to-pi4 edit-to-custom-from-pico-hook edit-to-custom-from-nano-every-hook edit-to-nano-every-hook hook-feather-fan-extra-room-vents-left hook-pico-clearance-0.68-headers-none-not-offered hook-nano-33-ble-vents-front hook-nano-every-vents-left hook-nano-33-iot-fan-extra-room edit-to-due-hook hook-campaign-custom-nine-openings hook-campaign-custom-vents-back manual-close-with-no-page; do
+    for case in mega-2560 catalogue-pi4-hat edit-own-feature-refused own-feature-refused pi4-remove-opening opening-no-holes-clearance-10 opening-narrow-no-holes-clearance-10 custom-from-pi4-connector edit-to-custom-from-pico-hook edit-to-custom-from-nano-every-hook edit-to-nano-every-hook hook-feather-fan-extra-room-vents-left hook-pico-clearance-0.68-headers-none-not-offered hook-nano-33-ble-vents-front hook-nano-every-vents-left hook-nano-33-iot-fan-extra-room edit-to-due-hook hook-campaign-custom-nine-openings hook-campaign-custom-vents-back manual-close-with-no-page; do
         cp casewright/tests/$case.json $pkg/tests/
         design=$(jq -r '.design // empty' casewright/tests/$case.json)
         if [ -n "$design" ]; then cp casewright/tests/$design $pkg/tests/; fi

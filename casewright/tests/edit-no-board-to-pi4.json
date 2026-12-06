@@ -1,5 +1,5 @@
 {
-  "description": "Edit Case from No board to the Raspberry Pi 4 on a case with an opening of the person's own: the board's thickness, clearance and overhang start from Create Case's (the eighth review, E1: they stayed 0 and the run ran out of fuel). In `just hook-check`.",
+  "description": "Edit Case from No board to the Raspberry Pi 4 on a case with an opening of the person's own: the board's thickness, clearance and overhang start from Create Case's (the eighth review, E1: they stayed 0 and the run ran out of fuel). Pinned in `just hook-check` until 2026-12-06; its run needs 6.88 million fuel since SolidCraft takes the hook's reply (the justfile), so it is left to `plugin test`'s 10 million.",
   "entry": "edit",
   "design": "no-board-back-opening.sc",
   "params": {
