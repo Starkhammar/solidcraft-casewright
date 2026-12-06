@@ -26,11 +26,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS = os.path.join(ROOT, "casewright", "tests")
 PI4 = "Raspberry Pi 4 Model B (complete)"
 S2 = "Custom (from LOLIN S2 mini)"
+PICO = "Custom (from Raspberry Pi Pico, Pico W, Pico 2)"
+EVERY = "Custom (from Arduino Nano Every)"
 OUTSIDE = "is outside the dialog hook's available choices"
 # what SolidCraft says when it throws a hook's reply away, or refuses an input
 BAD = ["hook reply ignored", "invalid input"]
 
-# (name, entry, params, design the run starts from or None, what must come back)
+# (name, entry, params, what the run starts from: a design, a list of (entry, params) run before
+# it, or None; what must come back)
 CASES = [
     # Create Case, the Pi 4: its 2.7 mm holes take M2 and M2.5 only; headers up only
     ("create-pi4-screw-m3", "create", {"board": PI4, "board_screw": "M3"}, None, {"refused": f"`board_screw` {OUTSIDE}"}),
@@ -56,6 +59,18 @@ CASES = [
      {"note": "with M2 screws from below", "result": {"case": "c1"}}),
     ("edit-pi4-to-custom-from-pico", "edit", {"case": "c1", "board": "Custom (from Raspberry Pi Pico, Pico W, Pico 2)"}, "catalogue-pi4-plain.sc",
      {"note": "with M2 screws from below", "result": {"component": "c1 Case 68 x 27 x 28"}}),
+    # Custom (from a board) with a screw of the person's own: Create Case builds it, and Edit Case
+    # with the board unchanged keeps it and the size (the review of the Custom-from fix: the
+    # hook gave the board's own M2 as the default of every edit, so `{case: c1}` alone shrank
+    # the Pico case with M3 from 69.8 to 68 mm and the Nano Every's with M2.5 from 61.08 to 60.18)
+    ("create-custom-from-pico-m3", "create", {"board": PICO, "board_screw": "M3"}, None,
+     {"note": "with M3 screws from below", "result": {"component": "c1 Case 69.8 x 27 x 26"}}),
+    ("edit-custom-from-pico-m3-keeps-it", "edit", {"case": "c1"}, [("create", {"board": PICO, "board_screw": "M3"})],
+     {"note": "with M3 screws from below", "result": {"component": "c1 Case 69.8 x 27 x 26"}}),
+    ("edit-custom-from-pico-m3-room-above", "edit", {"case": "c1", "room_above": 12}, [("create", {"board": PICO, "board_screw": "M3"})],
+     {"note": "with M3 screws from below", "result": {"component": "c1 Case 69.8 x 27 x 22"}}),
+    ("edit-custom-from-nano-every-m2.5-keeps-it", "edit", {"case": "c1"}, [("create", {"board": EVERY, "board_screw": "M2.5"})],
+     {"note": "with M2.5 screws from below", "result": {"component": "c1 Case 61.08 x 23.78 x 26.6"}}),
     # a case started from the Pi 4 has none open: offered, and made
     ("opening-custom-from-pi4-connector", "opening", {"case": "c1", "connector": "micro-HDMI 0"}, "custom-from-pi4.sc",
      {"result": {"opening": 1, "openings": [{"above": -2.5, "height": 8.0, "made": "notch in base and cover", "number": 1, "position": 26.0,
@@ -70,9 +85,11 @@ def approval(package):
 
 
 def run_case(package, approved, entry, params, design):
-    script = [{"command": "plugin.run", "params": {"path": package, "approval": approved, "entry": entry, "params": params}}]
+    step = lambda entry, params: {"command": "plugin.run", "params": {"path": package, "approval": approved, "entry": entry, "params": params}}
+    before = design if isinstance(design, list) else []
+    script = [step(e, p) for e, p in before] + [step(entry, params)]
     args = ["solidcraft-cli", "run", "-", "--results", "--quiet"]
-    if design:
+    if isinstance(design, str):
         args += ["--in", os.path.join(TESTS, design)]
     out = subprocess.run(args, input=json.dumps(script), capture_output=True, text=True)
     return out.returncode, out.stdout, out.stderr
